@@ -99,6 +99,10 @@ let
     name = "win11-install-unit";
     runtimeInputs = path ++ [ pkgs.coreutils ];
     text = ''
+      # take the dGPU before anything is replaced, which fails if the host
+      # is using it; once the VM runs, the host has no driver for it
+      ${config.virtualisation.libvirtd.hooks.qemu.win11-gpu} win11 prepare
+
       # drop the previous install's UEFI variables and TPM state, if any
       virsh undefine --nvram --tpm win11 || true
       qemu-img create -f qcow2 ${img} 512G
