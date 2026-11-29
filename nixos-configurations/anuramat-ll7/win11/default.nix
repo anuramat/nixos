@@ -1,13 +1,14 @@
-# windows 11 VM with the passed-through 4070, installed unattended on the
-# first boot without its disk; only the Windows ISO is provided by hand, see iso
+# windows 11 VM with the passed-through 4070, installed unattended by
+# `win11-install`; only the Windows ISO is provided by hand, see iso
 {
   config,
   inputs,
+  lib,
   pkgs,
   ...
 }:
 let
-  images = "/var/lib/libvirt/images";
+  img = "/var/lib/libvirt/images/win11.qcow2";
 
   fetchzip =
     url: hash:
@@ -92,6 +93,32 @@ let
     package
     qemu.package
   ];
+
+  # run by the win11-install command
+  install = pkgs.writeShellApplication {
+    name = "win11-install-unit";
+    runtimeInputs = path ++ [ pkgs.coreutils ];
+    text = ''
+      # drop the previous install's UEFI variables and TPM state, if any
+      virsh undefine --nvram --tpm win11 || true
+      qemu-img create -f qcow2 ${img} 512G
+      virsh define ${domain vga}
+
+      # windows asks to press a key to boot from the ISO; until setup
+      # starts writing the disk, reboot and press Enter through the prompt
+      for _ in 1 2 3 4 5; do
+        virsh start win11 || virsh reset win11
+        for _ in $(seq 30); do sleep 0.5; virsh send-key win11 KEY_ENTER >/dev/null; done
+        sleep 120
+        [ "$(du -k ${img} | cut -f1)" -gt 100000 ] && break
+      done
+
+      # setup.ps1 shuts the guest down when it's done
+      until [ "$(virsh domstate win11)" = "shut off" ]; do sleep 10; done
+      virsh define ${domain none}
+      virsh start win11
+    '';
+  };
 in
 {
   assertions = [
@@ -101,8 +128,8 @@ in
     }
   ];
 
-  # click-to-capture latency benchmark, see ./latency.py
   environment.systemPackages = [
+    # click-to-capture latency benchmark, see ./latency.py
     (pkgs.writers.writePython3Bin "win11-latency" {
       libraries = with pkgs.python3Packages; [
         evdev
@@ -117,55 +144,28 @@ in
       ];
       flakeIgnore = [ "E501" ];
     } ./latency.py)
+    # (re)installs the VM, in a transient unit, so that it outlives the
+    # terminal; follow it with `journalctl -fu win11-install`
+    (pkgs.writeShellApplication {
+      name = "win11-install";
+      text = ''
+        if [ -e ${img} ]; then
+          read -rp "replace the installed VM? [y/N] " answer
+          [ "$answer" = y ]
+        fi
+        exec systemd-run --unit win11-install --collect -p RuntimeMaxSec=3h ${lib.getExe install}
+      '';
+    })
   ];
 
-  systemd.services = {
-    # (re)define the VM from the repo, or install it if there's no disk
-    win11-define = {
-      requires = [ "libvirtd.service" ];
-      after = [ "libvirtd.service" ];
-      wantedBy = [ "multi-user.target" ];
-      inherit path;
-      serviceConfig.Type = "oneshot";
-      script = ''
-        if [ -e ${images}/win11.qcow2 ]; then
-          virsh define ${domain none}
-        else
-          systemctl start --no-block win11-install
-        fi
-      '';
-    };
-
-    # to reinstall, delete the disk and restart win11-define
-    win11-install = {
-      requires = [ "libvirtd.service" ];
-      after = [ "libvirtd.service" ];
-      inherit path;
-      serviceConfig = {
-        Type = "oneshot";
-        TimeoutStartSec = "3h";
-      };
-      script = ''
-        img=${images}/win11.qcow2
-        # drop the previous install's UEFI variables and TPM state, if any
-        virsh undefine --nvram --tpm win11 || true
-        qemu-img create -f qcow2 "$img" 512G
-        virsh define ${domain vga}
-
-        # windows asks to press a key to boot from the ISO; until setup
-        # starts writing the disk, reboot and press Enter through the prompt
-        for attempt in 1 2 3 4 5; do
-          virsh start win11 || virsh reset win11
-          for i in $(seq 30); do sleep 0.5; virsh send-key win11 KEY_ENTER >/dev/null; done
-          sleep 120
-          [ "$(du -k "$img" | cut -f1)" -gt 100000 ] && break
-        done
-
-        # setup.ps1 shuts the guest down when it's done
-        until [ "$(virsh domstate win11)" = "shut off" ]; do sleep 10; done
-        virsh define ${domain none}
-        virsh start win11
-      '';
-    };
+  # (re)define the VM from the repo, if it's installed
+  systemd.services.win11-define = {
+    requires = [ "libvirtd.service" ];
+    after = [ "libvirtd.service" ];
+    wantedBy = [ "multi-user.target" ];
+    inherit path;
+    unitConfig.ConditionPathExists = img;
+    serviceConfig.Type = "oneshot";
+    script = "virsh define ${domain none}";
   };
 }
