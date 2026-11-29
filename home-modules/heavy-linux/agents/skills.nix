@@ -131,8 +131,11 @@ let
           ## build
 
           - when building/testing, you MUST use `cargo ...` directly; if it's not
-            available and the project has a flake, you MUST fall back to
-            `nix develop -c cargo ...`
+            available, you MUST fall back to the project's dev shell: `nix
+            develop -c cargo ...` for a flake, `nix-shell --run 'cargo ...'` for
+            a `shell.nix`; a crate inside a bigger project may have a shell of
+            its own (`nix develop FLAKE#NAME`), named in the project's
+            instructions
 
           ## new projects
 

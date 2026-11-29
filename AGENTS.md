@@ -20,6 +20,8 @@ Useful repo commands:
   parsing, shellcheck, and yamllint.
 - `nix fmt`: format through treefmt.
 - `nix develop -c pre-commit run -a`: run the hooks on every file.
+- `nix develop .#typst-eq`: dev shell with `cargo`, `clippy` and `cargo-insta`
+  for the crate in `overlays/typst-eq/daemon`.
 - `nix flake check`: the `checks` output evaluates every host's toplevel
   (firing all assertions) without building it.
 - `just nixos [COMMAND] [FLAGS]`: `nixos-rebuild COMMAND` (default `switch`)

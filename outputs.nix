@@ -316,5 +316,13 @@ flake-parts.lib.mkFlake { inherit inputs; } {
             -r ${config.pre-commit.settings.package} >/dev/null
         '';
       };
+      # for the crate in overlays/typst-eq/daemon
+      devShells.typst-eq = pkgs.mkShell {
+        inputsFrom = [ pkgs.typst-eq ];
+        packages = with pkgs; [
+          cargo-insta
+          clippy
+        ];
+      };
     };
 }
