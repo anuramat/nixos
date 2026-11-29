@@ -177,7 +177,10 @@ let
 
             Important: `/tmp`, `$TMPDIR`, and XDG cache/data/state home directories
             are bind mounted to tmpfs, so files created there will not persist
-            after the session is finished. The working directory and its git
+            after the session is finished. The Nix daemon runs outside the
+            sandbox and can't see them either: a `nix build -o` out-link there
+            doesn't protect its target from garbage collection, unlike one in
+            the working directory. The working directory and its git
             worktree are writable; most of the other paths are bind mounted
             read-only.
 

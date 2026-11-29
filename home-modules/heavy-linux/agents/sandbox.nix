@@ -209,7 +209,7 @@ in
                 workspaceDirs+=("$i")
               done
 
-              [ -v TMPDIR ] || TMPDIR="/tmp"
+              export TMPDIR="''${TMPDIR:-/tmp}"
               runtimeDir="''${XDG_RUNTIME_DIR:-/run/user/$UID}"
               runtimeBinds=()
               # relays, see relay/
