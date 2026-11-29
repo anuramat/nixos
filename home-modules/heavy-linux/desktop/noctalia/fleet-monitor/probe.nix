@@ -46,16 +46,16 @@ let
     # and only nvidia-smi, which itself keeps it awake when polled, tells which
     # process keeps it busy, so the processes that have it open are listed only
     # while it's awake, as the suspects; fuser-all (see ll7's nvidia.nix) sees
-    # every user's processes, and nvidia-powerd and openrgb (whose comm is the
-    # wrapped binary's name, cut at 15 characters) have the GPU open all the
-    # time
+    # every user's processes, and nvidia-powerd, openrgb (whose comm is the
+    # wrapped binary's name, cut at 15 characters) and Firefox's media decoder
+    # (RDD Process) have the GPU open all the time
     for g in /sys/bus/pci/drivers/nvidia/*:*; do
       [ -e "$g" ] || continue
       s=$(<"$g/power/runtime_status")
       printf 'gpu\t%s\n' "$s"
       [ "$s" = active ] || continue
       fuser-all /dev/nvidia* "/dev/dri/by-path/pci-''${g##*/}"-* 2>/dev/null |
-        xargs -r ps -o comm= -p | sort -u | grep -vxFe nvidia-powerd -e .openrgb-wrappe |
+        xargs -r ps -o comm= -p | sort -u | grep -vxFe nvidia-powerd -e .openrgb-wrappe -e 'RDD Process' |
         xargs -rd '\n' printf 'gpuproc\t%s\n'
     done
     # libvirt binds vfio-pci to a passed-through device while the VM runs; 0x03
