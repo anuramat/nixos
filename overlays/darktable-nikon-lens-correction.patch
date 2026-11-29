@@ -1,0 +1,306 @@
+--- a/src/common/exif.cc
++++ b/src/common/exif.cc
+@@ -976,6 +976,44 @@
+   return has_opcodes;
+ }
+ 
++// Nikon encrypts some maker note blocks with these, by the serial number and the shutter count
++static const uint8_t _nikon_key_serial[256] = {
++  0xc1, 0xbf, 0x6d, 0x0d, 0x59, 0xc5, 0x13, 0x9d, 0x83, 0x61, 0x6b, 0x4f, 0xc7, 0x7f, 0x3d, 0x3d,
++  0x53, 0x59, 0xe3, 0xc7, 0xe9, 0x2f, 0x95, 0xa7, 0x95, 0x1f, 0xdf, 0x7f, 0x2b, 0x29, 0xc7, 0x0d,
++  0xdf, 0x07, 0xef, 0x71, 0x89, 0x3d, 0x13, 0x3d, 0x3b, 0x13, 0xfb, 0x0d, 0x89, 0xc1, 0x65, 0x1f,
++  0xb3, 0x0d, 0x6b, 0x29, 0xe3, 0xfb, 0xef, 0xa3, 0x6b, 0x47, 0x7f, 0x95, 0x35, 0xa7, 0x47, 0x4f,
++  0xc7, 0xf1, 0x59, 0x95, 0x35, 0x11, 0x29, 0x61, 0xf1, 0x3d, 0xb3, 0x2b, 0x0d, 0x43, 0x89, 0xc1,
++  0x9d, 0x9d, 0x89, 0x65, 0xf1, 0xe9, 0xdf, 0xbf, 0x3d, 0x7f, 0x53, 0x97, 0xe5, 0xe9, 0x95, 0x17,
++  0x1d, 0x3d, 0x8b, 0xfb, 0xc7, 0xe3, 0x67, 0xa7, 0x07, 0xf1, 0x71, 0xa7, 0x53, 0xb5, 0x29, 0x89,
++  0xe5, 0x2b, 0xa7, 0x17, 0x29, 0xe9, 0x4f, 0xc5, 0x65, 0x6d, 0x6b, 0xef, 0x0d, 0x89, 0x49, 0x2f,
++  0xb3, 0x43, 0x53, 0x65, 0x1d, 0x49, 0xa3, 0x13, 0x89, 0x59, 0xef, 0x6b, 0xef, 0x65, 0x1d, 0x0b,
++  0x59, 0x13, 0xe3, 0x4f, 0x9d, 0xb3, 0x29, 0x43, 0x2b, 0x07, 0x1d, 0x95, 0x59, 0x59, 0x47, 0xfb,
++  0xe5, 0xe9, 0x61, 0x47, 0x2f, 0x35, 0x7f, 0x17, 0x7f, 0xef, 0x7f, 0x95, 0x95, 0x71, 0xd3, 0xa3,
++  0x0b, 0x71, 0xa3, 0xad, 0x0b, 0x3b, 0xb5, 0xfb, 0xa3, 0xbf, 0x4f, 0x83, 0x1d, 0xad, 0xe9, 0x2f,
++  0x71, 0x65, 0xa3, 0xe5, 0x07, 0x35, 0x3d, 0x0d, 0xb5, 0xe9, 0xe5, 0x47, 0x3b, 0x9d, 0xef, 0x35,
++  0xa3, 0xbf, 0xb3, 0xdf, 0x53, 0xd3, 0x97, 0x53, 0x49, 0x71, 0x07, 0x35, 0x61, 0x71, 0x2f, 0x43,
++  0x2f, 0x11, 0xdf, 0x17, 0x97, 0xfb, 0x95, 0x3b, 0x7f, 0x6b, 0xd3, 0x25, 0xbf, 0xad, 0xc7, 0xc5,
++  0xc5, 0xb5, 0x8b, 0xef, 0x2f, 0xd3, 0x07, 0x6b, 0x25, 0x49, 0x95, 0x25, 0x49, 0x6d, 0x71, 0xc7
++};
++static const uint8_t _nikon_key_count[256] = {
++  0xa7, 0xbc, 0xc9, 0xad, 0x91, 0xdf, 0x85, 0xe5, 0xd4, 0x78, 0xd5, 0x17, 0x46, 0x7c, 0x29, 0x4c,
++  0x4d, 0x03, 0xe9, 0x25, 0x68, 0x11, 0x86, 0xb3, 0xbd, 0xf7, 0x6f, 0x61, 0x22, 0xa2, 0x26, 0x34,
++  0x2a, 0xbe, 0x1e, 0x46, 0x14, 0x68, 0x9d, 0x44, 0x18, 0xc2, 0x40, 0xf4, 0x7e, 0x5f, 0x1b, 0xad,
++  0x0b, 0x94, 0xb6, 0x67, 0xb4, 0x0b, 0xe1, 0xea, 0x95, 0x9c, 0x66, 0xdc, 0xe7, 0x5d, 0x6c, 0x05,
++  0xda, 0xd5, 0xdf, 0x7a, 0xef, 0xf6, 0xdb, 0x1f, 0x82, 0x4c, 0xc0, 0x68, 0x47, 0xa1, 0xbd, 0xee,
++  0x39, 0x50, 0x56, 0x4a, 0xdd, 0xdf, 0xa5, 0xf8, 0xc6, 0xda, 0xca, 0x90, 0xca, 0x01, 0x42, 0x9d,
++  0x8b, 0x0c, 0x73, 0x43, 0x75, 0x05, 0x94, 0xde, 0x24, 0xb3, 0x80, 0x34, 0xe5, 0x2c, 0xdc, 0x9b,
++  0x3f, 0xca, 0x33, 0x45, 0xd0, 0xdb, 0x5f, 0xf5, 0x52, 0xc3, 0x21, 0xda, 0xe2, 0x22, 0x72, 0x6b,
++  0x3e, 0xd0, 0x5b, 0xa8, 0x87, 0x8c, 0x06, 0x5d, 0x0f, 0xdd, 0x09, 0x19, 0x93, 0xd0, 0xb9, 0xfc,
++  0x8b, 0x0f, 0x84, 0x60, 0x33, 0x1c, 0x9b, 0x45, 0xf1, 0xf0, 0xa3, 0x94, 0x3a, 0x12, 0x77, 0x33,
++  0x4d, 0x44, 0x78, 0x28, 0x3c, 0x9e, 0xfd, 0x65, 0x57, 0x16, 0x94, 0x6b, 0xfb, 0x59, 0xd0, 0xc8,
++  0x22, 0x36, 0xdb, 0xd2, 0x63, 0x98, 0x43, 0xa1, 0x04, 0x87, 0x86, 0xf7, 0xa6, 0x26, 0xbb, 0xd6,
++  0x59, 0x4d, 0xbf, 0x6a, 0x2e, 0xaa, 0x2b, 0xef, 0xe6, 0x78, 0xb6, 0x4e, 0xe0, 0x2f, 0xdc, 0x7c,
++  0xbe, 0x57, 0x19, 0x32, 0x7e, 0x2a, 0xd0, 0xb8, 0xba, 0x29, 0x00, 0x3c, 0x52, 0x7d, 0xa8, 0x49,
++  0x3b, 0x2d, 0xeb, 0x25, 0x49, 0xfa, 0xa3, 0xaa, 0x39, 0xa7, 0xc5, 0xa7, 0x50, 0x11, 0x36, 0xfb,
++  0xc6, 0x67, 0x4a, 0xf5, 0xa5, 0x12, 0x65, 0x7e, 0xb0, 0xdf, 0xaf, 0x4e, 0xb3, 0x61, 0x7f, 0x2f
++};
++
+ static gboolean _check_lens_correction_data(Exiv2::ExifData &exifData,
+                                             dt_image_t *img)
+ {
+@@ -1140,6 +1178,75 @@
+     }
+   }
+ 
++  /*
++   * Nikon Z distortion and vignetting correction: the distortion curve, the
++   * optical centre, the (encrypted) image processing settings and the crop area.
++   * Only for the whole sensor of a full-frame body (crop mode 11).
++   */
++  Exiv2::ExifData::const_iterator poss, posk;
++  if(FIND_EXIF_TAG("Exif.Nikon3.CropHiSpeed") && pos->toLong(0) == 11
++     && _exif_read_exif_tag(exifData, &posd, "Exif.Nikon3.0x0053") && posd->size() >= 160
++     && _exif_read_exif_tag(exifData, &posc, "Exif.Nikon3.0x0054") && posc->size() >= 20
++     && _exif_read_exif_tag(exifData, &posv, "Exif.Nikon3.ColorBalance") && posv->size() >= 0x5d
++     && _exif_read_exif_tag(exifData, &poss, "Exif.Nikon3.SerialNumber")
++     && _exif_read_exif_tag(exifData, &posk, "Exif.Nikon3.ShutterCount")
++     && FIND_EXIF_TAG("Exif.Nikon3.0x0045") && pos->count() == 4)
++  {
++    const auto bytes = [](const Exiv2::ExifData::const_iterator &tag)
++    {
++      std::vector<uint8_t> data(tag->size());
++      tag->copy(data.data(), Exiv2::littleEndian);
++      return data;
++    };
++    const auto int32 = [](const std::vector<uint8_t> &data, const size_t at)
++    {
++      return (int32_t)(data[at] | data[at + 1] << 8 | data[at + 2] << 16 | (uint32_t)data[at + 3] << 24);
++    };
++    const auto rational = [&](const std::vector<uint8_t> &data, const size_t at)
++    {
++      const int32_t denominator = int32(data, at + 4);
++      return denominator ? (float)int32(data, at) / denominator : 0.0f;
++    };
++    const std::vector<uint8_t> curve = bytes(posd), centre = bytes(posc);
++    std::vector<uint8_t> settings = bytes(posv);
++    // the settings are encrypted from their fifth byte on
++    uint32_t serial = 0;
++    for(const char c : poss->toString())
++      serial = serial * 10 + (g_ascii_isdigit(c) ? c - '0' : (uint8_t)c % 10);
++    const uint32_t count = posk->toLong();
++    uint8_t key = _nikon_key_count[(count ^ count >> 8 ^ count >> 16 ^ count >> 24) & 0xff];
++    const uint8_t step = _nikon_key_serial[serial & 0xff];
++    uint8_t counter = 0x60;
++    for(size_t i = 4; i < settings.size(); i++)
++      settings[i] ^= key += step * counter++;
++
++    // curve: 0 at byte 4 is no correction; settings: byte 0x49 is a vignette polynomial
++    const gboolean has_dist = !memcmp(curve.data(), "0100", 4) && curve[4];
++    const gboolean has_vig = !memcmp(settings.data(), "0803", 4) && settings[0x49];
++    if(has_dist || has_vig)
++    {
++      auto &nikon = img->exif_correction_data.nikon;
++      for(int i = 0; i < 3; i++)
++        nikon.dist[i] = has_dist ? rational(curve, 20 + 8 * i) : 0.0f;
++      nikon.dist[3] = has_dist ? rational(curve, 152) : 0.0f;
++      for(int i = 0; i < 4; i++)
++        nikon.vig[i] = int32(settings, 0x4d + 4 * i) / 1048576.0f;
++      // the level is in 1/1024, and the camera's software rounds it to percent
++      const int level = settings[0x4b] | settings[0x4c] << 8;
++      nikon.vig_power = has_vig ? ((level * 100 + 512) / 1024) * 0.01f : 0.0f;
++      for(int i = 0; i < 2; i++)
++        nikon.centre[i] = rational(centre, 4 + 8 * i);
++      nikon.diagonal = hypotf(pos->toFloat(2), pos->toFloat(3));
++      img->exif_correction_type = CORRECTION_TYPE_NIKON;
++      dt_print(DT_DEBUG_IMAGEIO,
++               "[exif] Nikon lens correction: distortion %g %g %g maximum %g,"
++               " vignette %g %g %g %g power %g, centre %g %g, diagonal %g",
++               nikon.dist[0], nikon.dist[1], nikon.dist[2], nikon.dist[3],
++               nikon.vig[0], nikon.vig[1], nikon.vig[2], nikon.vig[3], nikon.vig_power,
++               nikon.centre[0], nikon.centre[1], nikon.diagonal);
++    }
++  }
++
+   return img->exif_correction_type != CORRECTION_TYPE_NONE;
+ }
+ 
+--- a/src/common/image.h
++++ b/src/common/image.h
+@@ -155,7 +155,8 @@
+   CORRECTION_TYPE_SONY,
+   CORRECTION_TYPE_FUJI,
+   CORRECTION_TYPE_DNG,
+-  CORRECTION_TYPE_OLYMPUS
++  CORRECTION_TYPE_OLYMPUS,
++  CORRECTION_TYPE_NIKON
+ } dt_image_correction_type_t;
+ 
+ typedef union dt_image_correction_data_t
+@@ -184,6 +185,13 @@
+     gboolean has_ca;
+     float ca[6];
+   } olympus;
++  struct {
++    float dist[4];    // of r^4, r^3, r^2, and the distortion the image is scaled for
++    float vig[4];     // gain of r^2, r^4, r^6, r^8
++    float vig_power;  // share of the gain that the camera applies
++    float centre[2];  // optical centre, from the image's, in pixels
++    float diagonal;   // of the image the camera makes, in pixels: r is in halves of it
++  } nikon;
+ } dt_image_correction_data_t;
+ 
+ typedef enum dt_image_loader_t
+--- a/src/iop/lens.cc
++++ b/src/iop/lens.cc
+@@ -239,6 +239,8 @@
+   float knots_vig[MAXKNOTS];
+   float cor_rgb[3][MAXKNOTS];
+   float vig[MAXKNOTS];
++  // centre of the correction, from the image's, in pixels
++  float centre[2];
+   float v_strength;
+   float v_radius;
+   float v_steepness;
+@@ -2417,6 +2419,48 @@
+         vig[i] = 1;
+     }
+   }
++  else if(img->exif_correction_type == CORRECTION_TYPE_NIKON)
++  {
++    const float *dist = cd->nikon.dist;
++    const float *cvig = cd->nikon.vig;
++    // the camera's radius is in half diagonals of the image that it makes, from
++    // an optical centre that is off ours: the knots reach our farthest corner
++    const float w2 = 0.5f * img->p_width;
++    const float h2 = 0.5f * img->p_height;
++    const float unit = 2.0f * dt_fast_hypotf(w2, h2) / cd->nikon.diagonal;
++    const float reach = dt_fast_hypotf(w2 + fabsf(cd->nikon.centre[0]),
++                                       h2 + fabsf(cd->nikon.centre[1])) / dt_fast_hypotf(w2, h2);
++    const float dist_ft = (p->modify_flags & DT_IOP_LENS_MODIFY_FLAG_DISTORTION) ? p->cor_dist_ft : 0.0f;
++    const float vig_ft = (p->modify_flags & DT_IOP_LENS_MODIFY_FLAG_VIGNETTING) ? p->cor_vig_ft : 0.0f;
++
++    nc = MAXKNOTS;
++
++    for(int i = 0; i < nc; i++)
++    {
++      // closer knots towards the corner, where the polynomials bend
++      const float r = reach * powf((float) i / (float) (nc - 1), 2.0f / 3.0f);
++      knots_dist[i] = knots_vig[i] = r;
++      const float rn = unit * r;
++
++      // Rin / Rout, scaled by the camera so that the image fills the frame
++      if(cor_rgb)
++        cor_rgb[0][i] = cor_rgb[1][i] = cor_rgb[2][i] =
++          (1.0f + dist_ft * rn * rn * (dist[2] + rn * (dist[1] + rn * dist[0])))
++          / (1.0f + dist_ft * dist[3]);
++
++      if(vig)
++      {
++        // the gain is the share vig_power of the polynomial, which stays as it
++        // is past the corner of the camera's image
++        const float r2 = MIN(rn * rn, 1.0f);
++        const float gain = r2 * (cvig[0] + r2 * (cvig[1] + r2 * (cvig[2] + r2 * cvig[3])));
++        vig[i] = 1.0f / (1.0f + vig_ft * cd->nikon.vig_power * MAX(gain, 0.0f));
++      }
++    }
++
++    // with the camera's scale there is none of ours to find
++    if(dist[3] != 0.0f) return nc;
++  }
+ 
+ 
+   // calculate the optimal scaling value to show the maximum
+@@ -2555,6 +2599,10 @@
+                                d->knots_vig, d->cor_rgb, d->vig);
+   }
+ 
++  for(int i = 0; i < 2; i++)
++    d->centre[i] = img->exif_correction_type == CORRECTION_TYPE_NIKON
++      ? img->exif_correction_data.nikon.centre[i] : 0.0f;
++
+   d->scale_md = p->scale_md;
+   if((d->scale_md < 0.1f)
+      || (d->scale_md > 2.0f)) // reset image scale if unproper data
+@@ -2620,9 +2668,9 @@
+     return FALSE;
+ 
+   const float inv_scale_md = 1.0f / d->scale_md;
+-  const float w2 = 0.5f * piece->buf_in.width;
+-  const float h2 = 0.5f * piece->buf_in.height;
+-  const float r = 1.0f / dt_fast_hypotf(w2, h2);
++  const float w2 = 0.5f * piece->buf_in.width + d->centre[0];
++  const float h2 = 0.5f * piece->buf_in.height + d->centre[1];
++  const float r = 2.0f / dt_fast_hypotf(piece->buf_in.width, piece->buf_in.height);
+ 
+   for(size_t i = 0; i < 2*points_count; i += 2)
+   {
+@@ -2666,9 +2714,9 @@
+     return FALSE;
+ 
+   const float inv_scale_md = 1.0f / d->scale_md;
+-  const float w2 = 0.5f * piece->buf_in.width;
+-  const float h2 = 0.5f * piece->buf_in.height;
+-  const float r = 1.0f / dt_fast_hypotf(w2, h2);
++  const float w2 = 0.5f * piece->buf_in.width + d->centre[0];
++  const float h2 = 0.5f * piece->buf_in.height + d->centre[1];
++  const float r = 2.0f / dt_fast_hypotf(piece->buf_in.width, piece->buf_in.height);
+ 
+   for(size_t i = 0; i < 2*points_count; i += 2)
+   {
+@@ -2700,9 +2748,9 @@
+                                      roi_out->height, 1);
+ 
+   const float inv_scale_md = 1.0f / d->scale_md;
+-  const float w2 = 0.5f * roi_in->scale * piece->buf_in.width;
+-  const float h2 = 0.5f * roi_in->scale * piece->buf_in.height;
+-  const float r = 1.0f / dt_fast_hypotf(w2, h2);
++  const float w2 = roi_in->scale * (0.5f * piece->buf_in.width + d->centre[0]);
++  const float h2 = roi_in->scale * (0.5f * piece->buf_in.height + d->centre[1]);
++  const float r = 2.0f / (roi_in->scale * dt_fast_hypotf(piece->buf_in.width, piece->buf_in.height));
+ 
+   const float limw = roi_in->width - 1;
+   const float limh = roi_in->height - 1;
+@@ -2743,9 +2791,9 @@
+                                  roi_in, roi_out);
+ 
+   const float inv_scale_md = 1.0f / d->scale_md;
+-  const float w2 = 0.5f * roi_in->scale * piece->buf_in.width;
+-  const float h2 = 0.5f * roi_in->scale * piece->buf_in.height;
+-  const float r = 1.0f / dt_fast_hypotf(w2, h2);
++  const float w2 = roi_in->scale * (0.5f * piece->buf_in.width + d->centre[0]);
++  const float h2 = roi_in->scale * (0.5f * piece->buf_in.height + d->centre[1]);
++  const float r = 2.0f / (roi_in->scale * dt_fast_hypotf(piece->buf_in.width, piece->buf_in.height));
+ 
+   const dt_interpolation_t *interpolation = dt_interpolation_new(DT_INTERPOLATION_USERPREF_WARP);
+   const gboolean pass_mode = piece->pipe->mask_display == DT_DEV_PIXELPIPE_DISPLAY_PASSTHRU;
+@@ -2835,9 +2883,9 @@
+                                         CLIMG_ORIGIN, CLIMG_ORIGIN, oregion);
+   }
+ 
+-  const float w2 = 0.5f * roi_in->scale * piece->buf_in.width;
+-  const float h2 = 0.5f * roi_in->scale * piece->buf_in.height;
+-  const float r = 1.0f / dt_fast_hypotf(w2, h2);
++  const float w2 = roi_in->scale * (0.5f * piece->buf_in.width + d->centre[0]);
++  const float h2 = roi_in->scale * (0.5f * piece->buf_in.height + d->centre[1]);
++  const float r = 2.0f / (roi_in->scale * dt_fast_hypotf(piece->buf_in.width, piece->buf_in.height));
+   const int knots = d->nc;
+ 
+   const dt_interpolation_t *itor = dt_interpolation_new(DT_INTERPOLATION_USERPREF_WARP);
+@@ -2908,9 +2956,9 @@
+   const float inv_scale_md = 1.0f / d->scale_md;
+   const float orig_w = roi_in->scale * piece->buf_in.width;
+   const float orig_h = roi_in->scale * piece->buf_in.height;
+-  const float w2 = 0.5f * orig_w;
+-  const float h2 = 0.5f * orig_h;
+-  const float r = 1.0f / dt_fast_hypotf(w2, h2);
++  const float w2 = 0.5f * orig_w + roi_in->scale * d->centre[0];
++  const float h2 = 0.5f * orig_h + roi_in->scale * d->centre[1];
++  const float r = 2.0f / dt_fast_hypotf(orig_w, orig_h);
+ 
+   const int xoff = roi_in->x;
+   const int yoff = roi_in->y;
+@@ -4289,6 +4337,7 @@
+     // the warp correction.
+     const gboolean has_ca =
+       img->exif_correction_type != CORRECTION_TYPE_DNG
++      && img->exif_correction_type != CORRECTION_TYPE_NIKON
+       && p->md_version >= DT_IOP_LENS_EMBEDDED_METADATA_VERSION_2;
+ 
+     // guard: the callback re-enters gui_changed -> infinite recursion

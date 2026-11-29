@@ -182,7 +182,12 @@ let
           });
         }).overrideAttrs
           (old: {
-            patches = (old.patches or [ ]) ++ [ ./darktable-lua-info-rows.patch ];
+            patches = (old.patches or [ ]) ++ [
+              ./darktable-lua-info-rows.patch
+              # lens correction from the metadata that Nikon Z bodies embed (verified on Z5II and
+              # Z8 files)
+              ./darktable-nikon-lens-correction.patch
+            ];
           });
 
       # `trash empty` asserts that every info file's payload exists, following symlinks, so it
