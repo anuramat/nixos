@@ -82,4 +82,5 @@ NixOS host `anuramat-root`, configured in `/etc/nixos`
 the `ctrl.sn` systemd service (`DynamicUser`), `PHOTO_PASS` and `SESSION_KEY` come from the
 agenix secret `ctrlsn.age`, photos are uploaded to `/var/www/photo`; then
 `make` in `/var/www` (`previews.mk` next to this directory) generates the
-missing previews and medium sizes. To deploy: rebuild `anuramat-root`.
+missing previews and medium sizes, `make prune` deletes the ones whose
+full-size photo is gone. To deploy: rebuild `anuramat-root`.
