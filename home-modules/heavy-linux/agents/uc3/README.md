@@ -38,7 +38,7 @@ The agent owns its cluster-side layout (repo location, `.sif` image, scratch
 dirs) -- nothing is baked in. Long synchronous commands hold a connection slot,
 so `sbatch`/background long work and poll rather than blocking the relay. The
 local timeout defaults to 300 seconds; raise it with `-t SECS` for large uploads
-or long synchronous work, or use `-t 0` to rely only on the handler's one-hour
+or long synchronous work, or use `-t 0` to rely only on the relay's one-hour
 cap.
 
 Downloads through the relay run at about 1 MB/s (the cluster route goes
@@ -74,10 +74,10 @@ upload), and execs the relay's client, which connects to
 stdin/stdout/stderr attached (`SCM_RIGHTS`), and exits with the status it gets
 back. systemd accepts each connection (`Accept=yes`) and runs one relay
 receiver per connection, which logs the command and outcome, and runs
-`uc3-handler` on the caller's stdio; the handler makes sure the shared ssh
-master (`uc3-master.service`: started on demand, never restarted by systemd)
-is up, then runs `ssh uc3 <args>` through it in BatchMode, straight on the
-caller's stdio.
+`uc3-handler` on the caller's stdio, under `timeout`; the handler makes sure
+the shared ssh master (`uc3-master.service`: started on demand, never
+restarted by systemd) is up, then runs `ssh uc3 <args>` through it in
+BatchMode, on the caller's stdin and on pipes to its stdout and stderr.
 
 ## Status snapshot
 
@@ -125,10 +125,13 @@ first.
   command must be **single-line** -- use `uc3ctl 'bash -s' < script.sh` for
   multiline logic. Stdin is the upload channel: ssh reads it directly.
 - **Response:** nothing but the exit status, as a decimal line at EOF; the
-  client exits with it, or with 1 if it is missing. Remote stdout and stderr go
-  straight to the caller's own descriptors, unmerged and byte-for-byte, so
-  nothing is parsed or rewritten and binary downloads are safe by
-  construction. `timeout` kill -> 124. A failed login -> 255 with a distinct
+  client exits with it, or with 1 if it is missing. Remote stdout and stderr
+  are copied (`cat`) to the caller's own descriptors, unmerged and
+  byte-for-byte: nothing is parsed or rewritten, so binary downloads are safe
+  by construction. ssh can't have those descriptors itself: it hands its stdio
+  to the master, which can keep it long after the call, stderr until the
+  remote command ends, and all of it until a dead connection is noticed.
+  `timeout` kill -> 124. A failed login -> 255 with a distinct
   "login failed" (the cluster refused the credentials; ssh's own message
   precedes it) or "cluster unreachable" message on stderr; after that, ssh's
   own diagnostics are the only ones (ambiguous with a remote command that
@@ -136,15 +139,30 @@ first.
   `~/.local/state/uc3/login-disabled` blocks every further login until a
   human removes it, so a caller's retry loop cannot lock the TOTP token (an
   existing master keeps serving). Early stdout close on the caller's side
-  (`uc3ctl ... | head`) makes ssh exit 255 silently once its stdout is gone.
+  (`uc3ctl ... | head`) ends the call with 141 (SIGPIPE) once its stdout is
+  gone.
 - Handler errors are one line, `uc3: ERROR: ...`, on the caller's stderr. The
   socket closes when the receiver exits, so the client never hangs on a
   finished command.
 - The client bounds its wait for the exit status to 300 seconds by default. A
   local expiry exits 124 with a distinct diagnostic; `-t 0` disables this bound
-  without changing the handler's 3600-second cap. A client that hangs up (a
+  without changing the relay's 3600-second cap. A client that hangs up (a
   local expiry, or a killed caller) makes the receiver stop the handler, and
-  with it the local ssh; the remote command may keep running.
+  with it the local ssh and the copies, which closes the caller's stdout and
+  stderr; the remote command may keep running.
+
+## Connection loss
+
+The cluster is only reachable through the VPN (`openconnect-uhd.service`),
+whose session expires 24 hours after its login: openconnect exits, systemd
+restarts it about a minute later, and the connections made through the old
+session are dead. The same goes for a suspend or any other network change.
+
+The master notices within 45 seconds (`ServerAliveInterval 15`,
+`ServerAliveCountMax 2`) and exits. Until then it still passes for alive, so
+a call hangs: it ends with 255 and ssh's `read from master failed` once the
+master is gone, or with 124 if its `-t` is shorter. The next call logs in
+again, or reports "cluster unreachable" while the VPN is still down.
 
 ## Logging
 
@@ -174,9 +192,9 @@ These live outside this directory; the relay depends on them:
   path inside and out, so the shim is identical everywhere.
 - `home-modules/base/default.nix` provides the `uc3` ssh entry with
   `ControlMaster auto`, `ControlPath ~/.ssh/cm-%r@%h-%p`, `ControlPersist yes`,
-  `ServerAliveInterval 60`, `NumberOfPasswordPrompts 1`, plus the interactive
-  `uc3` script (which cannot
-  authenticate from inside the sandbox).
+  `ServerAliveInterval 15`, `ServerAliveCountMax 2`,
+  `NumberOfPasswordPrompts 1`, plus the interactive `uc3` script (which
+  cannot authenticate from inside the sandbox).
 - agenix secrets `uc3-pw.age`, `uc3-totp.age` and the `uc3-askpass` helper.
 
 ## Verifying
@@ -192,10 +210,12 @@ These live outside this directory; the relay depends on them:
    `ssh uc3` directly and bypass the log.
 4. A nonzero remote command makes `uc3ctl` exit with the same code; a >300 s
    call needs an explicit larger `-t`, while a >1 h synchronous command is
-   killed by the handler and reports 124.
+   killed by `timeout` and reports 124.
 5. Network down: `uc3ctl 'squeue'` -> "cluster unreachable", no hang, no prompt.
    Wrong credentials: "login failed" once, then "logins disabled" without
    touching the cluster until `login-disabled` is removed.
 6. A binary `cat` download matches the remote file's byte count and SHA-256;
    `uc3ctl 'echo a; sleep 5; echo b'` prints `a` immediately;
    `uc3ctl 'echo out; echo err >&2' 2>/dev/null` prints only `out`.
+7. `uc3ctl -t 3 'sleep 60' 2>&1 | cat` returns after 3 seconds with "timed
+   out", not after 60.

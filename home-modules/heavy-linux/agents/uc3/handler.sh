@@ -28,7 +28,12 @@ login() {
 }
 
 login
-# BatchMode: never answer a prompt here; every login goes through uc3-master.
+# BatchMode: never answer a prompt here; every login goes through uc3-master,
+# and ProxyCommand keeps ssh from connecting on its own once the master is gone.
 # ssh's own diagnostics already reach the caller's stderr
 # ssh joins the arguments with spaces, as with a plain `ssh uc3 CMD...`
-exec timeout 3600 ssh -o BatchMode=yes -- uc3 "$@"
+# ssh hands its stdio to the master, which can keep it after ssh is gone:
+# stderr until the remote command ends, all of it until a dead connection is
+# noticed. A caller that hung up may be waiting for EOF on its stdout and
+# stderr, so ssh gets pipes for those
+{ ssh -o BatchMode=yes -o ProxyCommand=false -- uc3 "$@" 2>&1 >&3 3>&- | cat >&2 3>&-; } 3>&1 | cat

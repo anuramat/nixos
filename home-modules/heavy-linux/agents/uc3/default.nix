@@ -53,7 +53,9 @@ in
     uc3pull
   ];
 
-  agents.relays.uc3 = lib.getExe handler;
+  # timeout caps a call at an hour, and passes the relay's SIGTERM on to
+  # everything the handler started
+  agents.relays.uc3 = "${lib.getExe' pkgs.coreutils "timeout"} 3600 ${lib.getExe handler}";
 
   systemd.user = {
     sockets.uc3.Socket.MaxConnections = 8;

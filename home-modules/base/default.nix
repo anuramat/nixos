@@ -86,7 +86,9 @@ in
           ControlMaster = "auto";
           ControlPath = "~/.ssh/cm-%r@%h-%p";
           ControlPersist = "yes";
-          ServerAliveInterval = 60;
+          # drops a master whose connection died, e.g. with the VPN session
+          ServerAliveInterval = 15;
+          ServerAliveCountMax = 2;
           # the askpass mints the same TOTP for a whole window: a second prompt
           # can only replay it, which the cluster counts as a failed attempt
           NumberOfPasswordPrompts = 1;
