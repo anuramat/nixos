@@ -72,6 +72,8 @@ in
       # nix eval/fetcher/git caches;
       # NOTE read-only would break sqlite locking
       "${config.xdg.cacheHome}/nix"
+      # MIOpen (ROCm) keeps its tuning databases and their lock files here
+      "${config.xdg.configHome}/miopen"
     ];
     roDirs =
       let
