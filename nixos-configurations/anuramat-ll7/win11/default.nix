@@ -50,7 +50,7 @@ let
   nefcon = fetchzip "https://github.com/nefarius/nefcon/releases/download/v1.21.1/nefcon_v1.21.1.zip" "sha256-xh/aeN+TkqfQAK6ASH7QpbTn4CAUnKA48QZCJ8LJd8U=";
 
   unattend =
-    pkgs.runCommand "win11-unattend.iso"
+    pkgs.runCommandLocal "win11-unattend.iso"
       {
         nativeBuildInputs = [
           pkgs.xorriso
@@ -98,6 +98,9 @@ let
   install = pkgs.writeShellApplication {
     name = "win11-install-unit";
     runtimeInputs = path ++ [ pkgs.coreutils ];
+    # writeShellApplication builds remotely by default, which would copy the
+    # ISO in domain.xml to the builder and back
+    derivationArgs.preferLocalBuild = true;
     text = ''
       # take the dGPU before anything is replaced, which fails if the host
       # is using it; once the VM runs, the host has no driver for it
@@ -152,6 +155,7 @@ in
     # terminal; follow it with `journalctl -fu win11-install`
     (pkgs.writeShellApplication {
       name = "win11-install";
+      derivationArgs.preferLocalBuild = true; # see win11-install-unit
       text = ''
         if [ -e ${img} ]; then
           read -rp "replace the installed VM? [y/N] " answer
