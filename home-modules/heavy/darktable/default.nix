@@ -23,9 +23,10 @@ let
         "plugins/lighttable/act_on" = "FALSE";
         "plugins/lighttable/extended_pattern" =
           "$(FILE_NAME).$(FILE_EXTENSION) $(SIDECAR_TXT) $(NL) $(EXIF.DATE.REGIONAL) $(EXIF.TIME.REGIONAL)";
-        "plugins/lighttable/thumbnail_raw_min_level" = "always";
+        "plugins/lighttable/thumbnail_raw_min_level" = "720p";
         preview_downsampling = "original";
         run_crawler_on_start = "TRUE";
+        thumbtable_fractional_scrolling = "TRUE";
         "session/base_directory_pattern" = "${home}/img/darktable";
       }
       // lib.optionalAttrs (edid != null) {
