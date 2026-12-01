@@ -187,6 +187,8 @@ let
               # lens correction from the metadata that Nikon Z bodies embed (verified on Z5II and
               # Z8 files)
               ./darktable-nikon-lens-correction.patch
+              # resetting a module when editing a style deletes it from the style
+              ./darktable-style-reset.patch
             ];
           });
 

@@ -1,0 +1,61 @@
+Resetting a style item in the edit dialog encodes it as a negative included
+num, as the create dialog does, but dt_styles_update deleted every item whose
+num was not in the list as given, so the item was deleted instead of reset.
+An item added from the image then took its num from the style's highest one
+plus one, which is NULL in a style left empty, so the dialog no longer lists it.
+--- a/src/common/styles.c
++++ b/src/common/styles.c
+@@ -308,7 +308,8 @@
+     {
+       const int item_included = GPOINTER_TO_INT(list->data);
+       const int item_updated = GPOINTER_TO_INT(upd->data);
+-      const gboolean autoinit = item_updated < 0;
++      // reset: from the image's item (update) or the style's own (include)
++      const gboolean autoinit = item_updated < 0 || item_included < 0;
+ 
+       query[0] = '\0';
+ 
+@@ -331,7 +332,7 @@
+           g_strlcat(query, tmp, sizeof(query));
+         }
+         snprintf(tmp, sizeof(tmp), " WHERE styleid=%d AND data.style_items.num=%d", id,
+-                 item_included);
++                 abs(item_included));
+         g_strlcat(query, tmp, sizeof(query));
+       }
+       // update only, so we want to insert the new style item
+@@ -343,10 +344,9 @@
+                  "  (styleid, num, module, operation, op_params, enabled, blendop_params,"
+                  "   blendop_version, multi_priority, multi_name, multi_name_hand_edited)"
+                  " SELECT %d,"
+-                 "    (SELECT num+1 "
++                 "    (SELECT IFNULL(MAX(num) + 1, 0)"
+                  "     FROM data.style_items"
+-                 "     WHERE styleid=%d"
+-                 "     ORDER BY num DESC LIMIT 1), "
++                 "     WHERE styleid=%d), "
+                  "   module, operation, %s, enabled,"
+                  "   blendop_params, blendop_version,"
+                  "   multi_priority, multi_name, multi_name_hand_edited"
+@@ -355,6 +355,11 @@
+                  id, id, autoinit?"NULL":"op_params", imgid, abs(item_updated));
+         // clang-format on
+       }
++      // reset only, so we drop the style item's parameters
++      else if(item_included < 0)
++        snprintf(query, sizeof(query),
++                 "UPDATE data.style_items SET op_params=NULL WHERE styleid=%d AND num=%d",
++                 id, -item_included);
+ 
+       if(*query) DT_DEBUG_SQLITE3_EXEC(dt_database_get(darktable.db), query, NULL, NULL, NULL);
+ 
+@@ -442,7 +447,8 @@
+     for(GList *list = filter; list; list = g_list_next(list))
+     {
+       if(list != filter) g_strlcat(include, ",", sizeof(include));
+-      snprintf(tmp, sizeof(tmp), "%d", GPOINTER_TO_INT(list->data));
++      // negative for the items to reset
++      snprintf(tmp, sizeof(tmp), "%d", abs(GPOINTER_TO_INT(list->data)));
+       g_strlcat(include, tmp, sizeof(include));
+     }
+     g_strlcat(include, ")", sizeof(include));
