@@ -53,7 +53,6 @@ let
         firefox
         immich # 2.x is EOL and marked insecure in 26.05
         tailscale
-        proton-vpn
         rnote
         swayimg
         tombi

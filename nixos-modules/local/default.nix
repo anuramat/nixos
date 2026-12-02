@@ -158,8 +158,4 @@ in
     8080
     8888
   ];
-
-  environment.systemPackages = with pkgs; [
-    proton-vpn
-  ];
 }

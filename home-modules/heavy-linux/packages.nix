@@ -28,7 +28,6 @@
     j4-dmenu-desktop # .desktop wrapper for dmenus
     libnotify # notify-send etc
     # mesa-demos # some 3d demos, useful for graphics debugging
-    proton-pass # password manager
     waypipe # gui forwarding
     remmina # vnc client
     wayvnc # vnc server

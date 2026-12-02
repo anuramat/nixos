@@ -138,6 +138,5 @@ todo:
 # pass init $EMAIL
 # firefox
 # syncthing
-# proton pass
 # telegram
 ```
