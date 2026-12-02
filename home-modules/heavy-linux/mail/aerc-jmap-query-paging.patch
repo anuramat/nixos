@@ -5,9 +5,9 @@ The folder contents were taken from the first response alone, so a
 folder with more messages than that, listed oldest first, lacked the
 newest ones.
 
---- a/worker/jmap/directories.go	2026-12-02 19:53:10.808483940 +0100
-+++ b/worker/jmap/directories.go	2026-12-02 19:53:10.822613680 +0100
-@@ -135,28 +135,36 @@
+--- a/worker/jmap/directories.go
++++ b/worker/jmap/directories.go
+@@ -135,30 +135,12 @@
  	}
  
  	if contents.NeedsRefresh(msg.Filter, msg.SortCriteria) {
@@ -19,10 +19,13 @@ newest ones.
 -			Sort:    translateSort(msg.SortCriteria),
 -		})
 -		resp, err := w.Do(&req)
--		if err != nil {
--			return err
--		}
- 		var canCalculateChanges bool
++		contents.Sort = msg.SortCriteria
++		contents.Filter = msg.Filter
++		canCalculateChanges, err := w.queryFolder(contents)
+ 		if err != nil {
+ 			return err
+ 		}
+-		var canCalculateChanges bool
 -		for _, inv := range resp.Responses {
 -			switch r := inv.Args.(type) {
 -			case *email.QueryResponse:
@@ -33,35 +36,51 @@ newest ones.
 -				canCalculateChanges = r.CanCalculateChanges
 -			case *jmap.MethodError:
 -				return wrapMethodError(r)
-+		contents.MessageIDs = nil
-+		// the server may cap the results of a query: fetch every page
-+		for more := true; more; {
-+			more = false
-+			var req jmap.Request
-+
-+			req.Invoke(&email.Query{
-+				Account:  w.AccountId(),
-+				Filter:   w.translateSearch(w.selectedMbox, msg.Filter),
-+				Sort:     translateSort(msg.SortCriteria),
-+				Position: int64(len(contents.MessageIDs)),
-+			})
-+			resp, err := w.Do(&req)
-+			if err != nil {
-+				return err
-+			}
-+			for _, inv := range resp.Responses {
-+				switch r := inv.Args.(type) {
-+				case *email.QueryResponse:
-+					contents.Sort = msg.SortCriteria
-+					contents.Filter = msg.Filter
-+					contents.QueryState = r.QueryState
-+					contents.MessageIDs = append(contents.MessageIDs, r.IDs...)
-+					canCalculateChanges = r.CanCalculateChanges
-+					// the limit is only set when the server applied one
-+					more = r.Limit > 0 && uint64(len(r.IDs)) >= r.Limit
-+				case *jmap.MethodError:
-+					return wrapMethodError(r)
-+				}
- 			}
- 		}
+-			}
+-		}
  		if canCalculateChanges {
+ 			err = w.cache.PutFolderContents(w.selectedMbox, contents)
+ 			if err != nil {
+@@ -186,6 +168,42 @@
+ 	return nil
+ }
+ 
++// queryFolder fetches the messages of a folder, for its filter and sort, and
++// tells whether the server can calculate the changes to them.
++func (w *JMAPWorker) queryFolder(contents *cache.FolderContents) (bool, error) {
++	var canCalculateChanges bool
++	contents.MessageIDs = nil
++	// the server may cap the results of a query: fetch every page
++	for more := true; more; {
++		more = false
++		var req jmap.Request
++
++		req.Invoke(&email.Query{
++			Account:  w.AccountId(),
++			Filter:   w.translateSearch(contents.MailboxID, contents.Filter),
++			Sort:     translateSort(contents.Sort),
++			Position: int64(len(contents.MessageIDs)),
++		})
++		resp, err := w.Do(&req)
++		if err != nil {
++			return false, err
++		}
++		for _, inv := range resp.Responses {
++			switch r := inv.Args.(type) {
++			case *email.QueryResponse:
++				contents.QueryState = r.QueryState
++				contents.MessageIDs = append(contents.MessageIDs, r.IDs...)
++				canCalculateChanges = r.CanCalculateChanges
++				// the limit is only set when the server applied one
++				more = r.Limit > 0 && uint64(len(r.IDs)) >= r.Limit
++			case *jmap.MethodError:
++				return false, wrapMethodError(r)
++			}
++		}
++	}
++	return canCalculateChanges, nil
++}
++
+ func (w *JMAPWorker) handleSearchDirectory(msg *types.SearchDirectory) error {
+ 	var req jmap.Request
+ 

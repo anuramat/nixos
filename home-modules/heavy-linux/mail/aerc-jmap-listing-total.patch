@@ -1,0 +1,31 @@
+jmap: query a folder again when its listing disagrees with the mailbox
+
+Stalwart calculates Email/queryChanges from the first results of the
+query only, up to its cap of 5000: a message added past them, such as a
+new one in a bigger folder listed oldest first, is never reported. The
+folder then lacked it for good, even though the mailbox counts it.
+
+--- a/worker/jmap/push.go
++++ b/worker/jmap/push.go
+@@ -457,6 +457,21 @@
+ 			contents.MessageIDs = ids
+ 			contents.QueryState = r.NewQueryState
+ 
++			// the server may only report the changes among the first
++			// results of the query, up to its cap: don't trust a
++			// listing that disagrees with the mailbox
++			mbox, err := w.cache.GetMailbox(mboxId)
++			if err == nil && contents.Filter == nil &&
++				len(ids) != int(mbox.TotalEmails) {
++				w.w.Debugf("%q: inconsistent listing, querying again",
++					w.mbox2dir[mboxId])
++				_, err = w.queryFolder(contents)
++				if err != nil {
++					return err
++				}
++				ids = contents.MessageIDs
++			}
++
+ 			err = w.cache.PutFolderContents(mboxId, contents)
+ 			if err != nil {
+ 				w.w.Warnf("PutFolderContents: %s", err)

@@ -70,10 +70,13 @@ in
     # upstream starts from the cache without asking the server what changed
     # since, and kagi doesn't push its state on connecting, so cache-state
     # showed the folders as they were at the end of the last run
+    # upstream trusts the server's changes to a folder's messages, which kagi
+    # only reports among those first 5000, so new mail never showed up
     package = pkgs.aerc.overrideAttrs (old: {
       patches = (old.patches or [ ]) ++ [
         ./aerc-jmap-query-paging.patch
         ./aerc-jmap-refresh-on-start.patch
+        ./aerc-jmap-listing-total.patch
       ];
     });
     extraConfig = {
