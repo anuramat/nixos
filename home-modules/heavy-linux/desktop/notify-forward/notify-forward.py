@@ -18,7 +18,7 @@ from PIL import Image
 NTFY, HOST, PEERS = sys.argv[1], sys.argv[2], sys.argv[3:]
 PHONE = "phone"  # sent with tgfy rather than to a topic
 # apps that notify on the phone and the peers natively
-SKIP = {"org.telegram.desktop"}
+SKIP = {"org.telegram.desktop", "aerc"}
 # at most BURST messages per WINDOW seconds, in case a loop slips through
 BURST, WINDOW = 10, 60
 # niri sets the hint on the user's display session

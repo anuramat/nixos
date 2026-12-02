@@ -33,6 +33,7 @@ in
   "ctrlsn.age"
   "syncthing-gui.age" # GUI password, plaintext or bcrypt hash
   "github-token.age" # `access-tokens = github.com=...` line for nix.conf
+  "kagimail.age" # Kagi Mail app-specific password
 ]
 |> map (x: {
   name = x;
