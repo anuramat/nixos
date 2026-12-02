@@ -65,6 +65,8 @@ in
 
   programs.aerc = {
     enable = true;
+    # the first two are aerc bugs, the third works around a kagi one; each
+    # patch says what is wrong, for sending it upstream or reporting it
     # upstream takes a folder's messages from a single query, which the server
     # caps (kagi: 5000 results), cutting the newest off a bigger folder
     # upstream starts from the cache without asking the server what changed

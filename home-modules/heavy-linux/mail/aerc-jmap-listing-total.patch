@@ -1,9 +1,26 @@
 jmap: query a folder again when its listing disagrees with the mailbox
 
-Stalwart calculates Email/queryChanges from the first results of the
-query only, up to its cap of 5000: a message added past them, such as a
-new one in a bigger folder listed oldest first, is never reported. The
-folder then lacked it for good, even though the mailbox counts it.
+A workaround for a server bug, in Kagi Mail (Stalwart), not for an aerc
+one: drop it once the server is fixed.
+
+RFC 8620 section 5.6 says that the "added" of /queryChanges lists every
+item added to the results since the old state, or else the server
+returns cannotCalculateChanges. Kagi returns an incomplete "added"
+instead. Seen on mail.kagimail.com on 2026-12-02, in an Inbox of 5461
+messages, with the server capping /query at 5000 results:
+
+1. Email/query with {"filter": {"inMailbox": INBOX}, "sort":
+   [{"property": "receivedAt", "isAscending": true}]}; keep its
+   queryState, which comes with canCalculateChanges: true.
+2. Add a message to the Inbox, the newest by receivedAt.
+3. Email/queryChanges with the same filter and sort, and that
+   sinceQueryState: "added" is empty, where the new message was expected
+   at index 5461. With "isAscending": false it is reported, at index 0.
+
+So the changes seem to be calculated from the first 5000 results of the
+query only, which is a guess from the above. aerc lists a folder oldest
+first, so a new message in a folder over the cap was never added to it,
+even though Mailbox/get counts it in totalEmails.
 
 --- a/worker/jmap/push.go
 +++ b/worker/jmap/push.go

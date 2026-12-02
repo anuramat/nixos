@@ -1,19 +1,22 @@
 jmap: catch up with the server when starting from the cache
 
-With cache-state, the mailboxes and their contents come from the cache
-as it was at the end of the last run, and are only updated once the
-server pushes a state change, which it does not have to do on connecting
-(Stalwart does not). So what changed while aerc was not running stayed
-missing until the next change.
+aerc bugs. With cache-state, the mailboxes and their contents come from
+the cache as it was at the end of the last run, and are only updated
+once the server pushes a state change. RFC 8620 section 7.3 only makes
+the server push when a change occurs, not on connecting (Stalwart does
+not), so what changed while aerc was not running stayed missing until
+the next change.
 
 Run the same refresh on listing the mailboxes from the cache, and fix
-what it then runs into:
+what it then runs into, each of which could be a commit of its own:
 - a mailbox created on the server got an empty name, and was not added to
   the cached list, so the next start did not list it;
-- when the server can no longer tell what changed since the cached state,
-  the cache was kept, never to be updated again: purge it;
+- when the server can no longer tell what changed since the cached state
+  (cannotCalculateChanges), the cache was kept, never to be updated
+  again, while sections 5.2 and 5.6 say that the client must invalidate
+  it: purge it;
 - a failed Email/queryChanges never flushed the folder contents, since an
-  error response is named "error".
+  error response is named "error", not after the method.
 
 --- a/worker/jmap/cache/cache.go
 +++ b/worker/jmap/cache/cache.go

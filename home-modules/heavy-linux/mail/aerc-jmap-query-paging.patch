@@ -1,9 +1,12 @@
 jmap: fetch every page of a folder listing
 
-A server may cap the number of results of Email/query (Stalwart: 5000).
+An aerc bug. RFC 8620 section 5.5 lets a server enforce a maximum number
+of results for /query, and return the limit it applied in the response.
 The folder contents were taken from the first response alone, so a
-folder with more messages than that, listed oldest first, lacked the
-newest ones.
+folder with more messages than the server's maximum (Stalwart: 5000)
+lacked the rest: listed oldest first, as by default, the newest ones.
+
+Request every page, until one comes back shorter than the server's limit.
 
 --- a/worker/jmap/directories.go
 +++ b/worker/jmap/directories.go
