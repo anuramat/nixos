@@ -4,7 +4,7 @@
     ./agents
     ./desktop
     ./gui
-    ./mail.nix
+    ./mail
     ./packages.nix
     ./vnc.nix
   ];
