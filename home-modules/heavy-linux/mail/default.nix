@@ -58,7 +58,6 @@ in
         source = "jmap://${lib.escapeURL email}@${host}/.well-known/jmap";
         outgoing = "jmap://";
         use-labels = true;
-        cache-state = true;
       };
     };
   };
