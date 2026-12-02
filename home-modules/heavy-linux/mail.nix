@@ -83,6 +83,8 @@ in
     imapnotify = {
       enable = true;
       boxes = [ "Inbox" ];
+      # no debounce: the script already shows each message once
+      extraArgs = [ "-wait 0" ];
       # goimapnotify also runs it on connecting, which starts the count of
       # shown messages, or catches up after a lost connection; detached, since
       # noctalia keeps a notification with an action open in its history, and
