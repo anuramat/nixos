@@ -1,0 +1,67 @@
+jmap: fetch every page of a folder listing
+
+A server may cap the number of results of Email/query (Stalwart: 5000).
+The folder contents were taken from the first response alone, so a
+folder with more messages than that, listed oldest first, lacked the
+newest ones.
+
+--- a/worker/jmap/directories.go	2026-12-02 19:53:10.808483940 +0100
++++ b/worker/jmap/directories.go	2026-12-02 19:53:10.822613680 +0100
+@@ -135,28 +135,36 @@
+ 	}
+ 
+ 	if contents.NeedsRefresh(msg.Filter, msg.SortCriteria) {
+-		var req jmap.Request
+-
+-		req.Invoke(&email.Query{
+-			Account: w.AccountId(),
+-			Filter:  w.translateSearch(w.selectedMbox, msg.Filter),
+-			Sort:    translateSort(msg.SortCriteria),
+-		})
+-		resp, err := w.Do(&req)
+-		if err != nil {
+-			return err
+-		}
+ 		var canCalculateChanges bool
+-		for _, inv := range resp.Responses {
+-			switch r := inv.Args.(type) {
+-			case *email.QueryResponse:
+-				contents.Sort = msg.SortCriteria
+-				contents.Filter = msg.Filter
+-				contents.QueryState = r.QueryState
+-				contents.MessageIDs = r.IDs
+-				canCalculateChanges = r.CanCalculateChanges
+-			case *jmap.MethodError:
+-				return wrapMethodError(r)
++		contents.MessageIDs = nil
++		// the server may cap the results of a query: fetch every page
++		for more := true; more; {
++			more = false
++			var req jmap.Request
++
++			req.Invoke(&email.Query{
++				Account:  w.AccountId(),
++				Filter:   w.translateSearch(w.selectedMbox, msg.Filter),
++				Sort:     translateSort(msg.SortCriteria),
++				Position: int64(len(contents.MessageIDs)),
++			})
++			resp, err := w.Do(&req)
++			if err != nil {
++				return err
++			}
++			for _, inv := range resp.Responses {
++				switch r := inv.Args.(type) {
++				case *email.QueryResponse:
++					contents.Sort = msg.SortCriteria
++					contents.Filter = msg.Filter
++					contents.QueryState = r.QueryState
++					contents.MessageIDs = append(contents.MessageIDs, r.IDs...)
++					canCalculateChanges = r.CanCalculateChanges
++					// the limit is only set when the server applied one
++					more = r.Limit > 0 && uint64(len(r.IDs)) >= r.Limit
++				case *jmap.MethodError:
++					return wrapMethodError(r)
++				}
+ 			}
+ 		}
+ 		if canCalculateChanges {

@@ -64,6 +64,11 @@ in
 
   programs.aerc = {
     enable = true;
+    # upstream takes a folder's messages from a single query, which the server
+    # caps (kagi: 5000 results), cutting the newest off a bigger folder
+    package = pkgs.aerc.overrideAttrs (old: {
+      patches = (old.patches or [ ]) ++ [ ./aerc-jmap-query-paging.patch ];
+    });
     extraConfig = {
       # the store's accounts.conf is world-readable, but holds no credentials
       general.unsafe-accounts-conf = true;
