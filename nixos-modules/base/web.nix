@@ -31,7 +31,9 @@ let
     [
       {
         ${w.domain} = {
-          locations."/".proxyPass = "http://localhost:${w.port}";
+          # not `localhost`: that is also ::1, where nothing listens, and with two
+          # peers nginx drops a failed one for 10s
+          locations."/".proxyPass = "http://127.0.0.1:${w.port}";
           forceSSL = true;
           enableACME = isRoot;
           default = isRoot;
