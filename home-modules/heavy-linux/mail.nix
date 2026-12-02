@@ -10,16 +10,39 @@ let
   inherit (inputs.self.consts.user) email name;
   inherit (config.wayland.systemd) target;
   host = "mail.kagimail.com";
-  # every host shows its own, so notify-forward skips them by the desktop entry
-  notify = pkgs.writeShellApplication {
-    name = "mail-notify";
-    runtimeInputs = [ pkgs.libnotify ];
-    text = ''
-      action=$(notify-send --app-name=aerc --hint=string:desktop-entry:aerc --action=default=Open 'New mail')
-      # the login shell, for the session's PATH and EDITOR
-      [ "$action" != default ] || exec ${config.home.sessionVariables.TERMCMD} +new-window -e bash -lc aerc
-    '';
-  };
+  # shows the newest message's sender and subject; a click opens aerc; every
+  # host shows its own, so notify-forward skips them by the desktop entry
+  notify = pkgs.writers.writePython3Bin "mail-notify" { flakeIgnore = [ "E501" ]; } ''
+    import email
+    import email.policy
+    import imaplib
+    import os
+    import subprocess
+
+    with imaplib.IMAP4_SSL("${host}") as imap:
+        imap.login("${email}", open("${config.lib.secrets.kagimail.path}").read().strip())
+        imap.select("Inbox", readonly=True)
+        _, data = imap.fetch("*", "(BODY.PEEK[HEADER.FIELDS (FROM SUBJECT)])")
+    # the policy decodes the headers
+    msg = email.message_from_bytes(data[0][1], policy=email.policy.default)
+    sender = msg["From"].addresses[0]
+    action = subprocess.run(
+        [
+            "${lib.getExe' pkgs.libnotify "notify-send"}",
+            "--app-name=aerc",
+            "--hint=string:desktop-entry:aerc",
+            "--action=default=Open",
+            sender.display_name or sender.addr_spec,
+            # notify-send expands backslash escapes in the body
+            msg.get("Subject", "").replace("\\", "\\\\"),
+        ],
+        capture_output=True,
+        text=True,
+    ).stdout.strip()
+    if action == "default":
+        # the login shell, for the session's PATH and EDITOR
+        os.execl("${config.home.sessionVariables.TERMCMD}", "ghostty", "+new-window", "-e", "bash", "-lc", "aerc")
+  '';
 in
 {
   accounts.email.accounts.kagi = {
@@ -42,8 +65,9 @@ in
       boxes = [ "Inbox" ];
       # goimapnotify also runs it once on connecting, with no messages counted;
       # detached, since noctalia keeps a notification with an action open in
-      # its history, and goimapnotify waits for the output
-      onNotify = "{{if .ExistingEmail}}${lib.getExe notify} >/dev/null 2>&1 &{{end}}";
+      # its history, and goimapnotify waits for the output, which goes to the
+      # journal instead
+      onNotify = "{{if .ExistingEmail}}${lib.getExe' pkgs.systemd "systemd-cat"} -t mail-notify ${lib.getExe notify} &{{end}}";
     };
     aerc = {
       enable = true;
