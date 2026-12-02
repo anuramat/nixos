@@ -6,6 +6,7 @@ in
   imports = [
     ./index.nix
     ./pastebin.nix
+    ./vaultwarden.nix
   ];
 
   networking.firewall.allowedTCPPorts = [
