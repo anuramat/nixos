@@ -1,0 +1,103 @@
+jmap: catch up with the server when starting from the cache
+
+With cache-state, the mailboxes and their contents come from the cache
+as it was at the end of the last run, and are only updated once the
+server pushes a state change, which it does not have to do on connecting
+(Stalwart does not). So what changed while aerc was not running stayed
+missing until the next change.
+
+Run the same refresh on listing the mailboxes from the cache, and fix
+what it then runs into:
+- a mailbox created on the server got an empty name, and was not added to
+  the cached list, so the next start did not list it;
+- when the server can no longer tell what changed since the cached state,
+  the cache was kept, never to be updated again: purge it;
+- a failed Email/queryChanges never flushed the folder contents, since an
+  error response is named "error".
+
+--- a/worker/jmap/cache/cache.go	2026-12-02 20:01:02.664831416 +0100
++++ b/worker/jmap/cache/cache.go	2026-12-02 20:01:02.685133251 +0100
+@@ -77,6 +77,11 @@
+ 	panic("jmap cache with no backend")
+ }
+ 
++// Purge empties the cache.
++func (c *JMAPCache) Purge() error {
++	return c.purge("")
++}
++
+ func (c *JMAPCache) purge(prefix string) error {
+ 	switch {
+ 	case c.file != nil:
+--- a/worker/jmap/directories.go	2026-12-02 20:01:02.671031630 +0100
++++ b/worker/jmap/directories.go	2026-12-02 20:01:02.685171849 +0100
+@@ -114,6 +114,12 @@
+ 		}, nil)
+ 	}
+ 
++	if cachedMailboxState != "" {
++		// the cache is as old as the last run, and the server only
++		// pushes what changes while we listen: ask what changed since
++		go func() { w.changes <- jmap.TypeState{} }()
++	}
++
+ 	return nil
+ }
+ 
+--- a/worker/jmap/push.go	2026-12-02 20:01:02.663049496 +0100
++++ b/worker/jmap/push.go	2026-12-02 20:01:02.685233068 +0100
+@@ -174,6 +174,7 @@
+ 
+ 	var changedMboxIds []jmap.ID
+ 	var labelsChanged bool
++	var stale bool
+ 	// threadEmails are email IDs from threads which changed or were
+ 	// created
+ 	var threadEmails []jmap.ID
+@@ -284,9 +285,22 @@
+ 
+ 		case *jmap.MethodError:
+ 			w.w.Errorf("%s: %s", wrapMethodError(r))
++			stale = true
+ 		}
+ 	}
+ 
++	if stale {
++		// the server can't tell what changed since the cached state,
++		// which would never be updated again
++		if err := w.cache.Purge(); err != nil {
++			return err
++		}
++		w.w.PostMessage(&types.Error{
++			Error: fmt.Errorf("jmap: outdated cache purged, restart to reload"),
++		}, nil)
++		return nil
++	}
++
+ 	var updatedMboxes []jmap.ID
+ 	for _, id := range changedMboxIds {
+ 		mbox := mboxes[id]
+@@ -317,6 +331,13 @@
+ 				}, nil)
+ 				dir = newDir
+ 			}
++		} else {
++			dir = newDir
++			ids = append(ids, id)
++			err = w.cache.PutMailboxList(ids)
++			if err != nil {
++				w.w.Warnf("PutMailboxList: %s", err)
++			}
+ 		}
+ 		// new mailbox
+ 		w.addMbox(mbox, dir)
+@@ -472,8 +493,7 @@
+ 
+ 		case *jmap.MethodError:
+ 			w.w.Errorf("%s: %s", wrapMethodError(r))
+-			if inv.Name == "Email/queryChanges" {
+-				id := queryChangesCalls[inv.CallID]
++			if id, ok := queryChangesCalls[inv.CallID]; ok {
+ 				w.w.Infof("flushing %q contents from cache",
+ 					w.mbox2dir[id])
+ 				err := w.cache.DeleteFolderContents(id)

@@ -58,6 +58,7 @@ in
         source = "jmap://${lib.escapeURL email}@${host}/.well-known/jmap";
         outgoing = "jmap://";
         use-labels = true;
+        cache-state = true;
       };
     };
   };
@@ -66,8 +67,14 @@ in
     enable = true;
     # upstream takes a folder's messages from a single query, which the server
     # caps (kagi: 5000 results), cutting the newest off a bigger folder
+    # upstream starts from the cache without asking the server what changed
+    # since, and kagi doesn't push its state on connecting, so cache-state
+    # showed the folders as they were at the end of the last run
     package = pkgs.aerc.overrideAttrs (old: {
-      patches = (old.patches or [ ]) ++ [ ./aerc-jmap-query-paging.patch ];
+      patches = (old.patches or [ ]) ++ [
+        ./aerc-jmap-query-paging.patch
+        ./aerc-jmap-refresh-on-start.patch
+      ];
     });
     extraConfig = {
       # the store's accounts.conf is world-readable, but holds no credentials
