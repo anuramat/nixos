@@ -59,42 +59,30 @@ let
         onnxruntime = prev.onnxruntime.override { rocmSupport = false; };
       };
 
-      # inside zellij, yazi trusts the environment, which names the terminal zellij was first
-      # started from, and only tries sixel; zellij 0.45 answers the image queries for the
-      # attached terminals, and has kitty graphics, but no unicode placeholders;
-      # yazi looks for terminal names in all the replies, and takes zellij's "kitty graphics not
-      # supported" for kitty;
       # over plain ssh images are too slow, so they're drawn as text blocks;
       # previewers also run when the preview pane is hidden, drawing to an empty area;
       # plugins can't sort files, so the `sort exif-*` modes order them by whatever the exif
       # plugin puts in the directory size map, the only per-file data plugins can hand to the sorter
       yazi-unwrapped = prev.yazi-unwrapped.overrideAttrs {
         postPatch = ''
-          substituteInPlace yazi-emulator/src/emulator.rs --replace-fail \
-            'let resort = Brand::from_env();' \
-            'let resort = if yazi_shared::env_exists("ZELLIJ_SESSION_NAME") { None } else { Brand::from_env() };' --replace-fail \
-            'Brand::from_csi(&resp).or(resort)' \
-            'Brand::from_csi(&resp).filter(|_| !yazi_shared::env_exists("ZELLIJ_SESSION_NAME")).or(resort)'
-          substituteInPlace yazi-adapter/src/adapter.rs --replace-fail \
-            'adapters.retain(|p| *p == Self::Sixel);' \
-            'adapters.retain(|p| *p != Self::Kgp);' --replace-fail \
-            'let mut adapters: Adapters = emulator.into();' \
-            'if yazi_shared::in_ssh_connection() && !env_exists("ZELLIJ_SESSION_NAME") { return Self::Chafa; }
-            let mut adapters: Adapters = emulator.into();'
+          substituteInPlace yazi-adapter/src/drivers/drivers.rs --replace-fail \
+            'let mut drivers: Self = emu.into();' \
+            'if yazi_shared::in_ssh_connection() && !env_exists("ZELLIJ_SESSION_NAME") { return D::Chafa; }
+            let mut drivers: Self = emu.into();'
           substituteInPlace yazi-core/src/tab/preview.rs --replace-fail \
             'YAZI.plugin.previewers.matches(&file, &mime) else {' \
-            'YAZI.plugin.previewers.matches(&file, &mime).filter(|_| !LAYOUT.get().preview.is_empty()) else {'
+            'YAZI.plugin.previewers.matches(&file, &mime).filter(|_| !yazi_config::LAYOUT.get().preview.is_empty()) else {'
           substituteInPlace yazi-fs/src/sorting.rs --replace-fail \
             'Random,' \
             'Random, ExifDate, ExifShutter,'
-          substituteInPlace yazi-fs/src/files.rs --replace-fail \
-            'if self.sorter.by == SortBy::Size {' \
-            'if matches!(self.sorter.by, SortBy::Size | SortBy::ExifDate | SortBy::ExifShutter) {'
+          substituteInPlace yazi-fs/src/entries.rs --replace-fail \
+            'if changed && self.sorter.by == SortBy::Size {' \
+            'if changed && matches!(self.sorter.by, SortBy::Size | SortBy::ExifDate | SortBy::ExifShutter) {'
           substituteInPlace yazi-fs/src/sorter.rs --replace-fail \
             'SortBy::Random => {' \
             'SortBy::ExifDate | SortBy::ExifShutter => items.sort_unstable_by(|a, b| {
               promote!(a, b);
-              self.fallback(a, b, self.cmp(sizes.get(&a.urn()), sizes.get(&b.urn())))
+              self.fallback(a, b, self.cmp(sizes.get(&a.key()), sizes.get(&b.key())))
             }),
             SortBy::Random => {'
         '';
