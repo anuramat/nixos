@@ -20,7 +20,10 @@ in
     src = inputs.tamron-lens-control;
     cargoLock.lockFile = "${inputs.tamron-lens-control}/Cargo.lock";
     nativeBuildInputs = [ prev.pkg-config ];
-    buildInputs = [ prev.udev ]; # serialport enumeration
+    buildInputs = [
+      prev.udev # serialport enumeration
+      prev.aws-lc # rustls' crypto, which the cargo hook takes from nixpkgs
+    ];
     # for services.udev.packages
     postInstall = "install -Dm644 ${rules} $out/lib/udev/rules.d/99-tamron-lens-control.rules";
     meta.mainProgram = "tlc";
