@@ -45,10 +45,7 @@
       flake = false;
     };
     vicode.url = "github:anuramat/vicode/dev";
-    flashback = {
-      url = "github:anuramat/flashback";
-      inputs.nixpkgs.follows = "nixpkgs";
-    };
+    flashback.url = "github:anuramat/flashback";
 
     claude-code = {
       url = "github:sadjow/claude-code-nix";
