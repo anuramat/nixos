@@ -15,6 +15,7 @@
       size = 32;
     };
     enable = true;
+    polarity = "dark";
     fonts = {
       monospace = {
         name = "Monaspace Krypton Frozen";

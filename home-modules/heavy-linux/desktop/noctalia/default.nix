@@ -27,12 +27,8 @@
 {
   imports = [ ./fleet-monitor ];
 
-  # the font and the mode are set below: stylix would use the sans-serif font,
-  # and light mode unless `stylix.polarity` is "dark"
-  stylix.targets.noctalia = {
-    fonts.enable = false;
-    polarity.enable = false;
-  };
+  # the font is set below: stylix would use the sans-serif font
+  stylix.targets.noctalia.fonts.enable = false;
 
   programs.noctalia = {
     enable = true;
@@ -120,8 +116,6 @@
         notifications.hide_when_no_unread = true;
         tray.drawer = true;
       };
-
-      theme.mode = "dark";
 
       wallpaper.enabled = false;
 
