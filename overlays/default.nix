@@ -50,34 +50,15 @@ let
         ;
 
       inherit (unstable)
-        firefox
-        immich # 2.x is EOL and marked insecure in 26.05
-        tailscale
         rnote
-        swayimg
-        tombi
         typst
-        google-chrome
-        zed-editor
-        yt-dlp
         ;
 
-      # 0.49.1: kitten names shm objects with a leading slash, which ghostty requires
-      kitty = unstable.kitty.overridePythonAttrs (old: rec {
-        version = "0.49.1";
-        src = old.src.override {
-          tag = "v${version}";
-          hash = "sha256-YVjTfJnsNEBjcHWQCq2nJBFPvLg7RqQcyWjgR4ijUqc=";
-        };
-        inherit
-          (unstable.buildGo126Module {
-            pname = "kitty-go-modules";
-            inherit src version;
-            vendorHash = "sha256-urQMf5lGYPgS65VjGw0pi/ZM6CETtGWfi/kvVDAkIoc=";
-          })
-          goModules
-          ;
-      });
+      # firefox links onnxruntime, which config.rocmSupport (bgm5) builds from source, and
+      # firefox with it
+      firefox-unwrapped = prev.firefox-unwrapped.override {
+        onnxruntime = prev.onnxruntime.override { rocmSupport = false; };
+      };
 
       # inside zellij, yazi trusts the environment, which names the terminal zellij was first
       # started from, and only tries sixel; zellij 0.45 answers the image queries for the
@@ -120,36 +101,39 @@ let
         '';
       };
 
-      # compact-bar takes the "Zellij" text before the session name from a `prefix` config key;
+      # the compact bar, a role of the bars plugin, takes the "Zellij" text before the session
+      # name from a `prefix` config key;
       # zellij embeds its default plugins prebuilt, and only trusts embedded ones;
       # images are too slow over ssh, so a client attached over ssh reports no image support:
       # zellij answers the image queries for the attached clients, and sends images only to
       # the ones that support them; panes made by a plain, floating or stacked NewPane aren't
       # told what the attached clients support, and answer as if they supported everything;
-      # 0.45 has no unicode placeholders, which neovim places its images with: the patch is
-      # https://github.com/zellij-org/zellij/pull/5531, rebased for 0.46 in pull/5878
+      # 0.46 has no unicode placeholders, which neovim places its images with: the patch is
+      # https://github.com/zellij-org/zellij/pull/5878
       zellij-unwrapped =
         let
-          compactBar = prev.pkgsCross.wasi32.rustPlatform.buildRustPackage {
-            pname = "zellij-compact-bar";
-            inherit (unstable.zellij-unwrapped) version src cargoDeps;
+          bars = prev.pkgsCross.wasi32.rustPlatform.buildRustPackage {
+            pname = "zellij-bars";
+            inherit (prev.zellij-unwrapped) version src cargoDeps;
             patches = [ ./zellij-compact-bar-prefix.patch ];
-            cargoBuildFlags = [ "-p compact-bar" ];
+            cargoBuildFlags = [ "-p bars" ];
             # rustc passes wasm-ld flags, but nixpkgs makes the cc wrapper the linker
             env.RUSTFLAGS = "-Clinker=${lib.getExe' prev.lld "wasm-ld"}";
             doCheck = false;
-            installPhase = "install -Dt $out target/*/release/compact-bar.wasm";
+            installPhase = "install -Dt $out target/*/release/bars.wasm";
           };
         in
-        unstable.zellij-unwrapped.overrideAttrs (old: {
+        prev.zellij-unwrapped.overrideAttrs (old: {
           patches = old.patches or [ ] ++ [
             (final.fetchpatch {
-              url = "https://github.com/zellij-org/zellij/compare/b0bd3e1e7f530db8879e8cbde79de245e6101a8a...3a1af548d857aaafa428e97df59003a1dcc28f8b.diff";
-              hash = "sha256-0EBd1tFOyYLu116Eavauh8VbHeKCzgus3e8XCI/tnms=";
+              url = "https://github.com/zellij-org/zellij/compare/9e7be20f5c150a748a27e5ace89dbe505fa6c137...63cecdbc5c8105b50c6e2f1861892191770933e8.diff";
+              # the changelog doesn't match 0.46.0's
+              excludes = [ "CHANGELOG.md" ];
+              hash = "sha256-ITbir+w8lWVXQ9MF24qaOQB+1teBM+95xjmDmSH133Q=";
             })
           ];
           postPatch = old.postPatch + ''
-            cp ${compactBar}/compact-bar.wasm zellij-utils/assets/plugins/
+            cp ${bars}/bars.wasm zellij-utils/assets/plugins/
             substituteInPlace zellij-client/src/lib.rs --replace-fail \
               'let support_kitty_graphics_protocol = config_options' \
               'let support_kitty_graphics_protocol = std::env::var_os("SSH_CONNECTION").is_none() && config_options'
@@ -171,7 +155,7 @@ let
                     }'
           '';
         });
-      zellij = unstable.zellij.override { inherit (final) zellij-unwrapped; };
+      zellij = prev.zellij.override { inherit (final) zellij-unwrapped; };
 
       darktable =
         (unstable.darktable.override {
@@ -229,10 +213,6 @@ let
       } (builtins.readFile ./todo.py);
 
       vimPlugins = prev.vimPlugins // {
-        inherit (unstable.vimPlugins)
-          tinted-nvim
-          rustaceanvim
-          ;
         # an image gives way to its source under the cursor, but kept the lines it had no rows
         # for hidden
         snacks-nvim = prev.vimPlugins.snacks-nvim.overrideAttrs (old: {

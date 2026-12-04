@@ -71,12 +71,13 @@ in
       default_mode = "locked";
       # NOTE kinda ugly, doesn't show all the hotkeys anyway
       # plugins.compact-bar = {
-      #   _props.location = "zellij:compact-bar";
+      #   _props.location = "zellij:bars";
       #   tooltip = ""; # don't need the hotkey since tooltip appears on ctrl-g
       # };
       plugins = lib.mkIf (osConfig != null) {
         compact-bar = {
-          _props.location = "zellij:compact-bar";
+          _props.location = "zellij:bars";
+          role = "compact-bar";
           prefix = osConfig.networking.hostName;
         };
       };
