@@ -143,9 +143,9 @@ in
         # with bindings for wlr-screencopy, which it doesn't ship
         (pywayland.overridePythonAttrs (_: {
           postPatch = ''
-            substituteInPlace setup.py --replace-fail \
-              'input_files = [self.xml_file]' \
-              'input_files = [self.xml_file, "${pkgs.wlr-protocols}/share/wlr-protocols/unstable/wlr-screencopy-unstable-v1.xml"]'
+            substituteInPlace pywayland/scanner/__main__.py --replace-fail \
+              'default=[xml_file],' \
+              'default=[xml_file, "${pkgs.wlr-protocols}/share/wlr-protocols/unstable/wlr-screencopy-unstable-v1.xml"],'
           '';
         }))
       ];
