@@ -1,0 +1,68 @@
+Auto-applied built-in presets that enable lens correction and denoise
+(profiled) on every image, with the parameters the modules pick for it.
+darktable recreates built-in presets on every start, so these don't depend
+on the state of data.db, unlike presets saved from the GUI.
+
+gui/presets.h gets the linkage guards that its sibling headers have: without
+them a C++ module such as lens.cc can't link against its functions.
+--- a/src/gui/presets.h
++++ b/src/gui/presets.h
+@@ -20,6 +20,8 @@
+ 
+ #include "develop/blend.h"
+ 
++G_BEGIN_DECLS
++
+ // format flags stored into the presets database; the FOR_NOT_
+ // variants are negated to keep existing presets
+ typedef enum dt_gui_presets_format_flag_t
+@@ -174,6 +176,8 @@
+                                            const char *module_name,
+                                            const int rowid);
+ 
++G_END_DECLS
++
+ // clang-format off
+ // modelines: These editor modelines have been set for all relevant files by tools/update_modelines.py
+ // vim: shiftwidth=2 expandtab tabstop=2 cindent
+--- a/src/iop/lens.cc
++++ b/src/iop/lens.cc
+@@ -42,6 +42,7 @@
+ #include "gui/accelerators.h"
+ #include "gui/draw.h"
+ #include "gui/gtk.h"
++#include "gui/presets.h"
+ #include "iop/iop_api.h"
+ #include <assert.h>
+ #include <ctype.h>
+@@ -286,6 +287,15 @@
+     | IOP_FLAGS_UNSAFE_COPY | IOP_FLAGS_GUIDES_WIDGET;
+ }
+ 
++void init_presets(dt_iop_module_so_t *self)
++{
++  // enables the module on every image, with the parameters it picks for it
++  dt_gui_presets_add_generic(_("lens correction"), self->op, self->version(), NULL, 0, TRUE,
++                             DEVELOP_BLEND_CS_NONE);
++  dt_gui_presets_update_autoapply(BUILTIN_PRESET("lens correction"), self->op,
++                                  self->version(), TRUE);
++}
++
+ dt_iop_colorspace_type_t default_colorspace(dt_iop_module_t *self,
+                                             dt_dev_pixelpipe_t *pipe,
+                                             dt_dev_pixelpipe_iop_t *piece)
+--- a/src/iop/denoiseprofile.c
++++ b/src/iop/denoiseprofile.c
+@@ -807,6 +807,12 @@
+   }
+   dt_gui_presets_add_generic(_("wavelets: chroma only"), self->op, 12, &p,
+                              sizeof(p), TRUE, DEVELOP_BLEND_CS_RGB_SCENE);
++
++  // enables the module on every image, with the parameters it picks for it
++  dt_gui_presets_add_generic(_("denoise (profiled)"), self->op, self->version(), NULL, 0, TRUE,
++                             DEVELOP_BLEND_CS_RGB_SCENE);
++  dt_gui_presets_update_autoapply(BUILTIN_PRESET("denoise (profiled)"), self->op,
++                                  self->version(), TRUE);
+ }
+ 
+ const char *name()

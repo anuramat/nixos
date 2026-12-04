@@ -188,6 +188,8 @@ let
               ./darktable-nikon-lens-correction.patch
               # resetting a module when editing a style deletes it from the style
               ./darktable-style-reset.patch
+              # lens correction and denoise (profiled) enabled on every image
+              ./darktable-auto-presets.patch
             ];
           });
 
