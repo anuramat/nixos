@@ -159,10 +159,10 @@ in
       };
       defaultCommand = fd;
 
-      changeDirWidgetCommand = "${fd} -t d";
-      # changeDirWidgetOptions = "$default_preview";
-      # fileWidgetCommand = "$FZF_DEFAULT_COMMAND";
-      # fileWidgetOptions = "$default_preview";
+      changeDirWidget.command = "${fd} -t d";
+      # changeDirWidget.options = "$default_preview";
+      # fileWidget.command = "$FZF_DEFAULT_COMMAND";
+      # fileWidget.options = "$default_preview";
 
       defaultOptions = [
         "--layout=reverse"

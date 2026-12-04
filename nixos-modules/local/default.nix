@@ -110,7 +110,6 @@ in
       alsa = {
         enable = true;
       };
-      jack.enable = true;
       pulse.enable = true;
     };
     # Enable CUPS to print documents, available @ http://localhost:631/

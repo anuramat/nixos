@@ -28,7 +28,6 @@
   ];
 
   services.pss.enable = true; # secret service api -- exposes password-store over dbus
-  programs.wayprompt.enable = config.gui == "wayland";
   services.gpg-agent = {
     pinentry =
       if config.gui == "wayland" then
@@ -38,7 +37,7 @@
             # DISPLAY check so that it still works over ssh
             text = ''
               if [ -v DISPLAY ]; then
-                exec ${pkgs.wayprompt}/bin/pinentry-wayprompt "$@"
+                exec ${pkgs.pinentry-qt}/bin/pinentry-qt "$@"
               else
                 exec ${pkgs.pinentry-tty}/bin/pinentry-tty "$@"
               fi

@@ -13,7 +13,7 @@
 
     flake-parts.url = "github:hercules-ci/flake-parts";
     home-manager = {
-      url = "github:nix-community/home-manager/release-26.05";
+      url = "github:nix-community/home-manager/release-26.11";
       inputs.nixpkgs.follows = "nixpkgs";
     };
     neovim-nightly-overlay.url = "github:nix-community/neovim-nightly-overlay";
@@ -24,10 +24,10 @@
     };
     nixpkgs-unstable.url = "github:nixos/nixpkgs/nixos-unstable";
     nixpkgs-unstable-slow.url = "github:nixos/nixpkgs/nixos-unstable"; # kernel/firmware/ROCm stack; bump deliberately
-    nixpkgs.url = "github:nixos/nixpkgs/nixos-26.05";
-    nixvim.url = "github:nix-community/nixvim/nixos-26.05";
+    nixpkgs.url = "github:nixos/nixpkgs/nixos-26.11";
+    nixvim.url = "github:nix-community/nixvim/nixos-26.11";
     stylix = {
-      url = "github:danth/stylix/release-26.05";
+      url = "github:danth/stylix/release-26.11";
       inputs.nixpkgs.follows = "nixpkgs";
     };
     treefmt-nix.url = "github:numtide/treefmt-nix";

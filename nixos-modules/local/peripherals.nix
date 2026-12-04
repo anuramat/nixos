@@ -16,7 +16,7 @@ in
   environment.systemPackages = with pkgs; [
     android-tools
     universal-android-debloater
-    jmtpfs
+    go-mtpfs
     # easyeffects # takes a while to build
     keymapp # ZSA keyboard thing
     # polychromatic # openrazer frontend

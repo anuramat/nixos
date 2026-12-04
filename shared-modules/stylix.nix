@@ -1,4 +1,5 @@
 {
+  lib,
   pkgs,
   inputs,
   ...
@@ -6,7 +7,9 @@
 {
   stylix = {
     opacity.popups = 0.8;
-    cursor = {
+    # stylix sets the cursor only on Linux, while its gtk and x11 targets turn
+    # `home.pointerCursor` on wherever one is configured, leaving it nameless
+    cursor = lib.mkIf pkgs.stdenv.hostPlatform.isLinux {
       name = "Hackneyed";
       package = pkgs.hackneyed;
       size = 32;

@@ -57,4 +57,6 @@
     # setcap wrapper to use rootless
     enable = true;
   };
+  # fusermount3, for sshfs and `rclone mount`; otherwise only desktop modules enable it
+  programs.fuse.enable = true;
 }

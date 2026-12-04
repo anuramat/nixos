@@ -24,14 +24,15 @@
   inputs,
   ...
 }:
-let
-  c = config.lib.stylix.colors.withHashtag;
-in
 {
-  imports = [
-    inputs.noctalia.homeModules.default
-    ./fleet-monitor
-  ];
+  imports = [ ./fleet-monitor ];
+
+  # the font and the mode are set below: stylix would use the sans-serif font,
+  # and light mode unless `stylix.polarity` is "dark"
+  stylix.targets.noctalia = {
+    fonts.enable = false;
+    polarity.enable = false;
+  };
 
   programs.noctalia = {
     enable = true;
@@ -120,11 +121,7 @@ in
         tray.drawer = true;
       };
 
-      theme = {
-        mode = "dark";
-        source = "custom";
-        custom_palette = "stylix";
-      };
+      theme.mode = "dark";
 
       wallpaper.enabled = false;
 
@@ -190,52 +187,6 @@ in
         "Escape"
         "Ctrl+c"
       ];
-    };
-
-    # NOTE stylix has no noctalia target on release-26.05, drop this once it does
-    customPalettes.stylix.dark = {
-      primary = c.base0D;
-      onPrimary = c.base00;
-      secondary = c.base0E;
-      onSecondary = c.base00;
-      tertiary = c.base0C;
-      onTertiary = c.base00;
-      error = c.base08;
-      onError = c.base00;
-      surface = c.base00;
-      onSurface = c.base05;
-      surfaceVariant = c.base01;
-      onSurfaceVariant = c.base04;
-      outline = c.base03;
-      shadow = c.base00;
-      hover = c.base0C;
-      onHover = c.base00;
-      terminal = {
-        foreground = c.base05;
-        background = c.base00;
-        cursor = c.base05;
-        cursorText = c.base00;
-        selectionFg = c.base05;
-        selectionBg = c.base02;
-        normal = {
-          black = c.base00;
-          red = c.base08;
-          yellow = c.base0A;
-          blue = c.base0D;
-          magenta = c.base0E;
-          cyan = c.base0C;
-          white = c.base05;
-        };
-        bright = {
-          black = c.base03;
-          red = c.base08;
-          yellow = c.base0A;
-          blue = c.base0D;
-          magenta = c.base0E;
-          cyan = c.base0C;
-          white = c.base07;
-        };
-      };
     };
   };
 }

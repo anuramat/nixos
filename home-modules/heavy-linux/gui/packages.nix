@@ -10,6 +10,9 @@
     xdg-utils # xdg-open etc
     gtk3 # gtk-launch - starts an app by name of the desktop file
 
+    # unfiled
+    transmission_4-gtk # torrent client; its tray icon library is Linux-only
+
     # documents
     kdePackages.okular # aio doc reader with pdf form support
     libreoffice # just in case

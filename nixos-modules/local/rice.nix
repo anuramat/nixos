@@ -21,10 +21,9 @@
     helpLine = lib.mkForce "";
   };
 
-  # silent boot, taken from `boot.initrd.verbose` description:
+  # silent boot
   boot = {
     consoleLogLevel = 0;
-    initrd.verbose = false;
     kernelParams = [
       "quiet"
       "udev.log_level=3"

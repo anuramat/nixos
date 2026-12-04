@@ -5,7 +5,6 @@
     # unfiled
     dbeaver-bin # databases
     qalculate-gtk # qalc calculator gui
-    transmission_4-gtk # torrent client
 
     # documents
     gnumeric # spreadsheets
