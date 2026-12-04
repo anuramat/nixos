@@ -9,8 +9,8 @@ the next change.
 
 Run the same refresh on listing the mailboxes from the cache, and fix
 what it then runs into, each of which could be a commit of its own:
-- a mailbox created on the server got an empty name, and was not added to
-  the cached list, so the next start did not list it;
+- a mailbox created on the server was not added to the cached list, so
+  the next start did not list it;
 - when the server can no longer tell what changed since the cached state
   (cannotCalculateChanges), the cache was kept, never to be updated
   again, while sections 5.2 and 5.6 say that the client must invalidate
@@ -20,7 +20,7 @@ what it then runs into, each of which could be a commit of its own:
 
 --- a/worker/jmap/cache/cache.go
 +++ b/worker/jmap/cache/cache.go
-@@ -77,6 +77,11 @@
+@@ -77,6 +77,11 @@ func (c *JMAPCache) delete(key string) error {
  	panic("jmap cache with no backend")
  }
  
@@ -34,14 +34,27 @@ what it then runs into, each of which could be a commit of its own:
  	case c.file != nil:
 --- a/worker/jmap/directories.go
 +++ b/worker/jmap/directories.go
-@@ -114,6 +114,12 @@
+@@ -7,6 +7,7 @@ import (
+ 	"path"
+ 	"slices"
+ 
++	"git.sr.ht/~rjarry/aerc/lib/log"
+ 	"git.sr.ht/~rjarry/aerc/models"
+ 	"git.sr.ht/~rjarry/aerc/worker/jmap/cache"
+ 	"git.sr.ht/~rjarry/aerc/worker/types"
+@@ -116,6 +117,17 @@ func (w *JMAPWorker) handleListDirectories(msg *types.ListDirectories) error {
  		}, nil)
  	}
  
 +	if cachedMailboxState != "" {
 +		// the cache is as old as the last run, and the server only
 +		// pushes what changes while we listen: ask what changed since
-+		go func() { w.changes <- jmap.TypeState{} }()
++		go func() {
++			defer log.PanicHandler()
++			w.handleChange(&jmap.StateChange{
++				Changed: map[jmap.ID]jmap.TypeState{w.AccountId(): {}},
++			})
++		}()
 +	}
 +
  	return nil
@@ -49,52 +62,30 @@ what it then runs into, each of which could be a commit of its own:
  
 --- a/worker/jmap/push.go
 +++ b/worker/jmap/push.go
-@@ -174,6 +174,7 @@
+@@ -179,6 +179,7 @@ func (w *JMAPWorker) handleChange(s *jmap.StateChange) {
+ 	}
  
- 	var changedMboxIds []jmap.ID
  	var labelsChanged bool
 +	var stale bool
  	// threadEmails are email IDs from threads which changed or were
  	// created
  	var threadEmails []jmap.ID
-@@ -284,9 +285,22 @@
- 
- 		case *jmap.MethodError:
- 			w.w.Errorf("%s: %s", wrapMethodError(r))
-+			stale = true
- 		}
- 	}
- 
-+	if stale {
-+		// the server can't tell what changed since the cached state,
-+		// which would never be updated again
-+		if err := w.cache.Purge(); err != nil {
-+			return err
-+		}
-+		w.w.PostMessage(&types.Error{
-+			Error: fmt.Errorf("jmap: outdated cache purged, restart to reload"),
-+		}, nil)
-+		return nil
-+	}
-+
- 	var updatedMboxes []jmap.ID
- 	for _, id := range changedMboxIds {
- 		mbox := mboxes[id]
-@@ -317,6 +331,13 @@
- 				}, nil)
- 				dir = newDir
- 			}
-+		} else {
-+			dir = newDir
-+			ids = append(ids, id)
-+			err = w.cache.PutMailboxList(ids)
-+			if err != nil {
-+				w.w.Warnf("PutMailboxList: %s", err)
-+			}
- 		}
- 		// new mailbox
- 		w.addMbox(mbox, dir)
-@@ -472,8 +493,7 @@
+@@ -246,6 +247,14 @@ func (w *JMAPWorker) handleChange(s *jmap.StateChange) {
+ 				} else {
+ 					w.w.Infof("mailbox %q created", mbox.Name)
+ 					w.addMbox(mbox)
++					// the next start lists the mailboxes from the cache
++					ids, _ := w.cache.GetMailboxList()
++					if !slices.Contains(ids, mbox.ID) {
++						err = w.cache.PutMailboxList(append(ids, mbox.ID))
++						if err != nil {
++							w.w.Warnf("PutMailboxList: %s", err)
++						}
++					}
+ 					w.w.PostMessage(&types.Directory{
+ 						Dir: &models.Directory{
+ 							Name:   w.mbox2dir[mbox.ID],
+@@ -438,18 +447,32 @@ func (w *JMAPWorker) handleChange(s *jmap.StateChange) {
  
  		case *jmap.MethodError:
  			w.w.Errorf("%s: %s", wrapMethodError(r))
@@ -104,3 +95,28 @@ what it then runs into, each of which could be a commit of its own:
  				w.w.Infof("flushing %q contents from cache",
  					w.mbox2dir[id])
  				err := w.cache.DeleteFolderContents(id)
+ 				if err != nil {
+ 					w.w.Warnf("DeleteFolderContents: %s", err)
+ 				}
++			} else {
++				stale = true
+ 			}
+ 		}
+ 	}
+ 
++	if stale {
++		// the server can't tell what changed since the cached state,
++		// which would never be updated again
++		if err := w.cache.Purge(); err != nil {
++			w.w.Errorf("handleChange: %v", err)
++			return
++		}
++		w.w.PostMessage(&types.Error{
++			Error: fmt.Errorf("jmap: outdated cache purged, restart to reload"),
++		}, nil)
++		return
++	}
++
+ 	if w.config.useLabels && labelsChanged {
+ 		labels := make([]string, 0, len(w.dir2mbox))
+ 		for dir := range w.dir2mbox {

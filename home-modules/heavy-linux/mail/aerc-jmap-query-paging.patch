@@ -10,24 +10,36 @@ Request every page, until one comes back shorter than the server's limit.
 
 --- a/worker/jmap/directories.go
 +++ b/worker/jmap/directories.go
-@@ -135,30 +135,12 @@
+@@ -1,6 +1,7 @@
+ package jmap
+ 
+ import (
++	"context"
+ 	"errors"
+ 	"fmt"
+ 	"path"
+@@ -148,34 +149,12 @@ func (w *JMAPWorker) handleFetchDirectoryContents(msg *types.FetchDirectoryConte
  	}
  
  	if contents.NeedsRefresh(msg.Filter, msg.SortCriteria) {
 -		var req jmap.Request
 -
--		req.Invoke(&email.Query{
--			Account: w.AccountId(),
--			Filter:  w.translateSearch(w.selectedMbox, msg.Filter),
--			Sort:    translateSort(msg.SortCriteria),
--		})
--		resp, err := w.Do(&req)
+-		filter, err := w.translateSearch(mbox.ID, msg.Filter)
 +		contents.Sort = msg.SortCriteria
 +		contents.Filter = msg.Filter
-+		canCalculateChanges, err := w.queryFolder(contents)
++		canCalculateChanges, err := w.queryFolder(msg.Context(), contents)
  		if err != nil {
  			return err
  		}
+-		req.Invoke(&email.Query{
+-			Account: w.AccountId(),
+-			Filter:  filter,
+-			Sort:    translateSort(msg.SortCriteria),
+-		})
+-		resp, err := w.Do(msg.Context(), &req)
+-		if err != nil {
+-			return err
+-		}
 -		var canCalculateChanges bool
 -		for _, inv := range resp.Responses {
 -			switch r := inv.Args.(type) {
@@ -42,17 +54,23 @@ Request every page, until one comes back shorter than the server's limit.
 -			}
 -		}
  		if canCalculateChanges {
- 			err = w.cache.PutFolderContents(w.selectedMbox, contents)
+ 			err = w.cache.PutFolderContents(mbox.ID, contents)
  			if err != nil {
-@@ -186,6 +168,42 @@
+@@ -205,6 +184,48 @@ func (w *JMAPWorker) handleFetchDirectoryContents(msg *types.FetchDirectoryConte
  	return nil
  }
  
 +// queryFolder fetches the messages of a folder, for its filter and sort, and
 +// tells whether the server can calculate the changes to them.
-+func (w *JMAPWorker) queryFolder(contents *cache.FolderContents) (bool, error) {
++func (w *JMAPWorker) queryFolder(
++	ctx context.Context, contents *cache.FolderContents,
++) (bool, error) {
 +	var canCalculateChanges bool
 +	contents.MessageIDs = nil
++	filter, err := w.translateSearch(contents.MailboxID, contents.Filter)
++	if err != nil {
++		return false, err
++	}
 +	// the server may cap the results of a query: fetch every page
 +	for more := true; more; {
 +		more = false
@@ -60,11 +78,11 @@ Request every page, until one comes back shorter than the server's limit.
 +
 +		req.Invoke(&email.Query{
 +			Account:  w.AccountId(),
-+			Filter:   w.translateSearch(contents.MailboxID, contents.Filter),
++			Filter:   filter,
 +			Sort:     translateSort(contents.Sort),
 +			Position: int64(len(contents.MessageIDs)),
 +		})
-+		resp, err := w.Do(&req)
++		resp, err := w.Do(ctx, &req)
 +		if err != nil {
 +			return false, err
 +		}
@@ -85,5 +103,5 @@ Request every page, until one comes back shorter than the server's limit.
 +}
 +
  func (w *JMAPWorker) handleSearchDirectory(msg *types.SearchDirectory) error {
- 	var req jmap.Request
- 
+ 	mbox, err := w.getMbox(msg.Directory)
+ 	if err != nil {

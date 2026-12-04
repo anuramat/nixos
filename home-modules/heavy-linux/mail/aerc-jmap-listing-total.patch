@@ -22,27 +22,48 @@ query only, which is a guess from the above. aerc lists a folder oldest
 first, so a new message in a folder over the cap was never added to it,
 even though Mailbox/get counts it in totalEmails.
 
+Query such a folder again, and handle what the changes left out like the
+rest of them.
+
 --- a/worker/jmap/push.go
 +++ b/worker/jmap/push.go
-@@ -457,6 +457,21 @@
- 			contents.MessageIDs = ids
- 			contents.QueryState = r.NewQueryState
- 
-+			// the server may only report the changes among the first
-+			// results of the query, up to its cap: don't trust a
-+			// listing that disagrees with the mailbox
-+			mbox, err := w.cache.GetMailbox(mboxId)
-+			if err == nil && contents.Filter == nil &&
-+				len(ids) != int(mbox.TotalEmails) {
-+				w.w.Debugf("%q: inconsistent listing, querying again",
-+					w.mbox2dir[mboxId])
-+				_, err = w.queryFolder(contents)
-+				if err != nil {
-+					return err
-+				}
-+				ids = contents.MessageIDs
-+			}
+@@ -334,6 +334,39 @@ func (w *JMAPWorker) handleChange(s *jmap.StateChange) {
+ 					}
+ 					contents.MessageIDs = ids
+ 					contents.QueryState = r.NewQueryState
 +
- 			err = w.cache.PutFolderContents(mboxId, contents)
- 			if err != nil {
- 				w.w.Warnf("PutFolderContents: %s", err)
++					// the server may only report the changes among the first
++					// results of the query, up to its cap: don't trust a
++					// listing that disagrees with the mailbox
++					mbox, err := w.cache.GetMailbox(mboxId)
++					if err == nil && contents.Filter == nil &&
++						len(ids) != int(mbox.TotalEmails) {
++						w.w.Debugf("%q: inconsistent listing, querying again", dir)
++						_, err = w.queryFolder(context.TODO(), contents)
++						if err != nil {
++							w.w.Errorf("handleChange: %v", err)
++							return
++						}
++						// handle what the changes left out like the rest of them
++						listed := make(map[jmap.ID]bool, len(ids))
++						for _, id := range ids {
++							listed[id] = true
++						}
++						for i, id := range contents.MessageIDs {
++							if listed[id] {
++								delete(listed, id)
++								continue
++							}
++							if addedEmails[id] == nil {
++								addedEmails[id] = make(map[jmap.ID]int)
++							}
++							addedEmails[id][mboxId] = i
++						}
++						for id := range listed {
++							removed[id] = models.UID(id)
++						}
++					}
++
+ 					err = w.cache.PutFolderContents(mboxId, contents)
+ 					if err != nil {
+ 						w.w.Warnf("PutFolderContents: %s", err)
