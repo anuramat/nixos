@@ -26,7 +26,6 @@
 
     # cloud/sync
     firefox-sync-client
-    proton-drive-cli
 
     # terminal recording
     asciinema
