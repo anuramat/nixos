@@ -1,0 +1,156 @@
+Adds the sort order "script": the order of the list of images that a Lua
+script passes to darktable.gui.libs.filtering.script_order(images). The call
+also switches the first sort order to "script", ascending. Images that are
+not in the list come last. The order is kept in memory, until darktable exits.
+--- a/src/common/collection.c
++++ b/src/common/collection.c
+@@ -353,6 +353,11 @@ int dt_collection_update(const dt_collection_t *collection)
+         " LEFT OUTER JOIN main.meta_data AS md ON sel.id = md.id"
+         " AND md.key = (SELECT key FROM data.meta_data WHERE tagname = 'Xmp.dc.description')");
+     }
++    if(collection->params.sorts[DT_COLLECTION_SORT_SCRIPT])
++    {
++      dt_util_str_cat
++        (&selq_post, " LEFT OUTER JOIN memory.script_order AS so ON sel.id = so.imgid");
++    }
+   }
+ 
+   /* build sort order part */
+@@ -772,6 +777,11 @@ static gchar *_dt_collection_get_sort_text(const dt_collection_sort_t sort,
+       sq = g_strdup_printf("aspect_ratio%s", (sortorder) ? " DESC" : "");
+       break;
+ 
++    case DT_COLLECTION_SORT_SCRIPT:
++      // the images that the script did not list come last
++      sq = g_strdup_printf("so.position IS NULL, so.position%s", (sortorder) ? " DESC" : "");
++      break;
++
+     case DT_COLLECTION_SORT_SHUFFLE:
+       sq = g_strdup("RANDOM()"); /* do not consider second order for shuffle */
+       /* do not remember shuffle for second order */
+--- a/src/common/collection.h
++++ b/src/common/collection.h
+@@ -65,6 +65,7 @@ typedef enum dt_collection_sort_t
+   DT_COLLECTION_SORT_DESCRIPTION,
+   DT_COLLECTION_SORT_ASPECT_RATIO,
+   DT_COLLECTION_SORT_SHUFFLE,
++  DT_COLLECTION_SORT_SCRIPT,
+   DT_COLLECTION_SORT_LAST
+ } dt_collection_sort_t;
+ 
+--- a/src/common/database.c
++++ b/src/common/database.c
+@@ -3709,6 +3709,8 @@ static void _create_memory_schema(dt_database_t *db)
+       "CREATE TABLE memory.collected_images (rowid INTEGER PRIMARY KEY AUTOINCREMENT, imgid INTEGER)", NULL,
+       NULL, NULL);
+   sqlite3_exec(db->handle, "CREATE TABLE memory.tmp_selection (imgid INTEGER PRIMARY KEY)", NULL, NULL, NULL);
++  sqlite3_exec(db->handle, "CREATE TABLE memory.script_order (imgid INTEGER PRIMARY KEY, position INTEGER)",
++               NULL, NULL, NULL);
+   sqlite3_exec(db->handle, "CREATE TABLE memory.taglist "
+                            "(tmpid INTEGER PRIMARY KEY, id INTEGER UNIQUE ON CONFLICT IGNORE, "
+                            "count INTEGER DEFAULT 0, count2 INTEGER DEFAULT 0)",
+--- a/src/libs/filtering.c
++++ b/src/libs/filtering.c
+@@ -19,6 +19,7 @@
+ #include "bauhaus/bauhaus.h"
+ #include "common/collection.h"
+ #include "common/darktable.h"
++#include "common/debug.h"
+ #include "common/metadata.h"
+ #include "control/conf.h"
+ #include "control/control.h"
+@@ -30,6 +31,10 @@
+ #include "libs/collect.h"
+ #include "libs/lib.h"
+ #include "libs/lib_api.h"
++#ifdef USE_LUA
++#include "lua/call.h"
++#include "lua/image.h"
++#endif
+ #include "views/view.h"
+ #ifndef _WIN32
+ #include <gio/gunixmounts.h>
+@@ -64,6 +69,7 @@ static const dt_introspection_type_enum_tuple_t _collection_sort_names[]
+       { N_("id"), DT_COLLECTION_SORT_ID },
+       { N_("custom sort"), DT_COLLECTION_SORT_CUSTOM_ORDER },
+       { N_("shuffle"), DT_COLLECTION_SORT_SHUFFLE },
++      { N_("script"), DT_COLLECTION_SORT_SCRIPT },
+       { } };
+ 
+ typedef enum _preset_save_type_t
+@@ -1959,7 +1965,7 @@ static gboolean _sort_init(_widgets_sort_t *sort, const dt_collection_sort_t sor
+     dt_bauhaus_combobox_add_section(sort->sort, _("metadata"));
+     dt_bauhaus_combobox_add_introspection(sort->sort, ac, _collection_sort_names, DT_COLLECTION_SORT_RATING, DT_COLLECTION_SORT_DESCRIPTION);
+     dt_bauhaus_combobox_add_section(sort->sort, _("darktable"));
+-    dt_bauhaus_combobox_add_introspection(sort->sort, ac, _collection_sort_names, DT_COLLECTION_SORT_GROUP, DT_COLLECTION_SORT_SHUFFLE);
++    dt_bauhaus_combobox_add_introspection(sort->sort, ac, _collection_sort_names, DT_COLLECTION_SORT_GROUP, DT_COLLECTION_SORT_SCRIPT);
+ 
+     /* reverse order checkbutton */
+     sort->direction = dtgtk_togglebutton_new(dtgtk_cairo_paint_sortby, CPF_DIRECTION_UP, NULL);
+@@ -2262,6 +2268,66 @@ void gui_init(dt_lib_module_t *self)
+   DT_CONTROL_SIGNAL_HANDLE(DT_SIGNAL_IMAGES_ORDER_CHANGE, _dt_images_order_change);
+ }
+ 
++#ifdef USE_LUA
++// shows the images in the order of the given list, by sorting on "script"
++static int _script_order_cb(lua_State *L)
++{
++  dt_lib_module_t *self = lua_touserdata(L, lua_upvalueindex(1));
++  dt_lib_filtering_t *d = self->data;
++  luaL_checktype(L, 1, LUA_TTABLE);
++  const int count = luaL_len(L, 1);
++
++  // an entry that is not an image raises an error here, before anything is changed
++  dt_imgid_t imgid = NO_IMGID;
++  for(int i = 1; i <= count; i++)
++  {
++    lua_geti(L, 1, i);
++    luaA_to(L, dt_lua_image_t, &imgid, -1);
++    lua_pop(L, 1);
++  }
++
++  sqlite3 *db = dt_database_get(darktable.db);
++  sqlite3_stmt *stmt;
++  dt_database_start_transaction(darktable.db);
++  DT_DEBUG_SQLITE3_EXEC(db, "DELETE FROM memory.script_order", NULL, NULL, NULL);
++  DT_DEBUG_SQLITE3_PREPARE_V2
++    (db, "INSERT OR IGNORE INTO memory.script_order VALUES (?1, ?2)", -1, &stmt, NULL);
++  for(int i = 1; i <= count; i++)
++  {
++    lua_geti(L, 1, i);
++    luaA_to(L, dt_lua_image_t, &imgid, -1);
++    lua_pop(L, 1);
++    DT_DEBUG_SQLITE3_BIND_INT(stmt, 1, imgid);
++    DT_DEBUG_SQLITE3_BIND_INT(stmt, 2, i);
++    sqlite3_step(stmt);
++    sqlite3_reset(stmt);
++  }
++  sqlite3_finalize(stmt);
++  dt_database_release_transaction(darktable.db);
++
++  // _sort_update_query takes the sort order from the widgets
++  _widgets_sort_t *sort = &d->sort[0];
++  d->manual_sort_set++;
++  dt_bauhaus_combobox_set_from_value(sort->sort, DT_COLLECTION_SORT_SCRIPT);
++  gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(sort->direction), FALSE);
++  d->manual_sort_set--;
++  _sort_update_arrow(sort->direction);
++  _sort_update_query(sort);
++  return 0;
++}
++
++void init(dt_lib_module_t *self)
++{
++  lua_State *L = darktable.lua_state.state;
++  const int my_type = dt_lua_module_entry_get_type(L, "lib", self->plugin_name);
++  lua_pushlightuserdata(L, self);
++  lua_pushcclosure(L, _script_order_cb, 1);
++  dt_lua_gtk_wrap(L);
++  lua_pushcclosure(L, dt_lua_type_member_common, 1);
++  dt_lua_type_register_const_type(L, my_type, "script_order");
++}
++#endif
++
+ void gui_cleanup(dt_lib_module_t *self)
+ {
+   dt_lib_filtering_t *d = self->data;

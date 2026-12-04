@@ -164,6 +164,9 @@ let
               ./darktable-style-reset.patch
               # lens correction and denoise (profiled) enabled on every image
               ./darktable-auto-presets.patch
+              # a "script" sort order: the order of the images that a Lua script passes to
+              # darktable.gui.libs.filtering.script_order
+              ./darktable-sort-by-script.patch
             ];
           });
 
