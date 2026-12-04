@@ -65,7 +65,14 @@ in
   };
 
   programs = {
-    corefreq.enable = true;
+    corefreq = {
+      enable = true;
+      # nixpkgs installs the module without the kernel's module flags, which leaves it
+      # without the certificate that aggregateModules needs
+      package = config.boot.kernelPackages.corefreq.overrideAttrs (old: {
+        installFlags = old.installFlags ++ config.boot.kernelPackages.kernelModuleMakeFlags;
+      });
+    };
     gpu-screen-recorder.enable = true; # NOTE doesn't install the package
     steam.enable = true;
     captive-browser.enable = true;
