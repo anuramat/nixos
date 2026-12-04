@@ -9,9 +9,6 @@ let
     (lib.mapAttrs (_: v: v.packages.${prev.stdenv.hostPlatform.system}.default) {
       inherit (inputs)
         vicode
-        nil
-        statix
-        deadnix
         nix-auth
         claude-code
         codex

@@ -72,16 +72,10 @@
       url = "github:noctalia-dev/noctalia";
       inputs.nixpkgs.follows = "nixpkgs-unstable";
     };
-    nil = {
-      url = "github:oxalica/nil/main";
-      inputs.nixpkgs.follows = "nixpkgs";
-    };
     spicetify-nix = {
       url = "github:Gerg-L/spicetify-nix";
       inputs.nixpkgs.follows = "nixpkgs";
     };
-    statix.url = "github:oppiliappan/statix/master";
-    deadnix.url = "github:astro/deadnix/main";
 
     tt-schemes = {
       url = "github:tinted-theming/schemes";
