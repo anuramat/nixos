@@ -6,9 +6,12 @@
     enable = true;
     settings = {
       promptToReturnFromSubprocess = false;
-      git.pagers = [
-        { pager = "delta --paging=never"; }
-        { externalDiffCommand = "difft"; }
+      git.diffRenderers = [
+        { command = "delta --paging=never"; }
+        {
+          command = "difft";
+          type = "extDiff";
+        }
       ];
     };
   };
