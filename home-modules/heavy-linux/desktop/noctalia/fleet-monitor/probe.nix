@@ -7,7 +7,7 @@
 # bgm5powerctl profile (bgm5 only) as `power<TAB>MODE`, the battery charge
 # (laptops only) as `battery<TAB>PERCENT` and the runtime PM state of nvidia
 # GPUs as `gpu<TAB>STATUS`, or `gpu<TAB>vm` for a GPU passed through to a VM,
-# and the processes that have an awake one open as `gpuproc<TAB>NAME`;
+# and the processes that use an awake one as `gpuproc<TAB>NAME`;
 # units are read from the world-readable cgroupfs, so it needs neither the
 # agent's user bus nor its ssh key; the current host is queried directly
 # instead of over ssh
@@ -43,20 +43,22 @@ let
     done
     # reading this, unlike nvidia-smi, doesn't wake a suspended GPU; having the
     # GPU open doesn't keep it awake (the driver suspends it once it's idle),
-    # and only nvidia-smi, which itself keeps it awake when polled, tells which
-    # process keeps it busy, so the processes that have it open are listed only
-    # while it's awake, as the suspects; fuser-all (see ll7's nvidia.nix) sees
-    # every user's processes, and nvidia-powerd, openrgb (whose comm is the
-    # wrapped binary's name, cut at 15 characters) and Firefox's media decoder
-    # (RDD Process) have the GPU open all the time
+    # and only nvidia-smi tells which processes use it, but an awake GPU
+    # suspends only ~20s after the last query, so polling it would keep the GPU
+    # awake: it's queried only while the GPU is awake, and once it lists
+    # nothing, not for the next 30s, unless the GPU has suspended since
+    # (runtime_suspended_time grows only while it's suspended), so that
+    # whatever woke it shows up at once
     for g in /sys/bus/pci/drivers/nvidia/*:*; do
       [ -e "$g" ] || continue
       s=$(<"$g/power/runtime_status")
       printf 'gpu\t%s\n' "$s"
       [ "$s" = active ] || continue
-      fuser-all /dev/nvidia* "/dev/dri/by-path/pci-''${g##*/}"-* 2>/dev/null |
-        xargs -r ps -o comm= -p | sort -u | grep -vxFe nvidia-powerd -e .openrgb-wrappe -e 'RDD Process' |
-        xargs -rd '\n' printf 'gpuproc\t%s\n'
+      idle=$XDG_RUNTIME_DIR/fleet-gpu-idle-''${g##*/} slept=$(<"$g/power/runtime_suspended_time")
+      [[ $(cat "$idle" 2>/dev/null) != "$slept" || $(($(date +%s) - $(stat -c %Y "$idle"))) -ge 30 ]] || continue
+      nvidia-smi pmon -c 1 -i "''${g##*/}" | awk '$2 ~ /^[0-9]+$/ { print $2 }' |
+        xargs -r ps -o comm= -p | sort -u | xargs -rd '\n' printf 'gpuproc\t%s\n' | grep . ||
+        echo "$slept" >"$idle"
     done
     # libvirt binds vfio-pci to a passed-through device while the VM runs; 0x03
     # is the display class, unlike the GPU's HDMI audio function
@@ -82,6 +84,7 @@ pkgs.writeShellApplication {
     bash
     coreutils
     findutils
+    gawk
     gnugrep
     openssh
     procps
