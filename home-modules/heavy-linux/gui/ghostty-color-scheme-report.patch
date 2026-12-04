@@ -1,0 +1,270 @@
+diff -ru a/src/apprt/gtk/class/application.zig b/src/apprt/gtk/class/application.zig
+--- a/src/apprt/gtk/class/application.zig	2026-12-04 20:39:26.824784565 +0100
++++ b/src/apprt/gtk/class/application.zig	2026-12-04 20:39:26.829714050 +0100
+@@ -195,6 +195,9 @@
+         /// only be set by the main loop thread.
+         running: bool = false,
+ 
++        /// Whether the current configuration reload is a soft reload.
++        config_reload_soft: bool = false,
++
+         /// The timer used to quit the application after the last window is
+         /// closed. Even if there is no quit delay set, this is the state
+         /// used to determine to close the app.
+@@ -245,6 +248,11 @@
+         return gobject.ext.cast(Self, app).?;
+     }
+ 
++    /// Returns whether the current configuration reload is soft.
++    pub fn configReloadIsSoft(self: *Self) bool {
++        return self.private().config_reload_soft;
++    }
++
+     /// Creates a new Application instance.
+     ///
+     /// This does a lot more work than a typical class instantiation,
+@@ -1284,6 +1292,10 @@
+         const priv = self.private();
+         priv.config.unref();
+         priv.config = config.ref();
++
++        // Apply GTK appearance settings from the new config.
++        self.syncStyleManager();
++
+         self.as(gobject.Object).notifyByPspec(properties.config.impl.param_spec);
+ 
+         // Show our errors if we have any
+@@ -1425,15 +1437,12 @@
+         }
+     }
+ 
+-    /// Setup the style manager on startup. The primary task here is to
+-    /// setup our initial light/dark mode based on the configuration and
+-    /// setup listeners for changes to the style manager.
+-    fn startupStyleManager(self: *Self) void {
++    /// Sync the configured window theme.
++    fn syncStyleManager(self: *Self) void {
+         const priv = self.private();
+         const config = priv.config.get();
+-
+-        // Setup our initial light/dark
+         const style = self.as(adw.Application).getStyleManager();
++
+         style.setColorScheme(switch (config.@"window-theme") {
+             .auto, .ghostty => auto: {
+                 const lum = config.background.toTerminalRGB().perceivedLuminance();
+@@ -1446,6 +1455,16 @@
+             .dark => .force_dark,
+             .light => .force_light,
+         });
++    }
++
++    /// Setup the style manager on startup. The primary task here is to
++    /// setup our initial light/dark mode based on the configuration and
++    /// setup listeners for changes to the style manager.
++    fn startupStyleManager(self: *Self) void {
++        const style = self.as(adw.Application).getStyleManager();
++
++        // Setup our initial light/dark.
++        self.syncStyleManager();
+ 
+         // Setup color change notifications
+         _ = gobject.Object.signals.notify.connect(
+@@ -2842,6 +2861,13 @@
+         };
+         defer config.unref();
+ 
++        // Track whether this config propagation came from an internal soft
++        // reload so windows can avoid showing a duplicate reload toast.
++        const priv = self.private();
++        const previous_soft = priv.config_reload_soft;
++        priv.config_reload_soft = opts.soft;
++        defer priv.config_reload_soft = previous_soft;
++
+         // Update the proper target. This will trigger a `config_change`
+         // apprt action which will propagate the config properly to our
+         // property system.
+diff -ru a/src/apprt/gtk/class/window.zig b/src/apprt/gtk/class/window.zig
+--- a/src/apprt/gtk/class/window.zig	2026-12-04 20:39:26.824855017 +0100
++++ b/src/apprt/gtk/class/window.zig	2026-12-04 20:39:26.829893200 +0100
+@@ -1129,10 +1129,12 @@
+         self: *Self,
+     ) callconv(.c) void {
+         const priv = self.private();
+-        if (priv.config) |config_obj| {
+-            const config = config_obj.get();
+-            if (config.@"app-notifications".@"config-reload") {
+-                self.addToast(i18n._("Reloaded the configuration"));
++        if (!Application.default().configReloadIsSoft()) {
++            if (priv.config) |config_obj| {
++                const config = config_obj.get();
++                if (config.@"app-notifications".@"config-reload") {
++                    self.addToast(i18n._("Reloaded the configuration"));
++                }
+             }
+         }
+ 
+diff -ru a/src/apprt/structs.zig b/src/apprt/structs.zig
+--- a/src/apprt/structs.zig	2026-12-04 20:39:26.824899449 +0100
++++ b/src/apprt/structs.zig	2026-12-04 20:39:26.829977796 +0100
+@@ -224,7 +224,7 @@
+ };
+ 
+ /// The color scheme in use (light vs dark).
+-pub const ColorScheme = enum(u2) {
++pub const ColorScheme = enum(u8) {
+     light = 0,
+     dark = 1,
+ };
+diff -ru a/src/App.zig b/src/App.zig
+--- a/src/App.zig	2026-12-04 20:39:26.824613751 +0100
++++ b/src/App.zig	2026-12-04 20:39:26.828744831 +0100
+@@ -60,6 +60,11 @@
+ last_notification_time: ?std.Io.Timestamp = null,
+ last_notification_digest: u64 = 0,
+ 
++/// The current system color scheme. This is kept separate from conditional
++/// configuration state so mode 2031 remains correct for non-conditional
++/// themes.
++system_color_scheme: std.atomic.Value(apprt.ColorScheme) = .init(.light),
++
+ /// The conditional state of the configuration. See the equivalent field
+ /// in the Surface struct for more information. In this case, this applies
+ /// to the app-level config and as a default for new surfaces.
+@@ -410,6 +415,11 @@
+     rt_app: *apprt.App,
+     scheme: apprt.ColorScheme,
+ ) !void {
++    // Cache the system color scheme and notify every surface when it changes.
++    if (self.system_color_scheme.swap(scheme, .monotonic) != scheme) {
++        try self.performAllAction(rt_app, .system_color_scheme_changed);
++    }
++
+     const new_scheme: configpkg.ConditionalState.Theme = switch (scheme) {
+         .light => .light,
+         .dark => .dark,
+diff -ru a/src/input/Binding.zig b/src/input/Binding.zig
+--- a/src/input/Binding.zig	2026-12-04 20:39:26.824917145 +0100
++++ b/src/input/Binding.zig	2026-12-04 20:39:26.830132413 +0100
+@@ -962,6 +962,9 @@
+     /// this will report performable as false.
+     deactivate_all_key_tables,
+ 
++    /// Notify every terminal that the system color scheme changed.
++    system_color_scheme_changed,
++
+     /// Quit Ghostty.
+     quit,
+ 
+@@ -1388,6 +1391,7 @@
+             .start_search,
+             .end_search,
+             .reset,
++            .system_color_scheme_changed,
+             .copy_to_clipboard,
+             .copy_url_to_clipboard,
+             .copy_title_to_clipboard,
+diff -ru a/src/input/command.zig b/src/input/command.zig
+--- a/src/input/command.zig	2026-12-04 20:39:26.825007451 +0100
++++ b/src/input/command.zig	2026-12-04 20:39:26.830314424 +0100
+@@ -748,6 +748,7 @@
+         => comptime &.{},
+ 
+         // No commands for obvious reasons
++        .system_color_scheme_changed,
+         .ignore,
+         .unbind,
+         => comptime &.{},
+diff -ru a/src/Surface.zig b/src/Surface.zig
+--- a/src/Surface.zig	2026-12-04 20:39:26.824639446 +0100
++++ b/src/Surface.zig	2026-12-04 20:39:26.854157313 +0100
+@@ -675,6 +675,7 @@
+             .size = size,
+             .full_config = config,
+             .config = try termio.Termio.DerivedConfig.init(alloc, config),
++            .system_color_scheme = &app.system_color_scheme,
+             .backend = .{ .exec = io_exec },
+             .mailbox = io_mailbox,
+             .renderer_state = &self.renderer_state,
+@@ -4768,9 +4769,6 @@
+     // Setup our conditional state which has the current color theme.
+     self.config_conditional_state.theme = new_scheme;
+     self.notifyConfigConditionalState();
+-
+-    // If mode 2031 is on, then we report the change live.
+-    self.queueIo(.{ .color_scheme_report = .{ .force = false } }, .unlocked);
+ }
+ 
+ pub fn posToViewport(self: Surface, xpos: f64, ypos: f64) terminal.point.Coordinate {
+@@ -4857,6 +4855,14 @@
+     }
+ 
+     switch (action.scoped(.surface).?) {
++        .system_color_scheme_changed => {
++            // Termio suppresses this report unless mode 2031 is enabled.
++            self.queueIo(
++                .{ .color_scheme_report = .{ .force = false } },
++                .unlocked,
++            );
++        },
++
+         .csi, .esc => |data| {
+             // We need to send the CSI/ESC sequence as a single write request.
+             // If you split it across two then the shell can interpret it
+diff -ru a/src/termio/Options.zig b/src/termio/Options.zig
+--- a/src/termio/Options.zig	2026-12-04 20:39:26.825033628 +0100
++++ b/src/termio/Options.zig	2026-12-04 20:39:26.830357654 +0100
+@@ -1,5 +1,6 @@
+ //! The options that are used to configure a terminal IO implementation.
+ 
++const std = @import("std");
+ const xev = @import("../global.zig").xev;
+ const apprt = @import("../apprt.zig");
+ const renderer = @import("../renderer.zig");
+@@ -17,6 +18,9 @@
+ /// The derived configuration for this termio implementation.
+ config: termio.Termio.DerivedConfig,
+ 
++/// The system color scheme used for mode 2031 reports.
++system_color_scheme: *const std.atomic.Value(apprt.ColorScheme),
++
+ /// The backend for termio that implements where reads/writes are sourced.
+ backend: termio.Backend,
+ 
+diff -ru a/src/termio/Termio.zig b/src/termio/Termio.zig
+--- a/src/termio/Termio.zig	2026-12-04 20:39:26.825045402 +0100
++++ b/src/termio/Termio.zig	2026-12-04 20:39:26.830399939 +0100
+@@ -37,6 +37,9 @@
+ /// The derived configuration for this termio implementation.
+ config: DerivedConfig,
+ 
++/// The system color scheme used for mode 2031 reports.
++system_color_scheme: *const std.atomic.Value(apprt.ColorScheme),
++
+ /// The terminal emulator internal state. This is the abstract "terminal"
+ /// that manages input, grid updating, etc. and is renderer-agnostic. It
+ /// just stores internal state about a grid.
+@@ -316,6 +319,7 @@
+         .alloc = alloc,
+         .terminal = term,
+         .config = opts.config,
++        .system_color_scheme = opts.system_color_scheme,
+         .renderer_state = opts.renderer_state,
+         .renderer_wakeup = opts.renderer_wakeup,
+         .renderer_mailbox = opts.renderer_mailbox,
+@@ -756,10 +760,11 @@
+     if (!force and !self.renderer_state.terminal.modes.get(.report_color_scheme)) {
+         return;
+     }
+-    const scheme: terminalpkg.device_status.ColorScheme = switch (self.config.conditional_state.theme) {
+-        .light => .light,
+-        .dark => .dark,
+-    };
++    const scheme: terminalpkg.device_status.ColorScheme =
++        switch (self.system_color_scheme.load(.monotonic)) {
++            .light => .light,
++            .dark => .dark,
++        };
+ 
+     var buf: [terminalpkg.device_status.max_color_scheme_report_encode_size]u8 = undefined;
+     var writer: std.Io.Writer = .fixed(&buf);

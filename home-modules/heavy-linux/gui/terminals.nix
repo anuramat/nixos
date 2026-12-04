@@ -9,9 +9,15 @@
 let
   # built with our nixpkgs, unlike pkgs.ghostty, which is built with the pin of ghostty's flake:
   # the GL drivers it loads are the system's, and don't load into a process with an older glibc;
-  # emoji presentation: use the (monochrome) emoji font instead of the embedded color one
+  # emoji presentation: use the (monochrome) emoji font instead of the embedded color one;
+  # color scheme report: with a single theme, programs asking for the color scheme (DSR 996,
+  # mode 2031) are always told "light"; the patch is
+  # https://github.com/ghostty-org/ghostty/pull/13605, rebased onto the pin
   ghostty = (inputs.ghostty.overlays.default pkgs pkgs).ghostty.overrideAttrs {
-    patches = [ ./ghostty-emoji.patch ];
+    patches = [
+      ./ghostty-emoji.patch
+      ./ghostty-color-scheme-report.patch
+    ];
   };
   # with prime offload, glvnd picks the nvidia EGL, whose dmabufs the iGPU compositor rejects: black window;
   # a wrapper instead of a postFixup, so that it doesn't rebuild ghostty
