@@ -68,7 +68,6 @@ in
       "${config.home.sessionVariables.CARGO_HOME}/git"
       config.programs.go.env.GOPATH
       "${config.home.homeDirectory}/.npm"
-      config.home.sessionVariables.GHQ_ROOT
       # nix eval/fetcher/git caches;
       # NOTE read-only would break sqlite locking
       "${config.xdg.cacheHome}/nix"
@@ -106,6 +105,8 @@ in
         config.xdg.configHome
         config.home.sessionVariables.XDG_BIN_HOME
         config.lib.agents.userSharedDir
+        # the other repositories; the one an agent works in is bound read-write over this
+        config.home.sessionVariables.GHQ_ROOT
       ]
       ++ homePaths;
   };
