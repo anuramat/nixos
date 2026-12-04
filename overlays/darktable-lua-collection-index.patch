@@ -1,0 +1,32 @@
+Makes darktable.collection[i] in Lua take the same time for any size of the
+collection. dt_collection_get_nth, which only Lua calls, ran the whole query of
+the collection, filters and sort order included, to get one image: with 4000
+images shown, a script that walked the collection waited 19 s, and 55 s with a
+sort order that joins a table.
+
+It now reads the row from memory.collected_images, the table that darktable
+fills with the collection, in its order, on every change of it, and that the
+lighttable itself reads.
+
+diff --git a/src/common/collection.c b/src/common/collection.c
+index 735a7e4..09dfc9b 100644
+--- a/src/common/collection.c
++++ b/src/common/collection.c
+@@ -998,11 +998,13 @@ int dt_collection_get_nth(const dt_collection_t *collection, int nth)
+ {
+   if(nth < 0 || nth >= dt_collection_get_count(collection))
+     return -1;
+-  const gchar *query = dt_collection_get_query(collection);
++  // a row of the table that dt_collection_memory_update() fills in the order of the collection:
++  // running the query of the collection for every image takes time that grows with its square
+   sqlite3_stmt *stmt = NULL;
+-  DT_DEBUG_SQLITE3_PREPARE_V2(dt_database_get(darktable.db), query, -1, &stmt, NULL);
+-  DT_DEBUG_SQLITE3_BIND_INT(stmt, 1, nth);
+-  DT_DEBUG_SQLITE3_BIND_INT(stmt, 2, 1);
++  DT_DEBUG_SQLITE3_PREPARE_V2(dt_database_get(darktable.db),
++                              "SELECT imgid FROM memory.collected_images WHERE rowid = ?1",
++                              -1, &stmt, NULL);
++  DT_DEBUG_SQLITE3_BIND_INT(stmt, 1, nth + 1);
+ 
+   int result = -1;
+   if(sqlite3_step(stmt) == SQLITE_ROW)

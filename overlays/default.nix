@@ -167,6 +167,8 @@ let
               # a "script" sort order: the order of the images that a Lua script passes to
               # darktable.gui.libs.filtering.script_order
               ./darktable-sort-by-script.patch
+              # darktable.collection[i] in Lua ran the whole query of the collection for one image
+              ./darktable-lua-collection-index.patch
             ];
           });
 
