@@ -271,5 +271,6 @@ lib.composeManyExtensions [
   inputs.self.overlays.typst-eq
   inputs.self.overlays.vim-plugins
   inputs.self.overlays.wvkbd
+  inputs.flashback.overlays.default
   inputs.neovim-nightly-overlay.overlays.default
 ]

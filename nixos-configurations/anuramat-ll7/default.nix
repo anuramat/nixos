@@ -23,6 +23,7 @@
   imports = [
     inputs.self.nixosModules.base
     inputs.self.nixosModules.facet
+    inputs.self.nixosModules.flashback
     inputs.self.nixosModules.laptop
 
     inputs.nixos-hardware.nixosModules.common-cpu-intel

@@ -7,7 +7,7 @@
 let
   exiftool = lib.getExe pkgs.exiftool;
   home = config.home.homeDirectory;
-  inherit (config.darktable) edid;
+  inherit (config.darktable) edid flashback;
   displayProfile = "darktable/color/out/display.icc";
   # darktable rewrites darktablerc on exit, so these are pinned on
   # activation instead, leaving the rest of the file to darktable
@@ -42,18 +42,22 @@ in
     type = with lib.types; nullOr path;
     default = null;
   };
+  options.darktable.flashback = lib.mkEnableOption "flashback, and its panel in the lighttable";
 
   config = {
-    home.packages = [ pkgs.darktable ];
-    xdg.configFile."darktable/luarc".source = pkgs.concatText "luarc" [
-      (pkgs.replaceVars ./camera-info.lua {
-        inherit exiftool;
-        # interpolated to copy it alone: a bare path would become a dangling
-        # reference into the flake's source
-        exiftoolConfig = "${./exiftool.config}";
-      })
-      (pkgs.replaceVars ./strip-metadata.lua { inherit exiftool; })
-    ];
+    home.packages = [ pkgs.darktable ] ++ lib.optional flashback pkgs.flashback;
+    xdg.configFile."darktable/luarc".source = pkgs.concatText "luarc" (
+      [
+        (pkgs.replaceVars ./camera-info.lua {
+          inherit exiftool;
+          # interpolated to copy it alone: a bare path would become a dangling
+          # reference into the flake's source
+          exiftoolConfig = "${./exiftool.config}";
+        })
+        (pkgs.replaceVars ./strip-metadata.lua { inherit exiftool; })
+      ]
+      ++ lib.optional flashback pkgs.flashback.panel
+    );
     home.activation.darktablerc = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
       target=${lib.escapeShellArg "${config.xdg.configHome}/darktable/darktablerc"}
       merged=$(mktemp)

@@ -56,6 +56,7 @@
   imports = [
     inputs.self.nixosModules.base
     inputs.self.nixosModules.facet
+    inputs.self.nixosModules.flashback
     ./hardware-configuration.nix
     ./decision-bot.nix
     ./llama.nix
