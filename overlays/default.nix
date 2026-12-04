@@ -37,7 +37,6 @@ let
     {
       inherit (unstable-slow)
         linux-firmware
-        linuxPackages_latest
         rocmPackages
 
         ollama
@@ -47,6 +46,10 @@ let
         llama-cpp-rocm
         llama-cpp-vulkan
         ;
+
+      # unstable-slow's kernel with nixpkgs' packaging of the modules built against it:
+      # unstable-slow's come without the certificates that aggregateModules needs
+      linuxPackages_latest = prev.linuxPackagesFor unstable-slow.linux_latest;
 
       inherit (unstable)
         rnote

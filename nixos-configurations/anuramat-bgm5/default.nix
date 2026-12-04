@@ -91,16 +91,33 @@
           ;
         # NOTE upstream builds the module with pkgs.stdenv instead of
         # kernel.stdenv, which breaks once the kernel's compiler differs (e.g.
-        # GCC 16 kernel from unstable-slow); drop when fixed upstream
+        # GCC 16 kernel from unstable-slow), and copies the module instead of
+        # installing it with kbuild, which leaves it without the certificate
+        # that aggregateModules needs; drop when fixed upstream
         ec-su-axb35 =
           { kernel }:
-          (prev.callPackage "${inputs.nix-strix-halo}/pkgs/ec-su-axb35.nix" {
-            pkgs = final // {
-              inherit (kernel) stdenv;
+          (
+            (prev.callPackage "${inputs.nix-strix-halo}/pkgs/ec-su-axb35.nix" {
+              pkgs = final // {
+                inherit (kernel) stdenv;
+              };
+              ec-su-axb35-src = inputs.nix-strix-halo.inputs.ec-su-axb35;
+            }).kernelModule
+              { inherit kernel; }
+          ).overrideAttrs
+            {
+              makeFlags = kernel.commonMakeFlags ++ [
+                "-C"
+                "${kernel.dev}/lib/modules/${kernel.modDirVersion}/build"
+                "M=$(PWD)"
+                "INSTALL_MOD_PATH=${placeholder "out"}"
+                "INSTALL_MOD_DIR=misc"
+                "INSTALL_MOD_STRIP=1"
+                "DEPMOD=true"
+              ];
+              installTargets = [ "modules_install" ];
+              installPhase = null;
             };
-            ec-su-axb35-src = inputs.nix-strix-halo.inputs.ec-su-axb35;
-          }).kernelModule
-            { inherit kernel; };
       }
     )
   ];
