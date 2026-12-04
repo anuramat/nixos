@@ -8,7 +8,6 @@ let
     _: prev:
     (lib.mapAttrs (_: v: v.packages.${prev.stdenv.hostPlatform.system}.default) {
       inherit (inputs)
-        sem
         vicode
         nil
         statix

@@ -1,10 +1,6 @@
 # TODO use max-jobs to fetch caches
 {
   inputs = {
-    sem = {
-      url = "github:Ataraxy-Labs/sem";
-      inputs.nixpkgs.follows = "nixpkgs";
-    };
     agenix = {
       url = "github:yaxitech/ragenix";
       inputs.nixpkgs.follows = "nixpkgs";
