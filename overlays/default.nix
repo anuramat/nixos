@@ -170,7 +170,8 @@ let
               # darktable.collection[i] in Lua ran the whole query of the collection for one image
               ./darktable-lua-collection-index.patch
               # a strip above the filmstrip with the group of the active image; clicking an image
-              # there shows it, also one that the collapsed group hides, and actions take it alone
+              # there, or stepping to it with up/down, shows it, also one that the collapsed group
+              # hides, and actions take it alone; shift+r rejects the whole group
               ./darktable-group-strip.patch
             ];
           });
