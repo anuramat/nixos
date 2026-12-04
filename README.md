@@ -6,15 +6,3 @@
 ## Install
 
 See [docs/install.md](docs/install.md).
-
-## Problems
-
-- sshKey and sshUser in nix.buildMachines are ignored: <https://github.com/NixOS/nix/issues/3423>;
-  for now add this to /root/.ssh/config, for each host with `builder` set in `hosts` (`outputs.nix`):
-  ```ssh_config
-  Host anuramat-bgm5
-          IdentitiesOnly yes
-          IdentityFile /home/anuramat/.ssh/id_ed25519
-          User builder
-          ConnectTimeout 3
-  ```

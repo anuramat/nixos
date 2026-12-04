@@ -92,8 +92,6 @@ in
     };
 
     buildMachines = lib.mapAttrsToList (n: v: {
-      # sshKey/sshUser are ignored (NixOS/nix#3423); see README.md "Problems"
-      # TODO root ssh config from here?
       # TODO speedFactor, maxJobs
       sshUser = inputs.self.consts.builder.username;
       sshKey = keyPath;

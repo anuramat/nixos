@@ -129,7 +129,6 @@ just nixos
 
 - new host: `git -C /etc/nixos pull && just nixos`
 - every other host: `just nixos`, to trust the new keys
-- for each `builder = true` host, the root ssh config from [Problems](../README.md#problems)
 
 todo:
 
