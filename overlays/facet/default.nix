@@ -20,13 +20,8 @@ let
     installPhase = "cp -r dist/client/browser $out";
   };
 
-  # 26.05's idna is too old for httpx2, and bumping it would rebuild most of the stack;
-  # 3.13, since facet isn't tested on unstable's default 3.14
-  unstable = import inputs.nixpkgs-unstable {
-    inherit (prev) config;
-    inherit (prev.stdenv.hostPlatform) system;
-  };
-  python = unstable.python313.override {
+  # 3.13, since facet isn't tested on the default 3.14
+  python = prev.python313.override {
     self = python;
     packageOverrides = pfinal: psuper: {
       # nixpkgs builds torchvision's GPU ops only for CUDA, and BiRefNet needs deform_conv2d on
@@ -43,77 +38,6 @@ let
         }
       );
 
-      mcp-types = pfinal.buildPythonPackage rec {
-        pname = "mcp_types";
-        version = "2.3.0";
-        pyproject = true;
-        src = pfinal.fetchPypi {
-          inherit pname version;
-          hash = "sha256-0eRlSe2zXuGalJQPzubRrd1+WJq36pLdqD9dhHgfw2I=";
-        };
-        build-system = with pfinal; [
-          hatchling
-          uv-dynamic-versioning
-        ];
-        dependencies = with pfinal; [
-          pydantic
-          typing-extensions
-        ];
-        pythonImportsCheck = [ "mcp_types" ];
-      };
-      mcp =
-        let
-          # mcp 2 needs httpx2 >= 2.10, from the same monorepo as httpcore2; bumped here, since
-          # in the package set they would rebuild starlette and everything above it; they want
-          # uv-dynamic-versioning >= 0.14, but only for $UV_DYNAMIC_VERSIONING_BYPASS, which
-          # 0.13 reads too
-          bump =
-            p:
-            p.overridePythonAttrs (o: {
-              version = "2.14.0";
-              src = o.src.override { hash = "sha256-B3sLgMfJIzsM0gDVgvTEFeil0q7VG+xt0jgUcfPVU9w="; };
-              pypaBuildFlags = [ "--skip-dependency-check" ];
-            });
-          httpx2 =
-            (bump (psuper.httpx2.override { httpcore2 = bump psuper.httpcore2; })).overridePythonAttrs
-              {
-                # the websockets tests need starlette, whose tests need httpx2
-                disabledTestPaths = [ "tests/httpx2/websockets" ];
-              };
-        in
-        pfinal.buildPythonPackage rec {
-          pname = "mcp";
-          version = "2.3.0";
-          pyproject = true;
-          src = pfinal.fetchPypi {
-            inherit pname version;
-            hash = "sha256-ixR6UEQc8FnciMaE4K7tNofwqg85xs3nuQMw7/0rNNg=";
-          };
-          build-system = with pfinal; [
-            hatchling
-            uv-dynamic-versioning
-          ];
-          dependencies =
-            with pfinal;
-            [
-              anyio
-              httpx2
-              jsonschema
-              mcp-types
-              opentelemetry-api
-              pydantic
-              pyjwt
-              python-multipart
-              sse-starlette
-              starlette
-              typing-extensions
-              typing-inspection
-              uvicorn
-            ]
-            ++ pyjwt.optional-dependencies.crypto;
-          pythonImportsCheck = [ "mcp.server.mcpserver" ];
-        };
-
       # eyes-open and smile blendshapes; with opencv-python, as facet installs it, since its
       # own opencv-contrib-python would clash with that over cv2
       mediapipe = pfinal.buildPythonPackage rec {
@@ -127,8 +51,8 @@ let
           platform = "manylinux_2_28_x86_64";
           hash = "sha256-25pXnfSM/+lXDNPpP2pdLdCJoRA7hGxgxbXeiiHDjbA=";
         };
-        nativeBuildInputs = [ unstable.autoPatchelfHook ];
-        buildInputs = [ unstable.libGL ];
+        nativeBuildInputs = [ prev.autoPatchelfHook ];
+        buildInputs = [ prev.libGL ];
         # sounddevice is only for recording audio
         pythonRemoveDeps = [
           "opencv-contrib-python"
