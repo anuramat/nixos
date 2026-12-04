@@ -1,13 +1,18 @@
 {
   config,
+  inputs,
   lib,
   pkgs,
   osConfig ? null,
   ...
 }:
 let
+  # built with our nixpkgs, unlike pkgs.ghostty, which is built with the pin of ghostty's flake:
+  # the GL drivers it loads are the system's, and don't load into a process with an older glibc;
   # emoji presentation: use the (monochrome) emoji font instead of the embedded color one
-  ghostty = pkgs.ghostty.overrideAttrs { patches = [ ./ghostty-emoji.patch ]; };
+  ghostty = (inputs.ghostty.overlays.default pkgs pkgs).ghostty.overrideAttrs {
+    patches = [ ./ghostty-emoji.patch ];
+  };
   # with prime offload, glvnd picks the nvidia EGL, whose dmabufs the iGPU compositor rejects: black window;
   # a wrapper instead of a postFixup, so that it doesn't rebuild ghostty
   mesaGhostty = pkgs.symlinkJoin {
