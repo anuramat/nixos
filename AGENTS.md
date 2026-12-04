@@ -19,7 +19,9 @@ Useful repo commands:
   the pre-commit hook (`parts/pre-commit.nix`): treefmt, statix, deadnix, Nix
   parsing, shellcheck, and yamllint.
 - `nix fmt`: format through treefmt.
-- `nix develop -c pre-commit run -a`: run the hooks on every file.
+- `nix build .#checks.x86_64-linux.pre-commit`: run the hooks on every file,
+  without fixing anything; the dev shell doesn't put `prek`, which runs them,
+  on `PATH`.
 - `nix develop .#typst-eq`: dev shell with `cargo`, `clippy` and `cargo-insta`
   for the crate in `overlays/typst-eq/daemon`.
 - `nix flake check`: the `checks` output evaluates every host's toplevel
