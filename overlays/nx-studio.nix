@@ -8,13 +8,8 @@ let
   version = "1.11.0";
   # 64-bit, unlike pkgs.wine; Full has GStreamer for video, and embeds Mono and Gecko (NX Studio seems
   # to draw some dialogs with MSHTML), so wineboot doesn't prompt to download them;
-  # >= 11.17: earlier SymCrypt rsaenh mangles exponent-of-one RSA keys, breaking the Nikon ID sign-in;
-  # unstable: 26.05 embeds a Mono older than its wine wants
-  wine =
-    (import inputs.nixpkgs-unstable {
-      inherit (prev) config;
-      inherit (prev.stdenv.hostPlatform) system;
-    }).wineWow64Packages.stagingFull;
+  # >= 11.17: earlier SymCrypt rsaenh mangles exponent-of-one RSA keys, breaking the Nikon ID sign-in
+  wine = prev.wineWow64Packages.stagingFull;
   # Nikon's installer is an InstallShield Suite wrapper that can't run unattended, so unpack the packages
   # it bundles, to install each silently with the arguments from the wrapper's setup.xml
   packages =
