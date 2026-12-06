@@ -28,27 +28,32 @@ in
         text = inSession;
       })
     // {
-      "xdg-desktop-portal-termfilechooser/config".text =
-        let
-          wrapper = pkgs.writeShellApplication {
-            name = "yazi-wrapper";
-            runtimeInputs = with pkgs; [
-              yazi
-              gnused
-              bash
-            ];
-            text = builtins.readFile "${chooser}/share/xdg-desktop-portal-termfilechooser/yazi-wrapper.sh";
-          };
-          # no single instance: the wrapper blocks until the terminal exits
-          term = "${config.home.sessionVariables.TERMCMD} --gtk-single-instance=false -e";
-        in
-        # ini
-        ''
-          [filechooser]
-          cmd=${lib.getExe wrapper}
-          default_dir=$HOME/Downloads
-          env=TERMCMD=${term}
-        '';
+      "xdg-desktop-portal-termfilechooser/config" = {
+        # the chooser reads its config once, at startup, and would keep launching the terminal of
+        # an old generation; there is no user manager to talk to when activating at boot
+        onChange = "${config.systemd.user.systemctlPath} --user try-restart ${chooser.pname}.service || :";
+        text =
+          let
+            wrapper = pkgs.writeShellApplication {
+              name = "yazi-wrapper";
+              runtimeInputs = with pkgs; [
+                yazi
+                gnused
+                bash
+              ];
+              text = builtins.readFile "${chooser}/share/xdg-desktop-portal-termfilechooser/yazi-wrapper.sh";
+            };
+            # no single instance: the wrapper blocks until the terminal exits
+            term = "${config.home.sessionVariables.TERMCMD} --gtk-single-instance=false -e";
+          in
+          # ini
+          ''
+            [filechooser]
+            cmd=${lib.getExe wrapper}
+            default_dir=$HOME/Downloads
+            env=TERMCMD=${term}
+          '';
+      };
     };
 
   xdg = {
