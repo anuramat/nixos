@@ -186,6 +186,22 @@ let
         '';
       };
 
+      # an implicit modifier leaves the layout of the buffer to the driver, and mesa 26.3 on
+      # intel picks one that no modifier describes, so the compositor can't import the buffer
+      # (and reports garbage as its modifier, until
+      # https://gitlab.freedesktop.org/mesa/mesa/-/merge_requests/46964); the last of linear
+      # and implicit that the compositor lists won, now linear does
+      wlvncc = prev.wlvncc.overrideAttrs {
+        postPatch = ''
+          substituteInPlace src/main.c --replace-fail \
+            'case DRM_FORMAT_MOD_INVALID:' \
+            'case DRM_FORMAT_MOD_INVALID:
+              if (dmabuf_modifier == DRM_FORMAT_MOD_LINEAR)
+                break;
+              // fallthrough'
+        '';
+      };
+
       nirimap = prev.rustPlatform.buildRustPackage {
         pname = "nirimap";
         version = "0.3.0";
