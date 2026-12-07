@@ -19,7 +19,7 @@ let
         "plugins/ai/enabled" = "TRUE";
         "plugins/collect/filmroll_sort" = "folder name";
         "plugins/imageio/storage/disk/file_directory" =
-          "${home}/darktable_export_$(YEAR)-$(MONTH)-$(DAY)/$(FILE.NAME)";
+          "${home}/darktable_export_$(YEAR)-$(MONTH)-$(DAY)_$(HOUR)-$(MINUTE)-$(SECOND)/$(ROLL.NAME[1])/$(FILE.NAME)";
         "plugins/lighttable/act_on" = "FALSE";
         "plugins/lighttable/extended_pattern" =
           "$(FILE_NAME).$(FILE_EXTENSION) $(SIDECAR_TXT) $(NL) $(EXIF.DATE.REGIONAL) $(EXIF.TIME.REGIONAL)";
