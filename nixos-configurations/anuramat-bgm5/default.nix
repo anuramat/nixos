@@ -8,8 +8,18 @@
   system.stateVersion = "25.11";
   programs.captive-browser.interface = "wlp195s0";
 
-  home-manager.users.${inputs.self.consts.user.username}.programs.noctalia.settings.lockscreen_widgets.widget.login.output =
-    "DP-3";
+  home-manager.users.${inputs.self.consts.user.username} = {
+    programs.noctalia.settings.lockscreen_widgets.widget.login.output = "DP-3";
+    darktable.settings = {
+      # OpenCL through ROCm, which darktable leaves off by default: exports of its
+      # test suite's edits ran 1.2-4.6x faster than on the CPU, with matching output
+      clplatform_amdacceleratedparallelprocessing = "TRUE";
+      # every pixelpipe on the GPU, instead of the previews on the CPU
+      opencl_scheduling_profile = "very fast GPU";
+      # or darktable resets the profile when the set of OpenCL devices changes
+      opencl_checksum = "OFF";
+    };
+  };
   nixpkgs.config.rocmSupport = true;
 
   fileSystems."/mnt/storage" = {

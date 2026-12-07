@@ -23,6 +23,8 @@
       clplatform_intelropenclhdgraphics = "FALSE";
       # every pixelpipe on the GPU, instead of the previews on the CPU
       opencl_scheduling_profile = "very fast GPU";
+      # or darktable resets the profile when the set of OpenCL devices changes
+      opencl_checksum = "OFF";
     };
   };
 
