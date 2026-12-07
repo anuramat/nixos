@@ -18,6 +18,12 @@
     };
     programs.noctalia.settings.lockscreen_widgets.widget.login.output = "eDP-1";
     darktable.edid = ./edid.bin;
+    darktable.settings = {
+      # OpenCL on the NVIDIA GPU only: a render on the Intel one hung in its driver
+      clplatform_intelropenclhdgraphics = "FALSE";
+      # every pixelpipe on the GPU, instead of the previews on the CPU
+      opencl_scheduling_profile = "very fast GPU";
+    };
   };
 
   imports = [

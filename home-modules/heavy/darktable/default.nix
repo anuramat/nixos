@@ -33,16 +33,24 @@ let
         "ui_last/color/display_type" = 0; # DT_COLORSPACE_FILE
         "ui_last/color/display_filename" = "${config.xdg.configHome}/${displayProfile}";
       }
+      // config.darktable.settings
     )
   );
 in
 {
-  # EDID of the display, from /sys/class/drm/*/edid, to build its profile from
-  options.darktable.edid = lib.mkOption {
-    type = with lib.types; nullOr path;
-    default = null;
+  options.darktable = {
+    # more darktablerc keys to pin
+    settings = lib.mkOption {
+      type = with lib.types; attrsOf str;
+      default = { };
+    };
+    # EDID of the display, from /sys/class/drm/*/edid, to build its profile from
+    edid = lib.mkOption {
+      type = with lib.types; nullOr path;
+      default = null;
+    };
+    flashback = lib.mkEnableOption "flashback, and its panel in the lighttable";
   };
-  options.darktable.flashback = lib.mkEnableOption "flashback, and its panel in the lighttable";
 
   config = {
     home.packages = [ pkgs.darktable ] ++ lib.optional flashback pkgs.flashback;
