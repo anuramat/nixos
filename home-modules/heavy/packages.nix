@@ -39,7 +39,6 @@
     yt-dlp # download youtube videos
 
     # img
-    exiftool # read/write EXIF metadata
     imagemagickBig # CLI image manipulation
     libwebp # tools for WebP image format
 
