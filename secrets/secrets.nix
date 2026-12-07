@@ -3,7 +3,9 @@ let
   recipients =
     flake.outputs.keys
     |> builtins.attrValues
-    |> builtins.concatMap (h: h.clientKeys ++ h.knownHostsKeys);
+    |> builtins.concatMap (h: h.clientKeys ++ h.knownHostsKeys)
+    # the only ssh key types age supports
+    |> builtins.filter (k: builtins.match "ssh-(ed25519|rsa) .*" k != null);
 in
 [
   "anthropic.age"
