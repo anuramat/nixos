@@ -206,6 +206,7 @@ in
         showClearContextOnPlanAccept = true;
         disableAutoMode = "disable";
         disableAgentView = true;
+        enableArtifact = false;
         voice = {
           enabled = false;
           mode = "tap";
