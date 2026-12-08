@@ -168,8 +168,9 @@ let
               ./darktable-lua-collection-index.patch
               # a strip above the filmstrip with the group of the active image; clicking an image
               # there, or stepping to it with up/down, shows it, also one that the collapsed group
-              # hides, while the filmstrip and the selection stay where they are, and actions take
-              # it alone; shift+r rejects the whole group
+              # hides, while the filmstrip and the selection stay where they are; actions take an
+              # image shown in the full preview, culling or the darkroom alone, also when its group
+              # is collapsed; shift+r rejects the whole group
               ./darktable-group-strip.patch
             ];
           });

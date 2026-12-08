@@ -10,21 +10,30 @@ the full preview and culling show it until the row of that image leaves the
 view. In the full preview and culling, the up and down keys step through the
 strip the same way, instead of doing what left and right do.
 
-Actions (ratings, labels, removal, ...) take the image that is hovered in the
-strip, or that was picked there and is still shown, alone: a collapsed group
-gets them as a whole only through the image that the collection has for it.
-Shift+r, "reject group" in the rating shortcuts, rejects the images to act on
-with all of their groups in any case.
+Actions (ratings, labels, removal, ...) take an active image, which is one
+that the full preview, culling or the darkroom shows, and the image that is
+hovered in the strip, alone: a collapsed group gets them as a whole only
+through a thumbnail of the lighttable or the filmstrip that isn't of an active
+image. Shift+r, "reject group" in the rating shortcuts, rejects the images to
+act on with all of their groups in any case.
 
 diff --git a/src/common/act_on.c b/src/common/act_on.c
-index 3d15ce0..c8b3cb4 100644
+index 3d15ce0..4600db4 100644
 --- a/src/common/act_on.c
 +++ b/src/common/act_on.c
-@@ -67,6 +67,7 @@ static void _insert_in_list(GList **list,
+@@ -20,6 +20,7 @@
+ #include "common/collection.h"
+ #include "common/darktable.h"
+ #include "common/debug.h"
++#include "common/grouping.h"
+ #include "common/image.h"
+ #include "common/image_cache.h"
+ #include "common/selection.h"
+@@ -67,6 +68,7 @@ static void _insert_in_list(GList **list,
      if(!darktable.gui
         || !darktable.gui->grouping
         || darktable.gui->expanded_group_id == img_group_id
-+       || darktable.gui->group_strip_imgid == imgid
++       || dt_grouping_acts_alone(imgid)
         || !dt_selection_get_collection(darktable.selection))
      {
        if(!g_list_find_custom(*list, GINT_TO_POINTER(imgid), _find_custom))
@@ -75,27 +84,63 @@ index 28f7587..1a1961a 100644
  void dt_collection_deserialize(const char *buf, const gboolean filtering);
  int dt_collection_serialize(char *buf, int bufsize, const gboolean filtering);
 diff --git a/src/common/grouping.c b/src/common/grouping.c
-index c45354f..4032080 100644
+index c45354f..7574755 100644
 --- a/src/common/grouping.c
 +++ b/src/common/grouping.c
-@@ -203,7 +203,8 @@ GList *dt_grouping_get_group_images(const dt_imgid_t imgid)
+@@ -24,6 +24,7 @@
+ #include "common/selection.h"
+ #include "control/signal.h"
+ #include "gui/gtk.h"
++#include "views/view.h"
+ 
+ #ifdef USE_LUA
+ #include "lua/call.h"
+@@ -194,6 +195,12 @@ dt_imgid_t dt_grouping_change_representative(const dt_imgid_t image_id)
+   return image_id;
+ }
+ 
++gboolean dt_grouping_acts_alone(const dt_imgid_t imgid)
++{
++  return imgid == darktable.gui->group_strip_hovered
++    || g_slist_find(darktable.view_manager->active_images, GINT_TO_POINTER(imgid));
++}
++
+ /** get images of the group */
+ GList *dt_grouping_get_group_images(const dt_imgid_t imgid)
+ {
+@@ -203,7 +210,8 @@ GList *dt_grouping_get_group_images(const dt_imgid_t imgid)
    {
      const dt_imgid_t img_group_id = image->group_id;
      dt_image_cache_read_release(image);
 -    if(darktable.gui && darktable.gui->grouping && darktable.gui->expanded_group_id != img_group_id)
 +    if(darktable.gui && darktable.gui->grouping && darktable.gui->expanded_group_id != img_group_id
-+       && darktable.gui->group_strip_imgid != imgid)
++       && !dt_grouping_acts_alone(imgid))
      {
        sqlite3_stmt *stmt;
        DT_DEBUG_SQLITE3_PREPARE_V2(dt_database_get(darktable.db),
-@@ -235,6 +236,7 @@ void dt_grouping_add_grouped_images(GList **images)
+@@ -235,6 +243,7 @@ void dt_grouping_add_grouped_images(GList **images)
        const dt_imgid_t img_group_id = image->group_id;
        dt_image_cache_read_release(image);
        if(darktable.gui && darktable.gui->grouping && darktable.gui->expanded_group_id != img_group_id
-+         && darktable.gui->group_strip_imgid != GPOINTER_TO_INT(imgs->data)
++         && !dt_grouping_acts_alone(GPOINTER_TO_INT(imgs->data))
           && dt_selection_get_collection(darktable.selection))
        {
          sqlite3_stmt *stmt;
+diff --git a/src/common/grouping.h b/src/common/grouping.h
+index 371a71c..34b3e3b 100644
+--- a/src/common/grouping.h
++++ b/src/common/grouping.h
+@@ -33,6 +33,10 @@ dt_imgid_t dt_grouping_remove_from_group(const dt_imgid_t image_id);
+ /** make an image the representative of the group it is in. returns the new group_id. */
+ dt_imgid_t dt_grouping_change_representative(const dt_imgid_t image_id);
+ 
++/** whether actions take the image alone, also when its group is collapsed: it's an active
++    one, or hovered in the group strip */
++gboolean dt_grouping_acts_alone(const dt_imgid_t imgid);
++
+ /** get images of the group */
+ GList *dt_grouping_get_group_images(const dt_imgid_t imgid);
+ 
 diff --git a/src/common/ratings.c b/src/common/ratings.c
 index 5b3d752..4c67aa6 100644
 --- a/src/common/ratings.c
@@ -414,15 +459,15 @@ index a3bad15..eeb0a9f 100644
          {
            dt_gui_add_class(th->w_main, "dt_last_active");
 diff --git a/src/gui/gtk.h b/src/gui/gtk.h
-index 93a9999..1d907bd 100644
+index 93a9999..6e048d8 100644
 --- a/src/gui/gtk.h
 +++ b/src/gui/gtk.h
 @@ -130,6 +130,12 @@ typedef struct dt_gui_gtk_t
    gboolean grouping;
    dt_imgid_t expanded_group_id;
  
-+  // image hovered or picked in the group strip: actions take it alone, without its collapsed group
-+  dt_imgid_t group_strip_imgid;
++  // image hovered in the group strip
++  dt_imgid_t group_strip_hovered;
 +  // image picked in the group strip, and the one that it's shown in place of
 +  dt_imgid_t group_strip_picked;
 +  dt_imgid_t group_strip_anchor;
@@ -447,7 +492,7 @@ index 93a9999..1d907bd 100644
  {
    GtkBox *parent;       // the parent widget
 diff --git a/src/libs/tools/filmstrip.c b/src/libs/tools/filmstrip.c
-index d83a7a2..7254fc5 100644
+index d83a7a2..5f617b6 100644
 --- a/src/libs/tools/filmstrip.c
 +++ b/src/libs/tools/filmstrip.c
 @@ -16,6 +16,8 @@
@@ -479,7 +524,7 @@ index d83a7a2..7254fc5 100644
  const char *name(dt_lib_module_t *self)
  {
    return _("filmstrip");
-@@ -129,17 +140,227 @@ static void _filmstrip_pin_in_second_window(dt_action_t *action)
+@@ -129,17 +140,226 @@ static void _filmstrip_pin_in_second_window(dt_action_t *action)
    dt_image_cache_read_release(img);
  }
  
@@ -507,19 +552,18 @@ index d83a7a2..7254fc5 100644
 +  }
 +}
 +
-+// actions take the image that is hovered in the group, or else the one clicked there, alone
-+static void _group_strip_imgid_update(dt_lib_filmstrip_t *d)
++// actions take the image that is hovered in the group alone
++static void _group_strip_hovered_update(dt_lib_filmstrip_t *d)
 +{
-+  const dt_imgid_t hovered = d->group_pointer_inside ? dt_control_get_mouse_over_id() : NO_IMGID;
-+  const dt_imgid_t imgid = dt_is_valid_imgid(hovered) ? hovered : darktable.gui->group_strip_picked;
-+  if(imgid == darktable.gui->group_strip_imgid) return;
-+  darktable.gui->group_strip_imgid = imgid;
++  const dt_imgid_t imgid = d->group_pointer_inside ? dt_control_get_mouse_over_id() : NO_IMGID;
++  if(imgid == darktable.gui->group_strip_hovered) return;
++  darktable.gui->group_strip_hovered = imgid;
 +  dt_act_on_reset_cache(TRUE);
 +  dt_act_on_reset_cache(FALSE);
 +}
 +
 +// show the image of the group in place of the active one, for actions to take alone
-+static void _group_pick(dt_lib_filmstrip_t *d, const dt_thumbnail_t *thumb)
++static void _group_pick(const dt_thumbnail_t *thumb)
 +{
 +  dt_gui_gtk_t *gui = darktable.gui;
 +  const dt_imgid_t active = GPOINTER_TO_INT(darktable.view_manager->active_images->data);
@@ -527,7 +571,6 @@ index d83a7a2..7254fc5 100644
 +  const dt_imgid_t anchor = dt_collection_group_image(dt_gui_group_strip_anchor(active));
 +  gui->group_strip_anchor = dt_is_valid_imgid(anchor) ? anchor : thumb->imgid;
 +  gui->group_strip_picked = thumb->imgid;
-+  _group_strip_imgid_update(d);
 +  if(!thumb->active)
 +    DT_CONTROL_SIGNAL_RAISE(DT_SIGNAL_VIEWMANAGER_THUMBTABLE_ACTIVATE, thumb->imgid);
 +}
@@ -537,7 +580,7 @@ index d83a7a2..7254fc5 100644
 +                                     dt_lib_module_t *self)
 +{
 +  if(event->button == GDK_BUTTON_PRIMARY)
-+    _group_pick(self->data, g_object_get_data(G_OBJECT(widget), "thumb"));
++    _group_pick(g_object_get_data(G_OBJECT(widget), "thumb"));
 +  return FALSE;
 +}
 +
@@ -548,7 +591,7 @@ index d83a7a2..7254fc5 100644
 +  GList *l = d->group_thumbs;
 +  while(l && !((dt_thumbnail_t *)l->data)->active) l = g_list_next(l);
 +  if(l) l = step < 0 ? g_list_previous(l) : g_list_next(l);
-+  if(l) _group_pick(d, l->data);
++  if(l) _group_pick(l->data);
 +}
 +
 +// the pointer moved between a thumbnail and the space around them, or entered or left the strip
@@ -562,7 +605,7 @@ index d83a7a2..7254fc5 100644
 +  const gboolean inferior = event->detail == GDK_NOTIFY_INFERIOR;
 +  d->group_pointer_inside = event->type == GDK_ENTER_NOTIFY || inferior;
 +  if((event->type == GDK_ENTER_NOTIFY) == inferior) dt_control_set_mouse_over_id(NO_IMGID);
-+  _group_strip_imgid_update(d);
++  _group_strip_hovered_update(d);
 +  return FALSE;
 +}
 +
@@ -625,16 +668,17 @@ index d83a7a2..7254fc5 100644
 +    dt_thumbnail_t *thumb = l->data;
 +    dt_thumbnail_set_mouseover(thumb, thumb->imgid == dt_control_get_mouse_over_id());
 +  }
-+  _group_strip_imgid_update(d);
++  _group_strip_hovered_update(d);
 +}
 +
 +static void _group_active_images_callback(gpointer instance, dt_lib_module_t *self)
 +{
-+  dt_lib_filmstrip_t *d = self->data;
 +  dt_gui_gtk_t *gui = darktable.gui;
 +  if(!g_slist_find(darktable.view_manager->active_images, GINT_TO_POINTER(gui->group_strip_picked)))
 +    gui->group_strip_picked = NO_IMGID;
-+  _group_strip_imgid_update(d);
++  // a pick leaves the selection, which resets the cache of the images to act on, where it is
++  dt_act_on_reset_cache(TRUE);
++  dt_act_on_reset_cache(FALSE);
 +  _group_update(self);
 +}
 +
