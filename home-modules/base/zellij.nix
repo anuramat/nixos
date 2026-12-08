@@ -83,6 +83,8 @@ in
       };
       show_startup_tips = false;
       show_release_notes = false;
+      # the session card: "While you were away" on reattach
+      attention.startup_card = "never";
       default_layout = "compact";
       simplified_ui = true;
       pane_frames = false;
