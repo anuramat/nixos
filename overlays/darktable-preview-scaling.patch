@@ -1,0 +1,30 @@
+Scales a thumbnail to the screen with the bilinear filter down to a scale of
+0.5. The good filter, which cairo itself turns into the bilinear one above
+0.75, runs a convolution below that pixman has no fast path for: at 0.74, a
+5120x3200 thumbnail in the full preview of a 3200x2000 screen scaled by 1.5,
+it took 119 ms of the 190 ms that the main thread needs to show an image,
+and the bilinear filter 12 ms. Down to 0.5 the 2x2 pixels that the bilinear
+filter reads leave no pixel out, and the result differs by a PSNR of 49 dB.
+
+--- a/src/views/view.c
++++ b/src/views/view.c
+@@ -834,6 +834,8 @@
+         // the skull/fallback branches of the full path can't apply here.
+         if(fabsf(scale - 1.0f) < 0.01f)
+           cairo_pattern_set_filter(cairo_get_source(cr), CAIRO_FILTER_NEAREST);
++        else if(scale > 0.5f)
++          cairo_pattern_set_filter(cairo_get_source(cr), CAIRO_FILTER_BILINEAR);
+         else
+           cairo_pattern_set_filter(cairo_get_source(cr),
+                                    ((darktable.gui->filter_image == CAIRO_FILTER_FAST)
+@@ -973,6 +975,10 @@
+                                                    // size, so we
+                                                    // scale as fast a
+                                                    // possible
++    else if(scale > 0.5f)
++      // bilinear reads 2x2 pixels, so it skips none down to a scale of
++      // 0.5, while the good filter leaves it for a convolution below 0.75
++      cairo_pattern_set_filter(cairo_get_source(cr), CAIRO_FILTER_BILINEAR);
+     else
+       cairo_pattern_set_filter(cairo_get_source(cr),
+                                ((darktable.gui->filter_image == CAIRO_FILTER_FAST)

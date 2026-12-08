@@ -174,6 +174,9 @@ let
               # another image is shown, as long as its group has another image; shift+r rejects
               # the whole group
               ./darktable-group-strip.patch
+              # showing an image in the full preview took 0.2 s on a 3200x2000 screen, most of it
+              # in the filter that scales the thumbnail
+              ./darktable-preview-scaling.patch
             ];
           });
 
