@@ -1,8 +1,10 @@
 # fleet-probe's lines (read with -R) -> a host section: power profile, battery,
 # an awake dGPU (`dgpu(vm)` while passed through to a VM) and zellij sessions
 # in the header; jobs, then a `dgpu` row with the processes that use the
-# awake dGPU as its children, then sandboxed sessions grouped by project
-# dir basename, as rows
+# awake dGPU as its children, then sandboxed sessions as rows: one for each
+# that reports its status to its zellij pane (OSC 7501), with the time since
+# the report, the state (what it waits for, if it says; with the progress, if
+# reported) and the message, then the rest, grouped by project dir basename
 
 include "etime";
 
@@ -11,6 +13,15 @@ include "etime";
 | def kind($k): $lines[] | select(.[0] == $k) | .[1:];
 [kind("zellij")] as $z
 | ($z | map(select(.[1] == "0")) | length) as $detached
+# zellij session -> terminal pane id -> the record of the program as a whole,
+# as opposed to the ones of its tasks, which have an id
+| ([kind("panes") | {
+    key: .[0],
+    value: (.[1] | fromjson? // [] | map(select(.is_plugin | not)
+      | {key: (.id | tostring), value: (.program_status[]? | select(.id == null))}) | from_entries)
+  }] | from_entries) as $status
+| [kind("session") | {name: .[0], project: (.[1] | sub("/+$"; "") | sub(".*/"; "")), status: $status[.[2]][.[3]]}]
+  as $sessions
 | {
     offline: false,
     cells: [
@@ -35,7 +46,18 @@ include "etime";
       ]}]
       + ([kind("gpuproc") | {cells: [{text: .[0], style: "on_surface_variant"}]}]
         | if . != [] then [{cells: [{text: "dgpu"}], children: .}] end)
-      + ([kind("session") | {name: .[0], project: (.[1] | sub("/+$"; "") | sub(".*/"; ""))}]
+      + ($sessions | map(select(.status) | {cells: [
+        {text: "\(.project)(\(.name))", style: "outline"},
+        (.status
+          | {since: (.updated_ms / 1000 | floor)},
+            {
+              text: ((if .state == "Blocked" then .kind // .state else .state end | ascii_downcase)
+                + (.progress | if . then " \(.)%" else "" end)),
+              style: ({Blocked: "error", Error: "error", Working: "on_surface"}[.state] // "outline")
+            },
+            (.msg | select(.) | {text: ., style: "on_surface_variant"}))
+      ]}))
+      + ($sessions | map(select(.status | not))
         | group_by(.project)
         | map({cells: [{
             text: "\(.[0].project)(\(if length > 1 then length else .[0].name end))",

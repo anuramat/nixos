@@ -21,7 +21,7 @@
 #   on_surface_variant  secondary: descriptions and side details
 #   on_surface          body: plain cells
 #   error               alert: errors, overdue ETAs, an awake dGPU, the quiet
-#                       profile
+#                       profile, sessions that are blocked or have failed
 {
   lib,
   config,

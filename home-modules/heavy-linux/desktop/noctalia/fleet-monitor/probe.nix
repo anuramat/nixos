@@ -3,7 +3,10 @@
 # agent sessions and live zellij sessions on the given host, as
 # `job<TAB>UNIT<TAB>ELAPSED<TAB>ETA<TAB>DESC` (ETA and DESC are set by
 # `job run`, see agents/job.nix; empty for other units and jobs without them),
-# `session<TAB>WRAPPER<TAB>CWD`, `zellij<TAB>SESSION<TAB>CLIENTS`, plus the
+# `session<TAB>WRAPPER<TAB>CWD<TAB>SESSION<TAB>PANE` (the zellij session and
+# pane it was started in, empty outside zellij),
+# `zellij<TAB>SESSION<TAB>CLIENTS` and `panes<TAB>SESSION<TAB>JSON` (the
+# output of `zellij action list-panes -j`), plus the
 # bgm5powerctl profile (bgm5 only) as `power<TAB>MODE`, the battery charge
 # (laptops only) as `battery<TAB>PERCENT` and the runtime PM state of nvidia
 # GPUs as `gpu<TAB>STATUS`, or `gpu<TAB>vm` for a GPU passed through to a VM,
@@ -69,12 +72,16 @@ let
     # would block the script, and over ssh nothing kills it once the poll gives up
     timeout 5 zellij list-sessions -n 2>/dev/null | grep -v EXITED | while read -r s _; do
       printf 'zellij\t%s\t%s\n' "$s" "$(timeout 5 zellij -s "$s" action list-clients | tail -n +2 | wc -l)"
+      # with what the programs in the panes report about themselves (OSC 7501)
+      printf 'panes\t%s\t%s\n' "$s" "$(timeout 5 zellij -s "$s" action list-panes -j | tr -d '\n')"
     done
     # agents started through the sandbox wrapper, see sandbox.nix; with
     # --unshare-pid, bwrap forks a copy of itself as pid 1 of the new namespace,
     # so only processes in our pid namespace count
     pgrep --ns $$ --nslist pid -u "$UID" -af '^agent-sandbox:' | while read -r pid name _; do
-      printf 'session\t%s\t%s\n' "''${name#agent-sandbox:}" "$(readlink "/proc/$pid/cwd")"
+      printf 'session\t%s\t%s\t%s\n' "''${name#agent-sandbox:}" "$(readlink "/proc/$pid/cwd")" \
+        "$(awk -v RS='\0' -F= '$1 == "ZELLIJ_SESSION_NAME" { s = $2 } $1 == "ZELLIJ_PANE_ID" { p = $2 }
+          END { print s "\t" p }' "/proc/$pid/environ")"
     done
   '';
 in
