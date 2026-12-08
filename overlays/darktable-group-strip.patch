@@ -10,11 +10,12 @@ the full preview and culling show it until the row of that image leaves the
 view. In the full preview and culling, the up and down keys step through the
 strip the same way, instead of doing what left and right do.
 
-While the group of the active image has another image that isn't rejected, a
-change of the active image doesn't take it out of the collection: the reload
-that the change asks for waits until an image at another place of the
-filmstrip is active. So an image that gets rejected while a filter hides the
-rejected images stays, in the filmstrip too, until another one is shown.
+While the group of the active image has another image, a change of the active
+image doesn't take it out of the collection: the reload that the change asks
+for waits until an image at another place of the filmstrip is active. So an
+image of a group that a filter starts to hide, like one that gets rejected
+while the rejected images are hidden, stays, in the filmstrip too, until
+another one is shown.
 
 An active image that leaves the collection anyway stays shown like a picked
 one, in place of the image that the collection then has for its collapsed
@@ -48,7 +49,7 @@ index 3d15ce0..4600db4 100644
      {
        if(!g_list_find_custom(*list, GINT_TO_POINTER(imgid), _find_custom))
 diff --git a/src/common/collection.c b/src/common/collection.c
-index 09dfc9b..e945e72 100644
+index 09dfc9b..d59092a 100644
 --- a/src/common/collection.c
 +++ b/src/common/collection.c
 @@ -71,6 +71,8 @@ static void _dt_collection_recount_callback_2(gpointer instance,
@@ -69,7 +70,7 @@ index 09dfc9b..e945e72 100644
    return collection;
  }
  
-@@ -2675,11 +2679,73 @@ static void _get_query_part(const dt_collection_properties_t property,
+@@ -2675,11 +2679,72 @@ static void _get_query_part(const dt_collection_properties_t property,
    }
  }
  
@@ -79,8 +80,8 @@ index 09dfc9b..e945e72 100644
 +static dt_imgid_t _waiting_place = NO_IMGID;
 +
 +// whether the reload that a change of images asks for waits: the active image is one of them,
-+// and its group has another image that isn't rejected. Whatever the filters make of it, the
-+// image then stays where it is in the collection, until an image at another place is active
++// and its group has another image. Whatever the filters make of it, the image then stays
++// where it is in the collection, until an image at another place is active
 +static gboolean _reload_waits(const dt_collection_properties_t changed_property,
 +                              GList *list)
 +{
@@ -93,11 +94,10 @@ index 09dfc9b..e945e72 100644
 +                              "SELECT 1"
 +                              " FROM main.images"
 +                              " WHERE group_id = (SELECT group_id FROM main.images WHERE id = ?1)"
-+                              "   AND id != ?1 AND flags & ?2 = 0",
++                              "   AND id != ?1",
 +                              -1, &stmt, NULL);
 +  // clang-format on
 +  DT_DEBUG_SQLITE3_BIND_INT(stmt, 1, GPOINTER_TO_INT(active->data));
-+  DT_DEBUG_SQLITE3_BIND_INT(stmt, 2, DT_IMAGE_REJECTED);
 +  const gboolean waits = sqlite3_step(stmt) == SQLITE_ROW;
 +  sqlite3_finalize(stmt);
 +  return waits;
@@ -143,7 +143,7 @@ index 09dfc9b..e945e72 100644
    int next = -1;
    if(!collection->clone && query_change == DT_COLLECTION_CHANGE_NEW_QUERY
       && darktable.gui)
-@@ -2982,6 +3048,28 @@ int dt_collection_image_offset(const dt_imgid_t imgid)
+@@ -2982,6 +3047,28 @@ int dt_collection_image_offset(const dt_imgid_t imgid)
    return dt_collection_image_offset_with_collection(darktable.collection, imgid);
  }
  

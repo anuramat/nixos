@@ -171,8 +171,8 @@ let
               # hides, while the filmstrip and the selection stay where they are; actions take an
               # image shown in the full preview, culling or the darkroom alone, also when its group
               # is collapsed, and when that makes a filter hide it, it stays where it is until
-              # another image is shown, as long as its group has an image that isn't rejected;
-              # shift+r rejects the whole group
+              # another image is shown, as long as its group has another image; shift+r rejects
+              # the whole group
               ./darktable-group-strip.patch
             ];
           });
