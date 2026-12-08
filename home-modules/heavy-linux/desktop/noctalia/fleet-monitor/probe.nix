@@ -3,8 +3,9 @@
 # agent sessions and live zellij sessions on the given host, as
 # `job<TAB>UNIT<TAB>ELAPSED<TAB>ETA<TAB>DESC` (ETA and DESC are set by
 # `job run`, see agents/job.nix; empty for other units and jobs without them),
-# `session<TAB>WRAPPER<TAB>CWD<TAB>SESSION<TAB>PANE` (the zellij session and
-# pane it was started in, empty outside zellij),
+# `session<TAB>WRAPPER<TAB>CWD<TAB>SESSION<TAB>PANE<TAB>JSON` (the zellij
+# session and pane it was started in, empty outside zellij, and the last input
+# of claude's status line, see agents/frontends/claude.nix, empty without one),
 # `zellij<TAB>SESSION<TAB>CLIENTS` and `panes<TAB>SESSION<TAB>JSON` (the
 # output of `zellij action list-panes -j`), plus the
 # bgm5powerctl profile (bgm5 only) as `power<TAB>MODE`, the battery charge
@@ -18,6 +19,7 @@
   pkgs,
   lib,
   inputs,
+  claudeStatusLine,
 }:
 let
   hosts = lib.attrNames inputs.self.hosts;
@@ -77,11 +79,13 @@ let
     done
     # agents started through the sandbox wrapper, see sandbox.nix; with
     # --unshare-pid, bwrap forks a copy of itself as pid 1 of the new namespace,
-    # so only processes in our pid namespace count
+    # so only processes in our pid namespace count, and that copy, its only
+    # child, has the sandbox's filesystem as its root
     pgrep --ns $$ --nslist pid -u "$UID" -af '^agent-sandbox:' | while read -r pid name _; do
-      printf 'session\t%s\t%s\t%s\n' "''${name#agent-sandbox:}" "$(readlink "/proc/$pid/cwd")" \
+      printf 'session\t%s\t%s\t%s\t%s\n' "''${name#agent-sandbox:}" "$(readlink "/proc/$pid/cwd")" \
         "$(awk -v RS='\0' -F= '$1 == "ZELLIJ_SESSION_NAME" { s = $2 } $1 == "ZELLIJ_PANE_ID" { p = $2 }
-          END { print s "\t" p }' "/proc/$pid/environ")"
+          END { print s "\t" p }' "/proc/$pid/environ")" \
+        "$(cat "/proc/$(pgrep -P "$pid" | head -1)/root${claudeStatusLine}" 2>/dev/null | tr -d '\n')"
     done
   '';
 in

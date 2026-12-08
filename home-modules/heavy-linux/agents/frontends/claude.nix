@@ -9,12 +9,17 @@ let
 
   cfgDir = config.xdg.configHome + "/claude";
 
+  # the status line's input, saved on every refresh; the sandbox's own /tmp,
+  # so it's gone with the session
+  statusLineFile = "/tmp/claude-statusline.json";
+
   statusLine = {
     type = "command";
     command =
       let
         script = ''
           input=$(cat)
+          printf '%s' "$input" >${statusLineFile}.tmp && mv ${statusLineFile}.tmp ${statusLineFile}
 
           starship module directory
           starship module git_branch
@@ -137,6 +142,7 @@ let
   };
 in
 {
+  lib.agents.claudeStatusLine = statusLineFile;
   xdg.configFile = {
     "claude/CLAUDE.md".text = agents.instructions.claude;
   }

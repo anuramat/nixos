@@ -34,7 +34,10 @@
 }:
 let
   inherit (config.lib.shellcheck) excludeShellChecks;
-  probe = pkgs.callPackage ./probe.nix { inherit inputs; };
+  probe = pkgs.callPackage ./probe.nix {
+    inherit inputs;
+    inherit (config.lib.agents) claudeStatusLine;
+  };
   # unknown on standalone Home Manager, where every host is polled as a remote one
   localHost = if osConfig == null then "" else osConfig.networking.hostName;
   dir = "${config.xdg.stateHome}/fleet";
