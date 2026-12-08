@@ -4,7 +4,8 @@
 # awake dGPU as its children, then sandboxed sessions as rows: one for each
 # that reports its status to its zellij pane (OSC 7501), with the time since
 # the report, the state (what it waits for, if it says; with the progress, if
-# reported) and the message, then the rest, grouped by project dir basename
+# reported) and the message, its project in the title color while it's working
+# or blocked, then the rest, grouped by project dir basename
 
 include "etime";
 
@@ -47,7 +48,14 @@ include "etime";
       + ([kind("gpuproc") | {cells: [{text: .[0], style: "on_surface_variant"}]}]
         | if . != [] then [{cells: [{text: "dgpu"}], children: .}] end)
       + ($sessions | map(select(.status) | {cells: [
-        {text: "\(.project)(\(.name))", style: "outline"},
+        {
+          lead: {
+            text: .project,
+            style: (if .status.state | IN("Working", "Blocked") then "primary" else "outline" end)
+          },
+          text: "(\(.name))",
+          style: "outline"
+        },
         (.status
           | {since: (.updated_ms / 1000 | floor)},
             {

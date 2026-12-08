@@ -7,15 +7,17 @@
 # `err` (the last fetch's error) and `offline` (the host was unreachable on the
 # last fetch, which greys out the section):
 #   NODE = { cells: [CELL], children: [NODE] }
-#   CELL = { text, style?, width? } | { since } | { until }
+#   CELL = { text, style?, width?, lead? } | { since } | { until }
 # a section's cells go to its header, after its name, and each child is a row,
 # followed by its own children, indented; `style` is a noctalia color role
 # (default on_surface), `width` the length in characters that `text` is
 # wrapped at, unless it's the row's last cell, which is wrapped at the end of
-# the row; `since` and `until` are seconds since the epoch, rendered relative
-# to now
+# the row; `lead`, a `{ text, style? }`, is a part of a row's cell, put right
+# before its `text`, in its own color; `since` and `until` are seconds since
+# the epoch, rendered relative to now
 # the color roles, by their meaning in the monitor:
-#   primary             title: section names
+#   primary             title: section names, the projects of sessions that
+#                       are working or blocked
 #   outline             muted: metadata (times, battery, groups) and inactive
 #                       states (offline hosts' sections)
 #   on_surface_variant  secondary: descriptions and side details

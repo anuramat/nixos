@@ -53,15 +53,19 @@ end
 
 -- appends a row per child of `node`, each followed by its own children's, to `out`, indented by `indent`, in `room`
 -- characters; the cells are aligned in columns as wide as their widest cell, up to `width` characters, which wraps the
--- longer ones, except for each row's last cell, which takes the rest of the row
+-- longer ones, except for each row's last cell, which takes the rest of the row; a cell's `lead` is a part of it,
+-- right before its text, in its own color
 local function rows(node, now, room, indent, out)
   local texts, widths = {}, {}
   for i, c in node.children or {} do
     texts[i] = {}
     for j, x in c.cells or {} do
       local text, color = cellText(x, now)
-      texts[i][j] = { text, color }
-      if j < #c.cells then widths[j] = math.max(widths[j] or 0, math.min(utf8.len(text), x.width or math.huge)) end
+      local lead = x.lead or { text = "" }
+      texts[i][j] = { text, color, lead }
+      if j < #c.cells then
+        widths[j] = math.max(widths[j] or 0, math.min(utf8.len(lead.text .. text), x.width or math.huge))
+      end
     end
   end
   room -= #INDENT
@@ -69,8 +73,9 @@ local function rows(node, now, room, indent, out)
   for i, c in node.children or {} do
     local row, used = { { indent } }, 0
     for j, x in texts[i] do
-      local w = j < #texts[i] and widths[j]
-      table.insert(row, { w and block(x[1], w, w + 1) or block(x[1], room - used, 0), x[2] })
+      local w, lead = j < #texts[i] and widths[j], utf8.len(x[3].text)
+      if lead > 0 then table.insert(row, { x[3].text, x[3].style or "on_surface" }) end
+      table.insert(row, { w and block(x[1], w - lead, w - lead + 1) or block(x[1], room - used - lead, 0), x[2] })
       used += w and w + 1 or 0
     end
     table.insert(out, row)
