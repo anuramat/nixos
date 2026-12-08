@@ -63,6 +63,7 @@ in
           exiftoolConfig = "${./exiftool.config}";
         })
         (pkgs.replaceVars ./strip-metadata.lua { inherit exiftool; })
+        ./generate-cache.lua
       ]
       ++ lib.optional flashback pkgs.flashback.panel
     );
