@@ -55,8 +55,15 @@
     # upstream runs plugin callbacks (async commands, streams, ...) with an
     # empty context, so that `desktopWidget.outputName()` reads nil inside
     # them; this keeps the last call's
+    # upstream (until f5e744f0) leaves a toast that arrived without frame
+    # callbacks, e.g. while locked, with an empty input region, so its buttons
+    # can't be clicked
     package = pkgs.noctalia.overrideAttrs (old: {
       patches = (old.patches or [ ]) ++ [
+        (pkgs.fetchpatch {
+          url = "https://github.com/noctalia-dev/noctalia/commit/f5e744f079b0e58c4179d1691567c3a4043f5e43.patch";
+          hash = "sha256-PFbqceTgQzodBASJ86fDumeAlvw4saBgl2TPh5Ge8TA=";
+        })
         ./pam-setcred.patch
         ./secret-agent-saved-psk.patch
         ./lockscreen-widget-animations.patch
