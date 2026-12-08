@@ -58,7 +58,7 @@ end
 -- path)`, to `out`, indented by `indent`, in `room` characters; the cells are aligned in columns as wide as their
 -- widest cell, up to `width` characters, which wraps the longer ones, except for each row's last cell, which takes the
 -- rest of the row; a cell's `lead` is a part of it, right before its text, in its own color; the first piece of a
--- row, its indent, has the row's path, if it has one, as `path`
+-- row, its indent, has the row's path, or the one of its parent if it has none, as `path`
 local function rows(node, now, room, indent, out, path, folded)
   local texts, widths = {}, {}
   for i, c in node.children or {} do
@@ -77,7 +77,7 @@ local function rows(node, now, room, indent, out, path, folded)
   for i, c in node.children or {} do
     local p = c.children and #c.children > 0 and `{path}/{c.key or c.cells[1].text}` or nil
     local fold = p and folded(p)
-    local row, used = { { fold and indent:sub(#INDENT + 1) .. FOLDED or indent, "outline", path = p } }, 0
+    local row, used = { { fold and indent:sub(#INDENT + 1) .. FOLDED or indent, "outline", path = p or path } }, 0
     for j, x in texts[i] do
       local w, lead = j < #texts[i] and widths[j], utf8.len(x[3].text)
       if lead > 0 then table.insert(row, { x[3].text, x[3].style or "on_surface" }) end

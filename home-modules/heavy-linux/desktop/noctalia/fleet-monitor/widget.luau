@@ -1,6 +1,6 @@
 -- desktop widget: renders the sections of `fleet --json` (see default.nix), rerun every few seconds; click a section,
 -- or a row with rows below it, to fold or unfold those, middle-click it to fold or unfold everything below them
--- instead, and right-click a section to refresh it; a click on any other row goes to its section
+-- instead, and right-click a section to refresh it; a click on a row with nothing below it goes to its parent
 local FONT_SIZE = noctalia.getConfig("font_size")
 -- sizes below are given for noctalia's default 14px font and scale with FONT_SIZE
 local SCALE = FONT_SIZE / 14
@@ -50,8 +50,9 @@ local function folded(path)
   return foldedBelow(parent(path))
 end
 
--- click handlers for the element at `path`, or nothing for one without a path: a click folds or unfolds it, and a
--- middle-click everything below it, also what shows up there later, which forgets the clicks there
+-- click handlers for the element at `path`, or nothing without one, as for a section's header, whose clicks go to
+-- the section: a click folds or unfolds the element, and a middle-click everything below it, also what shows up
+-- there later, which forgets the clicks there
 local function handlers(path)
   if not path then return {} end
   return {
