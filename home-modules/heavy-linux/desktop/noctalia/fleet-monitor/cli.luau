@@ -1,5 +1,5 @@
 -- `fleet`'s renderer, run with lune: the sections of `fleet --json`, from stdin, laid out by layout.luau in WIDTH
--- characters, like the widget does, with ANSI colors if COLOR is "color"
+-- characters, like the widget does, with nothing folded, with ANSI colors if COLOR is "color"
 -- usage: lune run cli.luau WIDTH [COLOR]
 local process = require("@lune/process")
 local serde = require("@lune/serde")
@@ -42,7 +42,7 @@ end
 
 local now = os.time()
 for _, s in serde.decode("json", stdio.readToEnd()) do
-  local header, rows = layout.section(s, now, width - #GUTTER, false)
+  local header, rows = layout.section(s, now, width - #GUTTER, false, function() return false end)
   table.insert(header, 1, { GUTTER })
   render(header)
   for _, row in rows do

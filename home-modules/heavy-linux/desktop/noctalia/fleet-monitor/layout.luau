@@ -1,10 +1,13 @@
 -- the fleet monitor's layout, shared by the noctalia widget and `fleet`: a section of `fleet --json` (see default.nix)
 -- -> rows of pieces, { text, color, bold }, placed side by side, where `color` is a noctalia color role, and `text` a
 -- block of lines; the font is monospace, so it's all laid out in characters: padded with spaces into aligned columns,
--- and wrapped with newlines
+-- and wrapped with newlines; an element that has rows below it, a section or a row with children, has a path: a
+-- section's is its name, and a row's is its parent's, a "/" and its `key`, by default its first cell's text
 local layout = {}
 
 local INDENT = "  "
+-- replaces the last level of the indent of a row whose children are folded
+local FOLDED = "+ "
 
 -- 3723 -> 1h2m3s
 local function duration(s)
@@ -51,11 +54,12 @@ local function cellText(c, now)
   return c.text, c.style or "on_surface"
 end
 
--- appends a row per child of `node`, each followed by its own children's, to `out`, indented by `indent`, in `room`
--- characters; the cells are aligned in columns as wide as their widest cell, up to `width` characters, which wraps the
--- longer ones, except for each row's last cell, which takes the rest of the row; a cell's `lead` is a part of it,
--- right before its text, in its own color
-local function rows(node, now, room, indent, out)
+-- appends a row per child of `node`, whose path is `path`, each followed by its own children's, unless `folded(its
+-- path)`, to `out`, indented by `indent`, in `room` characters; the cells are aligned in columns as wide as their
+-- widest cell, up to `width` characters, which wraps the longer ones, except for each row's last cell, which takes the
+-- rest of the row; a cell's `lead` is a part of it, right before its text, in its own color; the first piece of a
+-- row, its indent, has the row's path, if it has one, as `path`
+local function rows(node, now, room, indent, out, path, folded)
   local texts, widths = {}, {}
   for i, c in node.children or {} do
     texts[i] = {}
@@ -71,7 +75,9 @@ local function rows(node, now, room, indent, out)
   room -= #INDENT
   indent ..= INDENT
   for i, c in node.children or {} do
-    local row, used = { { indent } }, 0
+    local p = c.children and #c.children > 0 and `{path}/{c.key or c.cells[1].text}` or nil
+    local fold = p and folded(p)
+    local row, used = { { fold and indent:sub(#INDENT + 1) .. FOLDED or indent, "outline", path = p } }, 0
     for j, x in texts[i] do
       local w, lead = j < #texts[i] and widths[j], utf8.len(x[3].text)
       if lead > 0 then table.insert(row, { x[3].text, x[3].style or "on_surface" }) end
@@ -79,14 +85,14 @@ local function rows(node, now, room, indent, out)
       used += w and w + 1 or 0
     end
     table.insert(out, row)
-    rows(c, now, room, indent, out)
+    if not fold then rows(c, now, room, indent, out, p, folded) end
   end
 end
 
 -- a section in `room` characters, at `now` (seconds since the epoch) -> its header: its name, cells, refresh time
--- ("updating..." while `busy`) and error, the last one wrapped at the end of the row; and its rows, indented; all of it
--- greyed out while offline
-function layout.section(s, now, room, busy)
+-- ("updating..." while `busy`) and error, the last one wrapped at the end of the row; and its rows, indented, unless
+-- `folded(its path)`; all of it greyed out while offline
+function layout.section(s, now, room, busy, folded)
   local header = { { s.name, "primary", true } }
   for _, c in s.cells or {} do table.insert(header, { cellText(c, now) }) end
   if busy then
@@ -101,7 +107,7 @@ function layout.section(s, now, room, busy)
     used += utf8.len(h[1])
   end
   local out = {}
-  rows(s, now, room, "", out)
+  if not folded(s.name) then rows(s, now, room, "", out, s.name, folded) end
   if s.offline then
     for _, r in { header, table.unpack(out) } do
       for _, p in r do p[2] = "outline" end
