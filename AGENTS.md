@@ -26,11 +26,14 @@ Useful repo commands:
   for the crate in `overlays/typst-eq/daemon`.
 - `nix flake check`: the `checks` output evaluates every host's toplevel
   (firing all assertions) without building it.
-- `just nixos [COMMAND] [FLAGS]`: `nixos-rebuild COMMAND` (default `switch`)
-  on the current host; `just nixos-local ...` does the same without remote
-  builders or `http:` substituters, `just nixos-offline ...` with `--offline`.
-- `just build PKG` / `just run PKG ARGS`: build/run a package from the current
-  host's `pkgs` (overlays applied).
+- `just switch [NETWORK]`: `nixos-rebuild switch` on the current host;
+  `just build [HOST] [NETWORK]` builds HOST's system without activating it,
+  and roots it at `.gcroots/HOST`, so the latest build of each host survives
+  GC; `just push HOST [NETWORK]` builds HOST's system the same way, then
+  switches HOST to it. NETWORK is `online` (default), `nonlocal` (no remote
+  builders or `http:` substituters) or `offline`.
+- `nix build .#nixosConfigurations.HOST.pkgs.PKG`: a package from HOST's
+  `pkgs` (overlays applied).
 - `just update-agents`: bump the AI agent flake inputs.
 
 The repo uses the experimental Nix pipe operator (`|>`); raw parse/eval
@@ -93,7 +96,7 @@ only meaningful on top of `base`.
 - `shared-modules/age.nix` creates an `age.secrets` entry for every
   `secrets/*.age` file; `secrets/secrets.nix` computes recipients from the
   `keys` output.
-- The private `nixos-pre` recipe, run before every `just nixos*` rebuild,
+- The private `nixos-pre` recipe, run before every `just switch`,
   refreshes the current host's public keys under `keys/`.
 
 ## Surprising Or Complex Parts

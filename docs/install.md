@@ -122,13 +122,13 @@ GIT_SSH_COMMAND='ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null
   git pull $H:/etc/nixos main
 (cd secrets && agenix -r)
 git add secrets && git commit -m "secrets: rekey for $H" && git push
-just nixos
+just switch
 ```
 
 ## 6. Finish
 
-- new host: `git -C /etc/nixos pull && just nixos`
-- every other host: `just nixos`, to trust the new keys
+- new host: `git -C /etc/nixos pull && just switch`
+- every other host: `just switch`, to trust the new keys
 
 todo:
 

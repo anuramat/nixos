@@ -1,8 +1,10 @@
 export NIX_CONFIG := "extra-experimental-features = nix-command flakes pipe-operators"
-rebuild := "nixos-rebuild --sudo"
-keys_dir := `pwd` / "nixos-configurations" / `hostname` / "keys"
+host := `hostname`
+keys_dir := `pwd` / "nixos-configurations" / host / "keys"
+rebuild := "nixos-rebuild --sudo switch"
+nonlocal_substituters := `nix config show substituters | tr ' ' '\n' | grep -v '^http:' | xargs`
 
-default: nixos
+default: switch
 
 [private]
 nixos-pre:
@@ -17,30 +19,23 @@ nixos-pre:
     # syncthing device id, once syncthing has generated its cert
     syncthing device-id > "{{ keys_dir }}/syncthing-id" 2>/dev/null || rm -f "{{ keys_dir }}/syncthing-id"
 
+# run a nix command with the flags for NETWORK: "online"; "nonlocal", without
+# the other hosts, i.e. remote builders and `http:` substituters; "offline"
+[private]
+net network cmd:
+    {{ cmd }} {{ if network == "online" { "" } else if network == "nonlocal" { "--builders '' --option substituters " + quote(nonlocal_substituters) } else if network == "offline" { "--offline --builders ''" } else { error("network: online | nonlocal | offline") } }}
+
+# switch this host
 [group('build')]
-nixos command="switch" *flags: nixos-pre
-    {{ rebuild }} {{ command }} {{ flags }}
+switch network="online": nixos-pre (net network rebuild)
 
+# switch TARGET from this host
 [group('build')]
-nixos-local command="switch" *flags: nixos-pre
-    subs=$(nix config show substituters | tr ' ' '\n' | grep -v '^http:' | xargs) && \
-    {{ rebuild }} {{ command }} --builders '' --option substituters "$subs" {{ flags }}
+push target network="online": (build target network) (net network rebuild + " --ask-sudo-password --flake .#" + target + " --target-host " + target)
 
+# build TARGET's system without activating it; .gcroots/TARGET keeps the latest from being garbage collected
 [group('build')]
-nixos-offline command="switch" *flags: nixos-pre
-    {{ rebuild }} {{ command }} --offline --builders '' {{ flags }}
-
-[group('build')]
-nixos-root command="switch" *flags:
-    {{ rebuild }} {{ command }} --flake .#anuramat-root --target-host anuramat-root --ask-sudo-password {{ flags }}
-
-[group('util')]
-build pkg:
-    nix build ".#nixosConfigurations.$(hostname).pkgs.{{ pkg }}"
-
-[group('util')]
-run pkg *args:
-    nix run ".#nixosConfigurations.$(hostname).pkgs.{{ pkg }}" -- {{ args }}
+build target=host network="online": (net network "nix build -o .gcroots/" + target + " .#nixosConfigurations." + target + ".config.system.build.toplevel")
 
 [group('util')]
 update-agents:
