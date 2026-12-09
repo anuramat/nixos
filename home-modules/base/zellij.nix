@@ -85,6 +85,8 @@ in
       show_release_notes = false;
       # the session card: "While you were away" on reattach
       attention.startup_card = "never";
+      # "1 running" on the right of the bar: the other sessions
+      session_indicator = false;
       default_layout = "compact";
       simplified_ui = true;
       pane_frames = false;
