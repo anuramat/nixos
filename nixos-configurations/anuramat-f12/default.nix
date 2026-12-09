@@ -31,7 +31,6 @@
     ./hardware-configuration.nix
     ./ancs4linux.nix
     ./tablet.nix
-    ./wowlan.nix
   ];
 
   # applies the firmware's DPTF tables, e.g. skin-temperature power limits
