@@ -96,7 +96,10 @@ let
       # the ones that support them; panes made by a plain, floating or stacked NewPane aren't
       # told what the attached clients support, and answer as if they supported everything;
       # 0.46 has no unicode placeholders, which neovim places its images with: the patch is
-      # https://github.com/zellij-org/zellij/pull/5878
+      # https://github.com/zellij-org/zellij/pull/5878;
+      # 0.46.0 leaks the client of every `zellij action` (fleet-probe polls with them) into the
+      # bars plugin, until it hits its memory limit and the bar turns into "ERROR IN PLUGIN":
+      # https://github.com/zellij-org/zellij/issues/5953, fixed in 0.46.1
       zellij-unwrapped =
         let
           bars = prev.pkgsCross.wasi32.rustPlatform.buildRustPackage {
@@ -117,6 +120,10 @@ let
               # the changelog doesn't match 0.46.0's
               excludes = [ "CHANGELOG.md" ];
               hash = "sha256-ITbir+w8lWVXQ9MF24qaOQB+1teBM+95xjmDmSH133Q=";
+            })
+            (final.fetchpatch {
+              url = "https://github.com/zellij-org/zellij/commit/ad3041d6dc1fcb223dd993e73e0a0c6041523470.diff";
+              hash = "sha256-zfWLmRi62r++tOGYb2ROnB8KzdM10B8c3/IGP0Io4Gk=";
             })
           ];
           postPatch = old.postPatch + ''
