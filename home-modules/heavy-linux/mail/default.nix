@@ -74,11 +74,15 @@ in
     # showed the folders as they were at the end of the last run
     # upstream trusts the server's changes to a folder's messages, which kagi
     # only reports among those first 5000, so new mail never showed up
+    # the fourth is a feature: upstream leaves searches and filters to the
+    # server, which matches whole words in any case, where aerc-search(1)
+    # promises substrings in smart case
     package = pkgs.aerc.overrideAttrs (old: {
       patches = (old.patches or [ ]) ++ [
         ./aerc-jmap-query-paging.patch
         ./aerc-jmap-refresh-on-start.patch
         ./aerc-jmap-listing-total.patch
+        ./aerc-jmap-local-search.patch
       ];
     });
     extraConfig = {

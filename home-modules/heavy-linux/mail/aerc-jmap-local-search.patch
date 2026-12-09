@@ -1,0 +1,631 @@
+jmap: match searches and filters on the headers in the worker
+
+A missing feature, and an aerc bug. aerc-search(1) says that terms are
+searched in smart case with every backend, but the JMAP worker leaves
+all criteria to the server, whose text matching RFC 8621 section 4.4.1
+leaves open: in any case, and possibly by whole words, with stemming.
+
+Match the criteria that need nothing but the headers and the flags in
+the worker, with the matcher of the maildir and mbox workers: the terms
+(in the subject) and the values of -f, -t, -c and -H as substrings, in
+smart case. -v works with them too, which the server filters don't
+support. Criteria on the body (-b, -a) still go to the server.
+
+A folder filtered this way keeps its unfiltered listing in the cache,
+so the filter is applied to what the server pushes as well: a message
+that it leaves out is dropped from the listing, like the server does
+for a filter of its own.
+
+The headers come from the cache, so the first search in a folder
+fetches those of all its messages. The bug: getEmails asked for all the
+missing messages in one Email/get, which fails with more of them than
+the server takes (maxObjectsInGet, RFC 8620 section 2; Stalwart: 500).
+Ask for them in requests of that many.
+
+--- a/worker/jmap/directories.go
++++ b/worker/jmap/directories.go
+@@ -160,9 +160,10 @@ func (w *JMAPWorker) handleFetchDirectoryContents(msg *types.FetchDirectoryConte
+ 		}
+ 	}
+ 
+-	if contents.NeedsRefresh(msg.Filter, msg.SortCriteria) {
++	filter := serverCriteria(msg.Filter)
++	if contents.NeedsRefresh(filter, msg.SortCriteria) {
+ 		contents.Sort = msg.SortCriteria
+-		contents.Filter = msg.Filter
++		contents.Filter = filter
+ 		canCalculateChanges, err := w.queryFolder(msg.Context(), contents)
+ 		if err != nil {
+ 			return err
+@@ -182,9 +183,14 @@ func (w *JMAPWorker) handleFetchDirectoryContents(msg *types.FetchDirectoryConte
+ 		}
+ 	}
+ 
+-	uids := make([]models.UID, 0, len(contents.MessageIDs))
+-	for _, id := range contents.MessageIDs {
+-		uids = append(uids, models.UID(id))
++	uids, err := w.searchLocally(msg.Context(), contents.MessageIDs, msg.Filter)
++	if err != nil {
++		return err
++	}
++	if isLocal(msg.Filter) {
++		w.localFilters.Store(mbox.ID, msg.Filter)
++	} else {
++		w.localFilters.Delete(mbox.ID)
+ 	}
+ 	w.w.PostMessage(&types.DirectoryContents{
+ 		Message:   types.RespondTo(msg),
+@@ -243,6 +249,26 @@ func (w *JMAPWorker) handleSearchDirectory(msg *types.SearchDirectory) error {
+ 	if err != nil {
+ 		return err
+ 	}
++	if isLocal(msg.Criteria) {
++		contents, err := w.cache.GetFolderContents(mbox.ID)
++		if err != nil {
++			contents = &cache.FolderContents{MailboxID: mbox.ID}
++			if _, err = w.queryFolder(msg.Context(), contents); err != nil {
++				return err
++			}
++		}
++		uids, err := w.searchLocally(msg.Context(), contents.MessageIDs, msg.Criteria)
++		if err != nil {
++			return err
++		}
++		w.w.PostMessage(&types.SearchResults{
++			Message:   types.RespondTo(msg),
++			Directory: msg.Directory,
++			Criteria:  msg.Criteria,
++			Uids:      uids,
++		}, nil)
++		return nil
++	}
+ 	var req jmap.Request
+ 
+ 	filter, err := w.translateSearch(mbox.ID, msg.Criteria)
+--- a/worker/jmap/fetch.go
++++ b/worker/jmap/fetch.go
+@@ -5,11 +5,13 @@ import (
+ 	"context"
+ 	"fmt"
+ 	"io"
++	"slices"
+ 	"strings"
+ 
+ 	"git.sr.ht/~rjarry/aerc/models"
+ 	"git.sr.ht/~rjarry/aerc/worker/types"
+ 	"git.sr.ht/~rockorager/go-jmap"
++	"git.sr.ht/~rockorager/go-jmap/core"
+ 	"git.sr.ht/~rockorager/go-jmap/mail/email"
+ 	"github.com/emersion/go-message/charset"
+ )
+@@ -66,12 +68,14 @@ func (w *JMAPWorker) getEmails(
+ 		currentEmails = append(currentEmails, m)
+ 	}
+ 
+-	if len(emailIdsToFetch) > 0 {
++	// the server limits the objects of a /get (RFC 8620 section 2)
++	limit := w.client.Session.Capabilities[jmap.CoreURI].(*core.Core).MaxObjectsInGet
++	for ids := range slices.Chunk(emailIdsToFetch, int(limit)) {
+ 		var req jmap.Request
+ 
+ 		req.Invoke(&email.Get{
+ 			Account:        w.AccountId(),
+-			IDs:            emailIdsToFetch,
++			IDs:            ids,
+ 			Properties:     props,
+ 			BodyProperties: bodyProps,
+ 		})
+--- a/worker/jmap/push.go
++++ b/worker/jmap/push.go
+@@ -455,6 +455,10 @@ func (w *JMAPWorker) handleChange(s *jmap.StateChange) {
+ 					if removedBoxes != nil && removedBoxes[mboxId] {
+ 						continue
+ 					}
++					if !w.listed(mboxId, m) {
++						w.unlist(dir, m)
++						continue
++					}
+ 					info := w.translateMsgInfo(m, dir)
+ 					if indexes != nil {
+ 						i, ok := indexes[mboxId]
+@@ -577,6 +581,10 @@ func (w *JMAPWorker) refreshQueriesAndThreads(
+ 					if !ok {
+ 						continue
+ 					}
++					if !w.listed(mboxId, m) {
++						w.unlist(dir, m)
++						continue
++					}
+ 					info := w.translateMsgInfo(m, dir)
+ 					if indexes != nil {
+ 						i, ok := indexes[mboxId]
+--- a/worker/jmap/search.go
++++ b/worker/jmap/search.go
+@@ -1,15 +1,89 @@
+ package jmap
+ 
+ import (
++	"context"
+ 	"errors"
++	"slices"
+ 	"strings"
+ 
++	"git.sr.ht/~rjarry/aerc/models"
++	"git.sr.ht/~rjarry/aerc/worker/lib"
+ 	"git.sr.ht/~rjarry/aerc/worker/types"
+ 	"git.sr.ht/~rockorager/go-jmap"
+ 	"git.sr.ht/~rockorager/go-jmap/mail/email"
+ 	"git.sr.ht/~rockorager/go-jmap/mail/mailbox"
+ )
+ 
++// isLocal tells whether the criteria need nothing but the headers and the
++// flags of a message. Those are matched here, like in the maildir worker:
++// the terms as substrings, in smart case.
++func isLocal(criteria *types.SearchCriteria) bool {
++	return criteria != nil &&
++		lib.GetRequiredParts(criteria)&(lib.BODY|lib.ALL) == 0
++}
++
++// serverCriteria returns what is left of the criteria for the server to match.
++func serverCriteria(criteria *types.SearchCriteria) *types.SearchCriteria {
++	if isLocal(criteria) {
++		return nil
++	}
++	return criteria
++}
++
++// matches tells whether a message matches local criteria.
++func (w *JMAPWorker) matches(m *email.Email, criteria *types.SearchCriteria) bool {
++	info := w.translateMsgInfo(m, "")
++	parts := lib.GetRequiredParts(criteria)
++	match := func(part *types.SearchCriteriaPart) bool {
++		ok, _ := lib.MatchInfo(info, info.Flags, info.Envelope.Subject, part, parts)
++		return ok
++	}
++	return (criteria.Exclude == nil || !match(criteria.Exclude)) &&
++		(criteria.Match == nil || match(criteria.Match))
++}
++
++// listed tells whether a message belongs to the listing of a mailbox, which
++// a local filter narrows.
++func (w *JMAPWorker) listed(mboxId jmap.ID, m *email.Email) bool {
++	filter, ok := w.localFilters.Load(mboxId)
++	return !ok || w.matches(m, filter.(*types.SearchCriteria))
++}
++
++// unlist drops a message from the listing of a mailbox, as the server does
++// for a filter of its own.
++func (w *JMAPWorker) unlist(dir string, m *email.Email) {
++	w.w.PostMessage(&types.MessagesDeleted{
++		Directory: dir,
++		Uids:      []models.UID{models.UID(m.ID)},
++	}, nil)
++}
++
++// searchLocally returns the messages among ids that match the criteria, in
++// the same order: all of them, unless the criteria are local.
++func (w *JMAPWorker) searchLocally(
++	ctx context.Context, ids []jmap.ID, criteria *types.SearchCriteria,
++) ([]models.UID, error) {
++	uids := make([]models.UID, 0, len(ids))
++	for _, id := range ids {
++		uids = append(uids, models.UID(id))
++	}
++	if !isLocal(criteria) {
++		return uids, nil
++	}
++	criteria.PrepareHeader()
++	emails, err := w.getEmails(ctx, uids, emailProperties, bodyProperties)
++	if err != nil {
++		return nil, err
++	}
++	matched := make(map[models.UID]bool, len(emails))
++	for _, m := range emails {
++		matched[models.UID(m.ID)] = w.matches(m, criteria)
++	}
++	return slices.DeleteFunc(uids, func(uid models.UID) bool {
++		return !matched[uid]
++	}), nil
++}
++
+ func (w *JMAPWorker) translateSearch(
+ 	mbox jmap.ID, criteria *types.SearchCriteria,
+ ) (email.Filter, error) {
+--- /dev/null
++++ b/worker/jmap/search_test.go
+@@ -0,0 +1,357 @@
++package jmap
++
++import (
++	"context"
++	"encoding/json"
++	"fmt"
++	"net/http"
++	"net/http/httptest"
++	"net/textproto"
++	"slices"
++	"testing"
++	"time"
++
++	"git.sr.ht/~rjarry/aerc/models"
++	"git.sr.ht/~rjarry/aerc/worker/jmap/cache"
++	"git.sr.ht/~rjarry/aerc/worker/types"
++	"git.sr.ht/~rockorager/go-jmap"
++	"git.sr.ht/~rockorager/go-jmap/mail/email"
++)
++
++func testEmail(id, subject, from string, keywords ...string) *email.Email {
++	date := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
++	m := &email.Email{
++		ID:            jmap.ID(id),
++		Subject:       subject,
++		ReceivedAt:    &date,
++		MailboxIDs:    map[jmap.ID]bool{"inbox": true},
++		Keywords:      make(map[string]bool),
++		BodyStructure: &email.BodyPart{Type: "text/plain"},
++		Headers: []*email.Header{
++			{Name: "From", Value: " " + from},
++			{Name: "Subject", Value: " " + subject},
++			{Name: "List-Id", Value: " <Aerc-Devel.lists.sr.ht>"},
++			{Name: "Date", Value: " Tue, 01 Dec 2026 10:00:00 +0000"},
++		},
++	}
++	for _, kw := range keywords {
++		m.Keywords[kw] = true
++	}
++	return m
++}
++
++var testEmails = []*email.Email{
++	testEmail("a", "Hello World", "Alice <alice@Example.org>", "$seen"),
++	testEmail("b", "hello there", "Bob <bob@example.org>"),
++	testEmail("c", "Invoice 42", "Billing <billing@shop.example>", "$seen", "$flagged"),
++	testEmail("d", "Re: HELLO", "alice <alice@example.org>"),
++}
++
++// testWorker returns a worker with the given emails in its cache, and the
++// IDs of all the test emails.
++func testWorker(cached ...*email.Email) (*JMAPWorker, []jmap.ID) {
++	backend, _ := NewJMAPWorker(
++		types.NewWorker("test", make(chan types.WorkerMessage, 64)))
++	w := backend.(*JMAPWorker)
++	w.cache = cache.NewJMAPCache(false, false, "test")
++	w.client = &jmap.Client{
++		Session:    new(jmap.Session),
++		HttpClient: http.DefaultClient,
++	}
++	_ = json.Unmarshal([]byte(`{
++		"capabilities": {
++			"urn:ietf:params:jmap:core": {"maxObjectsInGet": 2},
++			"urn:ietf:params:jmap:mail": {}
++		},
++		"primaryAccounts": {"urn:ietf:params:jmap:mail": "account"},
++		"state": "session"
++	}`), w.client.Session)
++	w.mbox2dir["inbox"] = "Inbox"
++	for _, m := range cached {
++		_ = w.cache.PutEmail(m.ID, m)
++	}
++	ids := make([]jmap.ID, 0, len(testEmails))
++	for _, m := range testEmails {
++		ids = append(ids, m.ID)
++	}
++	return w, ids
++}
++
++func criteria(match, exclude *types.SearchCriteriaPart) *types.SearchCriteria {
++	return &types.SearchCriteria{Match: match, Exclude: exclude}
++}
++
++func terms(terms ...string) *types.SearchCriteriaPart {
++	return &types.SearchCriteriaPart{Terms: terms}
++}
++
++func TestIsLocal(t *testing.T) {
++	for _, c := range []struct {
++		criteria *types.SearchCriteria
++		local    bool
++	}{
++		{nil, false},
++		{criteria(terms("foo"), nil), true},
++		{criteria(nil, terms("foo")), true},
++		{criteria(&types.SearchCriteriaPart{From: []string{"foo"}}, nil), true},
++		{criteria(&types.SearchCriteriaPart{WithFlags: models.SeenFlag}, nil), true},
++		{criteria(&types.SearchCriteriaPart{
++			StartDate: time.Now(),
++		}, nil), true},
++		{criteria(&types.SearchCriteriaPart{
++			Terms: []string{"foo"}, SearchBody: true,
++		}, nil), false},
++		{criteria(&types.SearchCriteriaPart{
++			Terms: []string{"foo"}, SearchAll: true,
++		}, nil), false},
++		{criteria(terms("foo"), &types.SearchCriteriaPart{
++			Terms: []string{"bar"}, SearchBody: true,
++		}), false},
++	} {
++		if isLocal(c.criteria) != c.local {
++			t.Errorf("isLocal(%+v) != %v", c.criteria, c.local)
++		}
++		if (serverCriteria(c.criteria) == nil) != (c.local || c.criteria == nil) {
++			t.Errorf("serverCriteria(%+v)", c.criteria)
++		}
++	}
++}
++
++func TestSearchLocally(t *testing.T) {
++	for _, c := range []struct {
++		name     string
++		criteria *types.SearchCriteria
++		uids     []models.UID
++	}{
++		{
++			"lower case matches any case, as a substring",
++			criteria(terms("ello"), nil),
++			[]models.UID{"a", "b", "d"},
++		},
++		{
++			"an upper case letter makes the term case sensitive",
++			criteria(terms("Hello"), nil),
++			[]models.UID{"a"},
++		},
++		{
++			"all upper case",
++			criteria(terms("HELLO"), nil),
++			[]models.UID{"d"},
++		},
++		{
++			"every term has to match",
++			criteria(terms("hello", "there"), nil),
++			[]models.UID{"b"},
++		},
++		{
++			"terms are split on spaces",
++			criteria(terms("hello World"), nil),
++			[]models.UID{"a"},
++		},
++		{
++			"no match",
++			criteria(terms("nothing"), nil),
++			[]models.UID{},
++		},
++		{
++			"from, in lower case",
++			criteria(&types.SearchCriteriaPart{From: []string{"alice"}}, nil),
++			[]models.UID{"a", "d"},
++		},
++		{
++			"from, case sensitive",
++			criteria(&types.SearchCriteriaPart{From: []string{"Alice"}}, nil),
++			[]models.UID{"a"},
++		},
++		{
++			"from and terms",
++			criteria(&types.SearchCriteriaPart{
++				From: []string{"example.org"}, Terms: []string{"re:"},
++			}, nil),
++			[]models.UID{"d"},
++		},
++		{
++			"header",
++			criteria(&types.SearchCriteriaPart{
++				Headers: textproto.MIMEHeader{"List-Id": {"aerc-devel"}},
++			}, nil),
++			[]models.UID{"a", "b", "c", "d"},
++		},
++		{
++			"header, case sensitive",
++			criteria(&types.SearchCriteriaPart{
++				Headers: textproto.MIMEHeader{"List-Id": {"aerc-Devel"}},
++			}, nil),
++			[]models.UID{},
++		},
++		{
++			"read",
++			criteria(&types.SearchCriteriaPart{WithFlags: models.SeenFlag}, nil),
++			[]models.UID{"a", "c"},
++		},
++		{
++			"unread, with a term",
++			criteria(&types.SearchCriteriaPart{
++				WithoutFlags: models.SeenFlag, Terms: []string{"hello"},
++			}, nil),
++			[]models.UID{"b", "d"},
++		},
++		{
++			"flagged",
++			criteria(&types.SearchCriteriaPart{WithFlags: models.FlaggedFlag}, nil),
++			[]models.UID{"c"},
++		},
++		{
++			"since",
++			criteria(&types.SearchCriteriaPart{
++				StartDate: time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC),
++			}, nil),
++			[]models.UID{"a", "b", "c", "d"},
++		},
++		{
++			"since, too late",
++			criteria(&types.SearchCriteriaPart{
++				StartDate: time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC),
++			}, nil),
++			[]models.UID{},
++		},
++		{
++			"before",
++			criteria(&types.SearchCriteriaPart{
++				EndDate:   time.Date(2026, 12, 2, 0, 0, 0, 0, time.UTC),
++				WithFlags: models.FlaggedFlag,
++			}, nil),
++			[]models.UID{"c"},
++		},
++		{
++			"exclude",
++			criteria(nil, terms("hello")),
++			[]models.UID{"c"},
++		},
++		{
++			"exclude, case sensitive",
++			criteria(nil, terms("Hello")),
++			[]models.UID{"b", "c", "d"},
++		},
++		{
++			"match and exclude",
++			criteria(terms("hello"), &types.SearchCriteriaPart{
++				From: []string{"bob"},
++			}),
++			[]models.UID{"a", "d"},
++		},
++		{
++			"the body is left to the server",
++			criteria(&types.SearchCriteriaPart{
++				Terms: []string{"nothing"}, SearchBody: true,
++			}, nil),
++			[]models.UID{"a", "b", "c", "d"},
++		},
++		{
++			"no criteria",
++			nil,
++			[]models.UID{"a", "b", "c", "d"},
++		},
++	} {
++		t.Run(c.name, func(t *testing.T) {
++			w, ids := testWorker(testEmails...)
++			uids, err := w.searchLocally(context.Background(), ids, c.criteria)
++			if err != nil {
++				t.Fatal(err)
++			}
++			if !slices.Equal(uids, c.uids) {
++				t.Errorf("got %v, want %v", uids, c.uids)
++			}
++		})
++	}
++}
++
++func TestSearchLocallyKeepsOrder(t *testing.T) {
++	w, _ := testWorker(testEmails...)
++	uids, err := w.searchLocally(context.Background(),
++		[]jmap.ID{"d", "c", "b", "a"}, criteria(terms("hello"), nil))
++	if err != nil {
++		t.Fatal(err)
++	}
++	if !slices.Equal(uids, []models.UID{"d", "b", "a"}) {
++		t.Errorf("got %v", uids)
++	}
++}
++
++// The headers that the cache lacks come from the server, in requests of no
++// more objects than it takes.
++func TestSearchLocallyFetches(t *testing.T) {
++	var requests [][]jmap.ID
++	server := httptest.NewServer(http.HandlerFunc(func(
++		rw http.ResponseWriter, r *http.Request,
++	) {
++		var req struct {
++			Calls [][]json.RawMessage `json:"methodCalls"`
++		}
++		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
++			t.Error(err)
++		}
++		var name string
++		var args struct {
++			IDs []jmap.ID `json:"ids"`
++		}
++		_ = json.Unmarshal(req.Calls[0][0], &name)
++		_ = json.Unmarshal(req.Calls[0][1], &args)
++		if name != "Email/get" || len(req.Calls) != 1 {
++			t.Errorf("unexpected request: %s", name)
++		}
++		requests = append(requests, args.IDs)
++		var list []*email.Email
++		for _, m := range testEmails {
++			if slices.Contains(args.IDs, m.ID) {
++				list = append(list, m)
++			}
++		}
++		body, _ := json.Marshal(map[string]any{
++			"accountId": "account", "state": "state", "list": list,
++		})
++		fmt.Fprintf(rw,
++			`{"methodResponses": [["Email/get", %s, %s]], "sessionState": "session"}`,
++			body, req.Calls[0][2])
++	}))
++	defer server.Close()
++
++	w, ids := testWorker(testEmails[1])
++	w.client.Session.APIURL = server.URL
++
++	for range 2 {
++		uids, err := w.searchLocally(context.Background(), ids,
++			criteria(terms("hello"), nil))
++		if err != nil {
++			t.Fatal(err)
++		}
++		if !slices.Equal(uids, []models.UID{"a", "b", "d"}) {
++			t.Errorf("got %v", uids)
++		}
++	}
++	// "b" was cached, and so was the rest by the second search
++	want := [][]jmap.ID{{"a", "c"}, {"d"}}
++	if !slices.EqualFunc(requests, want, slices.Equal[[]jmap.ID]) {
++		t.Errorf("requested %v, want %v", requests, want)
++	}
++}
++
++func TestListed(t *testing.T) {
++	w, _ := testWorker()
++	hello, invoice := testEmails[0], testEmails[2]
++	if !w.listed("inbox", hello) || !w.listed("inbox", invoice) {
++		t.Error("no filter lists every message")
++	}
++	filter := criteria(terms("hello"), nil)
++	filter.PrepareHeader()
++	w.localFilters.Store(jmap.ID("inbox"), filter)
++	if !w.listed("inbox", hello) {
++		t.Error("a matching message is listed")
++	}
++	if w.listed("inbox", invoice) {
++		t.Error("a message that the filter leaves out is not listed")
++	}
++	if !w.listed("other", invoice) {
++		t.Error("the filter of a mailbox is its own")
++	}
++}
+--- a/worker/jmap/worker.go
++++ b/worker/jmap/worker.go
+@@ -4,6 +4,7 @@ import (
+ 	"context"
+ 	"errors"
+ 	"net/url"
++	"sync"
+ 	"time"
+ 
+ 	"git.sr.ht/~rjarry/aerc/config"
+@@ -44,6 +45,9 @@ type JMAPWorker struct {
+ 	mbox2dir   map[jmap.ID]string
+ 	roles      map[mailbox.Role]jmap.ID
+ 	identities map[string]*identity.Identity
++	// mailbox ID -> *types.SearchCriteria its listing was last filtered by
++	// here, if any; also read on a state change
++	localFilters sync.Map
+ }
+ 
+ func NewJMAPWorker(worker *types.Worker) (types.Backend, error) {
+--- a/worker/lib/search.go
++++ b/worker/lib/search.go
+@@ -107,7 +107,15 @@ func searchMessage(
+ 	default:
+ 		text = info.Envelope.Subject
+ 	}
++	return MatchInfo(info, flags, text, criteria, parts)
++}
+ 
++// MatchInfo tells whether a message matches the criteria, given what was
++// loaded of it for the parts they require; the terms are searched in text.
++func MatchInfo(
++	info *models.MessageInfo, flags models.Flags, text string,
++	criteria *types.SearchCriteriaPart, parts MsgParts,
++) (bool, error) {
+ 	// now search through the criteria
+ 	// implicit AND at the moment so fail fast
+ 	if criteria.Headers != nil {
