@@ -17,15 +17,11 @@ let
       extension = "zip"; # the looking glass URL doesn't end in .zip
       stripRoot = false;
     };
-  iso = pkgs.requireFile {
-    name = "win11.iso";
-    hash = "sha256-vUMH3zK8ivM7OczssRdK6zRThmMPiaK4bHpONrVeplA=";
-    message = ''
-      Download the Windows 11 (multi-edition, English, x64) ISO from
-      https://www.microsoft.com/software-download/windows11, rename it to
-      win11.iso, and add it with `nix-store --add-fixed sha256 win11.iso`
-    '';
-  };
+  # the Windows 11 (multi-edition, English, x64) ISO from
+  # https://www.microsoft.com/software-download/windows11; not in the store,
+  # so that the system builds on hosts without it, and only used by the install
+  iso = "/var/lib/libvirt/images/win11.iso";
+  isoHash = "bd4307df32bc8af33b39ccecb1174aeb345386630f89a2b86c7a4e36b55ea650";
 
   # looking glass host version installed in the guest, which the client must
   # match; like stateVersion, it's bumped by hand: install the new host in the
@@ -73,21 +69,39 @@ let
         xorriso -as mkisofs -J -r -V UNATTEND -o $out d
       '';
 
-  # vga only for the install: looking glass needs the 4070 to be the only display
-  vga = ''
-    <model type="vga"/>
-    <!-- off 00:01, which would shift the root ports, so that the 4070 would
-         come back without its driver as a new device once vga is gone -->
-    <address type="pci" domain="0x0000" bus="0x00" slot="0x10" function="0x0"/>
-  '';
-  none = ''<model type="none"/>'';
+  installing = {
+    # vga only for the install: looking glass needs the 4070 to be the only display
+    video = ''
+      <model type="vga"/>
+      <!-- off 00:01, which would shift the root ports, so that the 4070 would
+           come back without its driver as a new device once vga is gone -->
+      <address type="pci" domain="0x0000" bus="0x00" slot="0x10" function="0x0"/>
+    '';
+    # install media
+    media = ''
+      <disk type="file" device="cdrom">
+        <driver name="qemu" type="raw"/>
+        <source file="${iso}"/>
+        <target dev="sda" bus="sata"/>
+        <readonly/>
+        <boot order="2"/>
+      </disk>
+    '';
+  };
+  installed = {
+    video = ''<model type="none"/>'';
+    media = "";
+  };
   domain =
-    video:
-    pkgs.replaceVars ./domain.xml {
-      inherit iso unattend video;
-      inherit (config.users.users.${inputs.self.consts.user.username}) home;
-      virtio = pkgs.virtio-win.src;
-    };
+    vars:
+    pkgs.replaceVars ./domain.xml (
+      vars
+      // {
+        inherit unattend;
+        inherit (config.users.users.${inputs.self.consts.user.username}) home;
+        virtio = pkgs.virtio-win.src;
+      }
+    );
 
   path = with config.virtualisation.libvirtd; [
     package
@@ -98,9 +112,6 @@ let
   install = pkgs.writeShellApplication {
     name = "win11-install-unit";
     runtimeInputs = path ++ [ pkgs.coreutils ];
-    # writeShellApplication builds remotely by default, which would copy the
-    # ISO in domain.xml to the builder and back
-    derivationArgs.preferLocalBuild = true;
     text = ''
       # take the dGPU before anything is replaced, which fails if the host
       # is using it; once the VM runs, the host has no driver for it
@@ -109,7 +120,7 @@ let
       # drop the previous install's UEFI variables and TPM state, if any
       virsh undefine --nvram --tpm win11 || true
       qemu-img create -f qcow2 ${img} 512G
-      virsh define ${domain vga}
+      virsh define ${domain installing}
 
       # windows asks to press a key to boot from the ISO; until setup
       # starts writing the disk, reboot and press Enter through the prompt
@@ -122,7 +133,7 @@ let
 
       # setup.ps1 shuts the guest down when it's done
       until [ "$(virsh domstate win11)" = "shut off" ]; do sleep 10; done
-      virsh define ${domain none}
+      virsh define ${domain installed}
       virsh start win11
     '';
   };
@@ -155,8 +166,8 @@ in
     # terminal; follow it with `journalctl -fu win11-install`
     (pkgs.writeShellApplication {
       name = "win11-install";
-      derivationArgs.preferLocalBuild = true; # see win11-install-unit
       text = ''
+        sha256sum -c <<< "${isoHash}  ${iso}"
         if [ -e ${img} ]; then
           read -rp "replace the installed VM? [y/N] " answer
           [ "$answer" = y ]
@@ -174,6 +185,6 @@ in
     inherit path;
     unitConfig.ConditionPathExists = img;
     serviceConfig.Type = "oneshot";
-    script = "virsh define ${domain none}";
+    script = "virsh define ${domain installed}";
   };
 }

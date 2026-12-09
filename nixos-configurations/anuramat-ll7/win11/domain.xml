@@ -74,14 +74,7 @@
       <target dev="vda" bus="virtio"/>
       <boot order="1"/>
     </disk>
-    <!-- install media -->
-    <disk type="file" device="cdrom">
-      <driver name="qemu" type="raw"/>
-      <source file="@iso@"/>
-      <target dev="sda" bus="sata"/>
-      <readonly/>
-      <boot order="2"/>
-    </disk>
+    @media@
     <!-- virtio drivers: storage for the installer, guest tools after -->
     <disk type="file" device="cdrom">
       <driver name="qemu" type="raw"/>
