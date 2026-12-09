@@ -24,6 +24,15 @@ let
       ])
     ];
   } (builtins.readFile ./notify.py);
+  pick = pkgs.writers.writePython3Bin "mail-pick" {
+    flakeIgnore = [ "E501" ];
+    makeWrapperArgs = [
+      "--prefix"
+      "PATH"
+      ":"
+      (lib.makeBinPath [ pkgs.fzf ])
+    ];
+  } (builtins.readFile ./pick.py);
 in
 {
   accounts.email.accounts.kagi = {
@@ -98,6 +107,21 @@ in
         ".headers" = "colorize";
       };
     };
+  };
+
+  # the stock ones, which a file of our own replaces, plus a fuzzy finder for
+  # the messages of the folder
+  xdg.configFile."aerc/binds.conf" = {
+    # aerc installs the stock ones itself when it finds none
+    force = true;
+    source =
+      pkgs.runCommand "aerc-binds.conf"
+        {
+          find = "f = :menu -c '${lib.getExe pick} https://${host}/.well-known/jmap ${email} ${config.lib.secrets.kagimail.path} \"{{.Folder}}\"' :search -H<Enter>";
+        }
+        ''
+          sed "/^\[messages\]$/a $find" ${config.programs.aerc.package}/share/aerc/binds.conf > $out
+        '';
   };
 
   services.imapnotify.enable = true;
