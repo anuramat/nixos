@@ -86,12 +86,15 @@ in
     # the fourth is a feature: upstream leaves searches and filters to the
     # server, which matches whole words in any case, where aerc-search(1)
     # promises substrings in smart case
+    # the fifth fetches the headers that those searches need when a folder is
+    # listed, so that the first search doesn't wait for them
     package = pkgs.aerc.overrideAttrs (old: {
       patches = (old.patches or [ ]) ++ [
         ./aerc-jmap-query-paging.patch
         ./aerc-jmap-refresh-on-start.patch
         ./aerc-jmap-listing-total.patch
         ./aerc-jmap-local-search.patch
+        ./aerc-jmap-eager-headers.patch
       ];
     });
     extraConfig = {

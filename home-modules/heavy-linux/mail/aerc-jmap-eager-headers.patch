@@ -1,0 +1,221 @@
+jmap: fetch the headers of a folder ahead of the searches
+
+A search that is matched in the worker needs the headers of every
+message of the folder, and the first one in a folder waited for all
+those that the cache lacked: a request for every maxObjectsInGet of
+them.
+
+Fetch them as soon as the folder is listed, without holding up the
+worker. What the server pushes afterwards is cached as it comes, so a
+search finds all the headers in the cache, unless it comes before the
+fetch is over.
+
+That fetch writes to the cache next to the worker. An aerc bug: without
+cache-state the cache is a bare map, which the worker already shared
+with the listener for changes, with no lock. Add one.
+
+--- a/worker/jmap/cache/cache.go
++++ b/worker/jmap/cache/cache.go
+@@ -5,6 +5,7 @@ import (
+ 	"os"
+ 	"path"
+ 	"strings"
++	"sync"
+ 
+ 	"git.sr.ht/~rjarry/aerc/lib/log"
+ 	"git.sr.ht/~rjarry/aerc/lib/xdg"
+@@ -16,6 +17,9 @@ type JMAPCache struct {
+ 	mem      map[string][]byte
+ 	file     *leveldb.DB
+ 	blobsDir string
++	// guards mem, which the worker shares with those that listen for
++	// changes and that fetch the headers ahead
++	lock sync.Mutex
+ }
+ 
+ func NewJMAPCache(state, blobs bool, accountName string) *JMAPCache {
+@@ -46,6 +50,8 @@ func (c *JMAPCache) get(key string) ([]byte, error) {
+ 	case c.file != nil:
+ 		return c.file.Get([]byte(key), nil)
+ 	case c.mem != nil:
++		c.lock.Lock()
++		defer c.lock.Unlock()
+ 		value, ok := c.mem[key]
+ 		if !ok {
+ 			return nil, notfound
+@@ -60,6 +66,8 @@ func (c *JMAPCache) put(key string, value []byte) error {
+ 	case c.file != nil:
+ 		return c.file.Put([]byte(key), value, nil)
+ 	case c.mem != nil:
++		c.lock.Lock()
++		defer c.lock.Unlock()
+ 		c.mem[key] = value
+ 		return nil
+ 	}
+@@ -71,6 +79,8 @@ func (c *JMAPCache) delete(key string) error {
+ 	case c.file != nil:
+ 		return c.file.Delete([]byte(key), nil)
+ 	case c.mem != nil:
++		c.lock.Lock()
++		defer c.lock.Unlock()
+ 		delete(c.mem, key)
+ 		return nil
+ 	}
+@@ -103,6 +113,8 @@ func (c *JMAPCache) purge(prefix string) error {
+ 		}
+ 		return txn.Commit()
+ 	case c.mem != nil:
++		c.lock.Lock()
++		defer c.lock.Unlock()
+ 		for key := range c.mem {
+ 			if strings.HasPrefix(key, prefix) {
+ 				delete(c.mem, key)
+--- a/worker/jmap/directories.go
++++ b/worker/jmap/directories.go
+@@ -198,6 +198,7 @@ func (w *JMAPWorker) handleFetchDirectoryContents(msg *types.FetchDirectoryConte
+ 		Filter:    msg.Filter,
+ 		Uids:      uids,
+ 	}, nil)
++	go w.cacheHeaders(contents.MessageIDs)
+ 
+ 	return nil
+ }
+--- a/worker/jmap/fetch.go
++++ b/worker/jmap/fetch.go
+@@ -8,6 +8,7 @@ import (
+ 	"slices"
+ 	"strings"
+ 
++	"git.sr.ht/~rjarry/aerc/lib/log"
+ 	"git.sr.ht/~rjarry/aerc/models"
+ 	"git.sr.ht/~rjarry/aerc/worker/types"
+ 	"git.sr.ht/~rockorager/go-jmap"
+@@ -106,6 +107,22 @@ func (w *JMAPWorker) getEmails(
+ 	return currentEmails, nil
+ }
+ 
++// cacheHeaders fetches the headers that the cache lacks, behind the worker's
++// back: a local search needs those of every message of a folder.
++func (w *JMAPWorker) cacheHeaders(ids []jmap.ID) {
++	defer log.PanicHandler()
++	var missing []models.UID
++	for _, id := range ids {
++		if !w.cache.HasEmail(id) {
++			missing = append(missing, models.UID(id))
++		}
++	}
++	_, err := w.getEmails(context.TODO(), missing, emailProperties, bodyProperties)
++	if err != nil {
++		w.w.Errorf("cacheHeaders: %v", err)
++	}
++}
++
+ func (w *JMAPWorker) handleFetchMessageHeaders(msg *types.FetchMessageHeaders) error {
+ 	emails, err := w.getEmails(msg.Context(), msg.Uids, emailProperties, bodyProperties)
+ 	if err != nil {
+--- a/worker/jmap/search_test.go
++++ b/worker/jmap/search_test.go
+@@ -16,6 +16,7 @@ import (
+ 	"git.sr.ht/~rjarry/aerc/worker/types"
+ 	"git.sr.ht/~rockorager/go-jmap"
+ 	"git.sr.ht/~rockorager/go-jmap/mail/email"
++	"git.sr.ht/~rockorager/go-jmap/mail/mailbox"
+ )
+ 
+ func testEmail(id, subject, from string, keywords ...string) *email.Email {
+@@ -66,7 +67,7 @@ func testWorker(cached ...*email.Email) (*JMAPWorker, []jmap.ID) {
+ 		"primaryAccounts": {"urn:ietf:params:jmap:mail": "account"},
+ 		"state": "session"
+ 	}`), w.client.Session)
+-	w.mbox2dir["inbox"] = "Inbox"
++	w.addMbox(&mailbox.Mailbox{ID: "inbox", Name: "Inbox"})
+ 	for _, m := range cached {
+ 		_ = w.cache.PutEmail(m.ID, m)
+ 	}
+@@ -278,9 +279,9 @@ func TestSearchLocallyKeepsOrder(t *testing.T) {
+ 	}
+ }
+ 
+-// The headers that the cache lacks come from the server, in requests of no
+-// more objects than it takes.
+-func TestSearchLocallyFetches(t *testing.T) {
++// testServer makes the worker ask a server that knows the test emails, and
++// returns the IDs that each of its requests asks for.
++func testServer(t *testing.T, w *JMAPWorker) *[][]jmap.ID {
+ 	var requests [][]jmap.ID
+ 	server := httptest.NewServer(http.HandlerFunc(func(
+ 		rw http.ResponseWriter, r *http.Request,
+@@ -314,10 +315,16 @@ func TestSearchLocallyFetches(t *testing.T) {
+ 			`{"methodResponses": [["Email/get", %s, %s]], "sessionState": "session"}`,
+ 			body, req.Calls[0][2])
+ 	}))
+-	defer server.Close()
++	t.Cleanup(server.Close)
++	w.client.Session.APIURL = server.URL
++	return &requests
++}
+ 
++// The headers that the cache lacks come from the server, in requests of no
++// more objects than it takes.
++func TestSearchLocallyFetches(t *testing.T) {
+ 	w, ids := testWorker(testEmails[1])
+-	w.client.Session.APIURL = server.URL
++	requests := testServer(t, w)
+ 
+ 	for range 2 {
+ 		uids, err := w.searchLocally(context.Background(), ids,
+@@ -331,8 +338,52 @@ func TestSearchLocallyFetches(t *testing.T) {
+ 	}
+ 	// "b" was cached, and so was the rest by the second search
+ 	want := [][]jmap.ID{{"a", "c"}, {"d"}}
+-	if !slices.EqualFunc(requests, want, slices.Equal[[]jmap.ID]) {
+-		t.Errorf("requested %v, want %v", requests, want)
++	if !slices.EqualFunc(*requests, want, slices.Equal[[]jmap.ID]) {
++		t.Errorf("requested %v, want %v", *requests, want)
++	}
++}
++
++func TestCacheHeaders(t *testing.T) {
++	w, ids := testWorker(testEmails[1])
++	requests := testServer(t, w)
++
++	for range 2 {
++		w.cacheHeaders(ids)
++		for _, id := range ids {
++			if !w.cache.HasEmail(id) {
++				t.Errorf("%s is not cached", id)
++			}
++		}
++	}
++	// "b" was cached, and so was the rest by the second time
++	want := [][]jmap.ID{{"a", "c"}, {"d"}}
++	if !slices.EqualFunc(*requests, want, slices.Equal[[]jmap.ID]) {
++		t.Errorf("requested %v, want %v", *requests, want)
++	}
++}
++
++// Listing a folder doesn't wait for the headers of its messages, but they
++// are on their way to the cache.
++func TestFetchDirectoryContentsCachesHeaders(t *testing.T) {
++	w, ids := testWorker()
++	testServer(t, w)
++	_ = w.cache.PutFolderContents("inbox", &cache.FolderContents{
++		MailboxID: "inbox", QueryState: "state", MessageIDs: ids,
++	})
++
++	err := w.handleFetchDirectoryContents(
++		&types.FetchDirectoryContents{Directory: "Inbox"})
++	if err != nil {
++		t.Fatal(err)
++	}
++	deadline := time.Now().Add(10 * time.Second)
++	for _, id := range ids {
++		for !w.cache.HasEmail(id) {
++			if time.Now().After(deadline) {
++				t.Fatalf("%s is not cached", id)
++			}
++			time.Sleep(time.Millisecond)
++		}
+ 	}
+ }
+ 
