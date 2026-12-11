@@ -56,6 +56,10 @@ in
       };
     };
 
+  # Qt apps (e.g. Telegram) draw their own file dialogs unless the platform theme hands them to
+  # the portal
+  stylix.targets.qt.standardDialogs = "xdgdesktopportal";
+
   xdg = {
     portal = {
       enable = true;
