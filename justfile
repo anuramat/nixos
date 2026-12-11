@@ -45,3 +45,30 @@ drift *apps:
 [group('util')]
 update-agents:
     nix flake update claude-code claude-desktop codex chatgpt
+
+# print the README badges that count a keyword in the code
+[group('util')]
+readme-labels:
+    #!/bin/sh
+
+    style=flat-square
+    user=anuramat
+    repo=nixos
+
+    mkParams() {
+      keyword=$1
+      logo=$2
+      color=$3
+      labelColor=$4
+      logoColor=$5
+      printf %s "![$keyword](https://img.shields.io/github/search?query=repo%3A$user%2F$repo%20$keyword"
+      printf '&%s' "style=$style" "logo=$logo" "color=$color" "labelColor=$labelColor" "label=$keyword" "link=$link"
+      # "logoColor=$logoColor"
+      printf '&link=%s' "https%3A%2F%2Fgithub.com%2Fsearch%3Fq%3Drepo%253A$user%252F$repo%2520$keyword%26type%3Dcode"
+      printf %s ")"
+      echo
+    }
+
+    mkParams TODO nixos blue black blue
+    mkParams BUG gnubash purple black purple
+    mkParams FUCK cplusplus red black red

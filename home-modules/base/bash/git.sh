@@ -4,18 +4,6 @@
 # TODO more local/readonly
 # TODO total rehaul, then move
 
-__free_repos_cand=("$HOME/notes" "/etc/nixos")
-__free_repos=()
-for i in "${__free_repos_cand[@]}"; do
-	[ -d "$i" ] && __free_repos+=("$i")
-done
-
-# XXX checked ok
-ghooks() {
-	# lists hooks in ghq repos
-	find "$(ghq root)" -wholename '*/.git/hooks/*' -not -name '*.sample'
-}
-
 # XXX checked ok
 g() {
 	# cd to ghq repo
@@ -30,28 +18,13 @@ g() {
 }
 
 __gitgud_picker() {
-	# pick a subset of a list with confirmation
+	# pick a subset of a list
 	# stdin - NL separated list
-	# $1? - prompt question (empty |-> auto-accept)
-	# $2? - prefill query
 	# stdout - NL separated list
 	local repos
-	repos="$(fzf -1 -q "$2")" || return 1
+	repos="$(fzf -1)" || return 1
 	echo "$repos"
 	echo $'\t'"${repos//$'\n'/$'\n\t'}" >&2
-
-	[ "$1" = "" ] && return
-
-	read -rs -n 1 -p $"$1 (y/*):"$'\n' choice <&2
-	[ "$choice" = 'y' ]
-}
-
-# XXX checked, ok
-grm() {
-	# $1? - prefill query
-	local selected
-	selected=$(ghq list | __gitgud_picker "delete?" "$1") || return
-	xargs -I{} bash -c 'yes | ghq rm {} 2>/dev/null' <<<"$selected"
 }
 
 # XXX checked ok
@@ -68,7 +41,7 @@ gclone() {
 
 	# no repo name? open picker
 	[ "$repos" = "" ] && {
-		repos=$(gh repo list | cut -f 1 | __gitgud_picker "") || {
+		repos=$(gh repo list | cut -f 1 | __gitgud_picker) || {
 			echo "Selection cancelled"
 			return
 		}
@@ -83,67 +56,6 @@ gclone() {
 		gh repo clone "$repo"
 	done
 	cd "$(basename "${repo%/}")" || return 1 # return to stfu the linter
-}
-
-# XXX checked, ok
-__zoxide_add_ghq() {
-	# add all ghq repos to zoxide
-	find "$(ghq root)" -maxdepth 3 -mindepth 3 -print0 | xargs -0 zoxide add
-}
-
-check() {
-	__check nopull
-}
-
-__check() {
-	# (pulls and) prints status of all repos
-	case "$1" in
-		"nopull" | "") ;;
-		*)
-			echo "illegal argument" >&2
-			return 1
-			;;
-	esac
-	local -r nopull="$1"
-
-	# repos are taken from ghq and hardcoded array
-	local -r root="$(ghq root)"
-
-	# shellcheck disable=SC2329
-	get_dirty() {
-		local -r nopull="$1"
-		local -r prefix_length="$2"
-		local -r path="$3"
-		cd "$path" || return
-
-		local -r name="${path:prefix_length}"
-
-		[ "$nopull" = "" ] && {
-			local before
-			before=$(git rev-parse @)
-			git pull --ff-only &>/dev/null
-			[ "$before" != "$(git rev-parse @)" ] && local pulled=1
-		}
-
-		local status
-		status=$(__gitgud_git_prompt) && status=
-		status="${pulled:+ [ff]}${status:+$(tput setaf 1)$status$(tput sgr0)}"
-		[ "$status" = "" ] && return
-		echo "$name$status"
-	}
-
-	local dirty
-	dirty=$(
-		export -f get_dirty __gitgud_git_prompt
-		printf '%s\0' "${__free_repos[@]}" | xargs -0 -P 0 -I {} bash -c "get_dirty '$nopull' 0 {}" | LC_ALL=C sort
-		ghq list -p | xargs -P 0 -I {} bash -c "get_dirty '$nopull' $((${#root} + 1)) {}" | LC_ALL=C sort
-	)
-	[ "$dirty" = "" ] && {
-		echo "all clean!" >&2
-		return
-	}
-	echo "$dirty" >&2
-	return 1
 }
 
 # XXX checked ok
@@ -176,12 +88,4 @@ gcreate() {
 	gh repo create "--$visibility" --disable-issues --disable-wiki --push --source "$path"
 	gh repo set-default
 	gh repo edit --enable-projects=false
-}
-
-__gitgud_git_prompt() {
-	status=$(starship module git_status)
-	printf %s "$status"
-
-	# dirty => non-zero return code:
-	printf %s "$status" | ansifilter | grep -qv '\S'
 }
