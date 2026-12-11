@@ -59,6 +59,8 @@ in
   # Qt apps (e.g. Telegram) draw their own file dialogs unless the platform theme hands them to
   # the portal
   stylix.targets.qt.standardDialogs = "xdgdesktopportal";
+  # GTK 4 uses the portal whenever there is one, GTK 3 only when told to
+  home.sessionVariables.GTK_USE_PORTAL = "1";
 
   xdg = {
     portal = {
