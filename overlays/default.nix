@@ -184,6 +184,9 @@ let
               # showing an image in the full preview took 0.2 s on a 3200x2000 screen, most of it
               # in the filter that scales the thumbnail
               ./darktable-preview-scaling.patch
+              # a yes/no dialog, like the one of "discard history", took a hidden window for its
+              # parent, a closed context menu of the mask manager, and crashed in GDK
+              ./darktable-dialog-parent.patch
             ];
           });
 
