@@ -1,0 +1,20 @@
+A yes/no dialog takes the active window as its parent, the last one of the
+toplevels that GTK calls active. On Wayland the window of a menu that grabbed
+the keyboard is still active after the menu is closed, so a menu that is kept,
+or leaked, like the context menus of the mask manager, became the parent, a
+hidden one. GDK keeps a pointer from such a window to the window of the widget
+that the menu was opened at, also once that one is destroyed, and follows it
+when the dialog is shown: darktable crashed on "discard history" and on the
+reset of the history, after a segfault in gdk_wayland_window_set_transient_for.
+--- a/src/gui/gtk.c
++++ b/src/gui/gtk.c
+@@ -3491,7 +3491,8 @@
+       wins;
+       wins = g_list_delete_link(wins, wins))
+   {
+-    if(gtk_window_is_active(wins->data))
++    // a menu stays active after it is closed, hidden
++    if(gtk_window_is_active(wins->data) && gtk_widget_get_mapped(wins->data))
+       win = wins->data;
+   }
+ 
