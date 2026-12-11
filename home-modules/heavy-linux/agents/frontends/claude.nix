@@ -140,8 +140,40 @@ let
       echo "teleported $sid to $host:$PWD"
     '';
   };
+
+  settingsPath = "${cfgDir}/settings.json";
+  settings = {
+    showThinkingSummaries = true;
+    tui = "fullscreen";
+    outputStyle = "Concise";
+    enabledPlugins = {
+      "rust-analyzer-lsp@claude-plugins-official" = false;
+      "pyright-lsp@claude-plugins-official" = false;
+    };
+    attribution = {
+      commit = "";
+      pr = "";
+    };
+    switchModelsOnFlag = false;
+    preferredNotifChannel = "notifications_disabled"; # replaced by the notify hooks
+    remoteControlAtStartup = false;
+    showClearContextOnPlanAccept = true;
+    disableAutoMode = "disable";
+    disableAgentView = true;
+    enableArtifact = false;
+    voice = {
+      enabled = false;
+      mode = "tap";
+    };
+    inherit
+      hooks
+      permissions
+      statusLine
+      ;
+  };
 in
 {
+  drift.scripts.claude = config.lib.home.json.drift settings settingsPath;
   lib.agents.claudeStatusLine = statusLineFile;
   xdg.configFile = {
     "claude/CLAUDE.md".text = agents.instructions.claude;
@@ -194,35 +226,7 @@ in
         teleport
       ];
     activation = {
-      claudeSettings = config.lib.home.json.set {
-        showThinkingSummaries = true;
-        tui = "fullscreen";
-        outputStyle = "Concise";
-        enabledPlugins = {
-          "rust-analyzer-lsp@claude-plugins-official" = false;
-          "pyright-lsp@claude-plugins-official" = false;
-        };
-        attribution = {
-          commit = "";
-          pr = "";
-        };
-        switchModelsOnFlag = false;
-        preferredNotifChannel = "notifications_disabled"; # replaced by the notify hooks
-        remoteControlAtStartup = false;
-        showClearContextOnPlanAccept = true;
-        disableAutoMode = "disable";
-        disableAgentView = true;
-        enableArtifact = false;
-        voice = {
-          enabled = false;
-          mode = "tap";
-        };
-        inherit
-          hooks
-          permissions
-          statusLine
-          ;
-      } "${cfgDir}/settings.json";
+      claudeSettings = config.lib.home.json.set settings settingsPath;
       claudeState = config.lib.home.json.set {
         hasCompletedOnboarding = true;
       } "${cfgDir}/.claude.json";

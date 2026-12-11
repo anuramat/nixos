@@ -9,6 +9,24 @@ let
   home = config.home.homeDirectory;
   inherit (config.darktable) edid flashback;
   displayProfile = "darktable/color/out/display.icc";
+  darktablerc = "${config.xdg.configHome}/darktable/darktablerc";
+  # darktablerc keys that follow what was last done in the GUI, as regexes
+  sessionState = [
+    "^ui_last/"
+    "_visible$"
+    "_state$"
+    "_flags$"
+    "last_"
+    "def_path$"
+    "height$"
+    "^opencl_checksum$"
+    "^performance_configuration_version_completed$"
+    "^plugins/darkroom/(active|groups)$"
+    "^plugins/darkroom/masks/"
+    "^plugins/lighttable/(collect|filtering)/"
+    "^plugins/lighttable/images_in_row$"
+    "recent_tags$"
+  ];
   # darktable rewrites darktablerc on exit, so these are pinned on
   # activation instead, leaving the rest of the file to darktable
   settings = pkgs.writeText "darktablerc" (
@@ -53,6 +71,20 @@ in
   };
 
   config = {
+    # darktablerc also holds session state under keys of its own, so only the
+    # keys with a shipped default are compared, i.e. the preferences
+    drift.scripts.darktable = ''
+      ${lib.getExe pkgs.gawk} -F= -v state=${lib.escapeShellArg (lib.concatStringsSep "|" sessionState)} '
+        function value() { return substr($0, length($1) + 2) }
+        function same(a, b) {
+          return tolower(a) == tolower(b) || a ~ num && b ~ num && sprintf("%.4f", a) == sprintf("%.4f", b)
+        }
+        BEGIN { num = "^-?[0-9.]+$" }
+        FILENAME == ARGV[1] { pinned[$1]; next }
+        FILENAME == ARGV[2] { shipped[$1] = value(); next }
+        $1 in shipped && !($1 in pinned) && $1 !~ state && !same(shipped[$1], value())
+      ' ${settings} ${pkgs.darktable}/share/darktable/darktablerc ${lib.escapeShellArg darktablerc}
+    '';
     home.packages = [ pkgs.darktable ] ++ lib.optional flashback pkgs.flashback;
     xdg.configFile."darktable/luarc".source = pkgs.concatText "luarc" (
       [
@@ -68,7 +100,7 @@ in
       ++ lib.optional flashback pkgs.flashback.panel
     );
     home.activation.darktablerc = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
-      target=${lib.escapeShellArg "${config.xdg.configHome}/darktable/darktablerc"}
+      target=${lib.escapeShellArg darktablerc}
       merged=$(mktemp)
       mkdir -p "$(dirname "$target")"
       touch "$target"

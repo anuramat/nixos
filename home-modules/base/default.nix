@@ -54,6 +54,7 @@ in
   imports = [
     ./gui.nix
     ./bash
+    ./drift.nix
     ./editor.nix
     ./git
     ./keyring.nix

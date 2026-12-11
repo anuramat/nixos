@@ -1,7 +1,6 @@
 # Saving noctalia GUI changes: they are written as overrides to
-# $XDG_STATE_HOME/noctalia/settings.toml, on top of programs.noctalia.settings.
-# - Ignore the [wallpaper.*] entries (wallpaper.default, wallpaper.last):
-#   noctalia writes them on its own, they are not user choices.
+# $XDG_STATE_HOME/noctalia/settings.toml, on top of programs.noctalia.settings;
+# `just drift noctalia` prints them.
 # - Desktop and lockscreen widgets, geometry included, go here (the fleet
 #   monitor's to fleet-monitor/), without `output`, under the stable ids
 #   declared in Nix rather than noctalia's generated desktop-widget-N and
@@ -26,6 +25,14 @@
 }:
 {
   imports = [ ./fleet-monitor ];
+
+  # noctalia writes config_version, wallpaper.default and wallpaper.last on its
+  # own, they are not user choices
+  drift.scripts.noctalia = ''
+    ${lib.getExe pkgs.yq-go} \
+      'del(.config_version, .wallpaper.default, .wallpaper.last) | del(.wallpaper | select(length == 0))' \
+      ${lib.escapeShellArg "${config.xdg.stateHome}/noctalia/settings.toml"}
+  '';
 
   # the font is set below: stylix would use the sans-serif font
   stylix.targets.noctalia.fonts.enable = false;

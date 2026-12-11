@@ -69,6 +69,25 @@ let
     in
     lib.hm.dag.entryAfter [ "writeBoundary" ] script;
 
+  mkDriftScript =
+    # @returns: script that prints, as JSON, what a file holds beyond a value
+    # that was merged into it
+    # @args:
+    #   - format -- "json", "yaml" or "toml"
+    #   - source -- the merged value
+    #   - target -- path of the file
+    format: source: target: ''
+      ${getExe pkgs.yq-go} -p ${format} -o json . ${lib.escapeShellArg target} |
+        ${getExe pkgs.jq} --slurpfile declared ${jsonFile source} '
+          def minus($b):
+            if type == "object" and ($b | type) == "object" then
+              with_entries(.key as $k | .value |= minus($b[$k]) | select(.value != null))
+              | select(. != {}) // null
+            elif . == $b then null
+            end;
+          minus($declared[0]) // empty'
+    '';
+
   secrets = if osConfig != null then osConfig.age.secrets else config.age.secrets;
 
   mkAgenixExportScript =
@@ -87,8 +106,14 @@ in
   lib.secrets = secrets;
   lib.home = {
     inherit mkAgenixExportScript;
-    json.set = mkJqActivationScript;
+    json = {
+      set = mkJqActivationScript;
+      drift = mkDriftScript "json";
+    };
     yaml.set = mkYqActivationScript "yaml";
-    toml.set = mkYqActivationScript "toml";
+    toml = {
+      set = mkYqActivationScript "toml";
+      drift = mkDriftScript "toml";
+    };
   };
 }

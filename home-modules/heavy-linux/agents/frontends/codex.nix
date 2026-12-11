@@ -113,6 +113,7 @@ let
 in
 {
   config = {
+    drift.scripts.codex = config.lib.home.toml.drift codexCfg codexCfgPath;
     home.sessionVariables = env;
     home = {
       packages = [

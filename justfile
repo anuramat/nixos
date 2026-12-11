@@ -37,6 +37,11 @@ push target network="online": (build target network) (net network rebuild + " --
 [group('build')]
 build target=host network="online": (net network "nix build -o .gcroots/" + target + " .#nixosConfigurations." + target + ".config.system.build.toplevel")
 
+# print the settings that APPS, or every app, have changed at runtime, and that this config doesn't declare
+[group('util')]
+drift *apps:
+    nix run ".#nixosConfigurations.{{ host }}.config.home-manager.users.$USER.drift.command" -- {{ apps }}
+
 [group('util')]
 update-agents:
     nix flake update claude-code claude-desktop codex chatgpt

@@ -34,6 +34,10 @@ Useful repo commands:
   builders or `http:` substituters) or `offline`.
 - `nix build .#nixosConfigurations.HOST.pkgs.PKG`: a package from HOST's
   `pkgs` (overlays applied).
+- `just drift [APP...]`: print the settings that apps changed at runtime and
+  the config doesn't declare, e.g. to save them to it. Each module registers
+  its own script as `drift.scripts.APP` (`home-modules/base/drift.nix`); the
+  recipe runs them from the checkout, so no switch is needed in between.
 - `just update-agents`: bump the AI agent flake inputs.
 
 The repo uses the experimental Nix pipe operator (`|>`); raw parse/eval
@@ -118,7 +122,8 @@ only meaningful on top of `base`.
   overlay edits can affect system packages, Home Manager, and nixvim.
 - Home Manager activation helpers in `home-modules/base/lib.nix` mutate JSON
   and YAML files in place, so some configs are not simple `xdg.configFile`
-  declarations.
+  declarations; their `drift` counterparts print what such a file holds beyond
+  the merged value.
 - Agent commands, instruction files, configs and bubblewrap wrappers are
   generated from Nix in `home-modules/heavy-linux/agents`. Commands that reach
   out of the sandbox (`hostrun`, `uc3ctl`) are relays: `agents.relays.NAME =
