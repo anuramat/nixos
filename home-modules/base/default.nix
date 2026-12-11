@@ -60,6 +60,7 @@ in
     ./keyring.nix
     ./lib.nix
     ./misc.nix
+    ./navi
     ./packages.nix
     ./readline.nix
     ./ntfy.nix
