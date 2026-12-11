@@ -99,12 +99,16 @@ in
       };
   };
 
-  xdg.enable = true; # set xdg basedir vars in .profile
+  xdg = {
+    enable = true; # set xdg basedir vars in .profile
+    configFile = {
+      "just/justfile".source = ./global.just; # `just -g`
+      "nixpkgs/config.nix".text = # nix
+        ''
+          { allowUnfree = true; }
+        '';
+    };
+  };
 
   home.preferXdgDirectories = true;
-
-  xdg.configFile."nixpkgs/config.nix".text = # nix
-    ''
-      { allowUnfree = true; }
-    '';
 }
