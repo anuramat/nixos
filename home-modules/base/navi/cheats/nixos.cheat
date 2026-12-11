@@ -1,0 +1,13 @@
+% systemd
+
+# follow the log of a system unit
+journalctl -fu <unit>
+
+$ unit: systemctl list-units --type=service --plain --no-legend --- --column 1 --delimiter '\s+'
+
+% nix
+
+# build a package from a host's pkgs
+nix build /etc/nixos#nixosConfigurations.<host>.pkgs.<pkg>
+
+$ host: ls /etc/nixos/nixos-configurations
