@@ -1,0 +1,50 @@
+% nix
+
+# build a package from a host's pkgs
+nix build /etc/nixos#nixosConfigurations.<host>.pkgs.<pkg>
+
+# update flake inputs
+nix flake update --flake /etc/nixos <inputs>
+
+# run the pre-commit hooks on every file
+nix build --no-link /etc/nixos#checks.x86_64-linux.pre-commit
+
+# dev shell for the typst-eq daemon
+nix develop /etc/nixos#typst-eq
+
+# show a NixOS option of this host
+nixos-option <option>
+
+# explore the configuration of this host
+nixos-rebuild repl
+
+# who built and signed a store path
+nix path-info --sigs <path>
+
+# check a store path against its hash
+nix store verify <path>
+
+# refetch a corrupted store path
+sudo nix store repair <path>
+
+# check and repair the whole store; slow, so collect garbage first
+nix-store --verify --check-contents --repair
+
+# collect garbage, and delete the generations older than e.g. 14d
+sudo nix-collect-garbage --delete-older-than <age>
+
+# collect garbage, and delete every old generation
+sudo nix-collect-garbage -d
+
+$ host: ls /etc/nixos/nixos-configurations
+$ inputs: jq -r '.nodes.root.inputs | keys[]' /etc/nixos/flake.lock --- --multi --expand
+
+% secrets
+
+# edit a secret
+(cd /etc/nixos/secrets && agenix -e <secret>)
+
+# re-encrypt the secrets to the current keys
+(cd /etc/nixos/secrets && agenix -r)
+
+$ secret: basename -a /etc/nixos/secrets/*.age

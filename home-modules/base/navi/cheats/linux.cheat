@@ -1,0 +1,34 @@
+% linux
+
+# suspend modes of this machine, the current one in brackets
+cat /sys/power/mem_sleep
+
+# set the suspend mode
+echo <mem_sleep> | sudo tee /sys/power/mem_sleep
+
+# search every man page for a text
+man -K <text>
+
+# details of the network devices, DNS included
+nmcli dev show
+
+# UEFI or legacy boot
+[ -d /sys/firmware/efi/efivars ] && echo UEFI || echo Legacy
+
+# details of a battery
+udevadm info /sys/class/power_supply/<battery>
+
+# network connections of every process, without resolving hosts and ports
+lsof -i -n -P
+
+# run a command, printing the signals it receives
+strace -e 'trace=!all' <command>
+
+# listen on a port
+nc -l <port>
+
+# send a line to a port
+echo test | nc <host> <port>
+
+$ mem_sleep: tr -d '[]' </sys/power/mem_sleep | tr ' ' '\n'
+$ battery: basename -a /sys/class/power_supply/BAT*

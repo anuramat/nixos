@@ -1,0 +1,23 @@
+% git
+
+# delete a branch, here and on a remote
+git branch -d <branch> && git push -d <remote> <branch>
+
+# diff of a merge commit against each of its parents
+git show -m <merge>
+
+# diff of a merge commit against its first parent
+git show --first-parent <merge>
+
+# diff of a merge commit against its first parent, without the message
+git diff <merge>^ <merge>
+
+# commits yet to be applied to upstream
+git cherry
+
+# commits of origin yet to be merged
+git cherry @ origin
+
+$ branch: git branch --format='%(refname:short)'
+$ remote: git remote
+$ merge: git log --merges --oneline --- --column 1 --delimiter '\s+'

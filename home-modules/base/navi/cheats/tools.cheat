@@ -1,0 +1,29 @@
+% tools
+
+# view the desktop of a host
+vnc <host>
+
+# brightness of the external monitor, 0-100
+brexit <brightness>
+
+# pick from the files here, sorted by the output of a command on each
+fzsort '<key>'
+
+# refetch a section of the fleet monitor
+fleet refresh <section>
+
+# fan and power profile of bgm5
+sudo bgm5powerctl <mode>
+
+$ host: ls /etc/nixos/nixos-configurations
+$ key: echo 'stat -c %s "$1"'
+$ section: basename -s .json "$XDG_STATE_HOME"/fleet/*.json
+$ mode: printf '%s\n' default quiet status
+
+% disks
+
+# write an ISO to a USB stick
+sudo dd if=<iso> of=<disk> bs=4M status=progress oflag=sync
+
+$ iso: find -L . -maxdepth 3 -name '*.iso'
+$ disk: lsblk -dpno NAME,TRAN,SIZE,MODEL | awk '$2 == "usb"' --- --column 1 --delimiter '\s+' --fzf-overrides '--no-select-1'

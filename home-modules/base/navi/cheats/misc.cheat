@@ -1,0 +1,15 @@
+% misc
+
+# archive a directory, encrypted with a passphrase
+tar cvz <dir> | age -p > <archive>.age
+
+# reverse proxy that shows the traffic to a site
+mitmproxy --mode reverse:<url> --listen-port <port>
+
+# random string of lowercase letters and digits
+shuf -er -n <length> {a..z} {0..9} | tr -d '\n'
+
+# price of a cryptocurrency
+curl rate.sx/<coin>
+
+$ dir: find . -mindepth 1 -maxdepth 1 -type d -printf '%f\n'
