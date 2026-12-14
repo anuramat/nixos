@@ -48,5 +48,10 @@ sudo dd if=<iso> of=<disk> bs=4M status=progress oflag=sync
 # format a USB drive as LUKS with btrfs, leaving it open under /dev/mapper
 sudo cryptsetup luksFormat --type luks2 <disk> && sudo cryptsetup luksOpen <disk> <name> && sudo mkfs.btrfs -v /dev/mapper/<name>
 
+# copy a camera card to a dated directory in home, except for the JPEGs
+rsync -av --progress --exclude='*.JPG' --exclude='*.DAT' "<dcim>" "$HOME/SD_CARD_DUMP_$(date +%Y_%m_%d)"
+
+; the trailing slash is part of the candidate, so that an empty pick isn't /
+$ dcim: find /media/*/DCIM -mindepth 1 -maxdepth 1 -type d -printf '%p/\n'
 $ iso: find -L . -maxdepth 3 -name '*.iso'
 $ disk: lsblk -dpno NAME,TRAN,SIZE,MODEL | awk '$2 == "usb"' --- --column 1 --delimiter '\s+' --fzf-overrides '--no-select-1'
