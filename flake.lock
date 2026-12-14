@@ -813,11 +813,11 @@
         "treefmt-nix": "treefmt-nix"
       },
       "locked": {
-        "lastModified": 1796660799,
-        "narHash": "sha256-ragL6mdac5/sKZydH8OXdRn8FLCgMhMbtaug+C1qcbc=",
+        "lastModified": 1797253934,
+        "narHash": "sha256-PxePfYssRPt/iEISw8lUZ6TThHeq12WUcJAVnSCUkGE=",
         "owner": "anuramat",
         "repo": "flashback",
-        "rev": "869acfe7570a9e0e8f9f37021a874385099b3b61",
+        "rev": "c306cf62c2957a6798af40aedd3d1c8eea8d6988",
         "type": "github"
       },
       "original": {
