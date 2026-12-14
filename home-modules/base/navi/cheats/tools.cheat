@@ -4,7 +4,7 @@
 vnc <host>
 
 # brightness of the external monitor, 0-100
-brexit <brightness>
+ddcutil --display 1 setvcp 10 <brightness>
 
 # pick from the files here, sorted by the output of a command on each
 fzsort '<key>'
