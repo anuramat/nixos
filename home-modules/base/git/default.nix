@@ -60,7 +60,6 @@
           lp = "log --ext-diff -p";
           lg = "log --ext-diff --oneline --graph --all --decorate";
           ds = "diff --staged";
-          hk = "!lh() { find .git/hooks -mindepth 1 -maxdepth 1 | grep -v sample; }; lh";
         };
 
         init.defaultBranch = "main";

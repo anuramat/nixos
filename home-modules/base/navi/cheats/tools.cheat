@@ -30,9 +30,6 @@ pass-lock
 # battery charge history of the last 7 days
 battery-graph
 
-# download the photos from the camera over wifi, into this directory
-nikon-gphoto2 --get-all-files --skip-existing
-
 # (re)install the windows VM, and follow the installation
 win11-install && journalctl -fu win11-install
 
