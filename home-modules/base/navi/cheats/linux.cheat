@@ -30,5 +30,8 @@ nc -l <port>
 # send a line to a port
 echo test | nc <host> <port>
 
+# processes reparented to PID 1 inside the tty login session (session-1.scope)
+ps -o unit,ppid,pid,cmd --ppid 1 | awk '$1=="session-1.scope" {print substr($0, index($0, $3))}'
+
 $ mem_sleep: tr -d '[]' </sys/power/mem_sleep | tr ' ' '\n'
 $ battery: basename -a /sys/class/power_supply/BAT*

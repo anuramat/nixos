@@ -34,16 +34,6 @@ grm query="":
     [ "$choice" = y ] || exit 0
     xargs -I{} bash -c 'yes | ghq rm {} 2>/dev/null' <<<"$repos"
 
-# list the hooks in ghq repos
-[group('git')]
-ghooks:
-    @find "$(ghq root)" -wholename '*/.git/hooks/*' -not -name '*.sample'
-
-# add every ghq repo to zoxide
-[group('git')]
-zoxide-add-ghq:
-    find "$(ghq root)" -maxdepth 3 -mindepth 3 -print0 | xargs -0 zoxide add
-
 # allow vaultwarden signups, until `signups-off` or a reboot of the server
 [group('server')]
 signups-on:
@@ -61,10 +51,3 @@ signups-off:
 photos +files:
     rsync -rP --chmod=D755,F644 "$@" r:/var/www/photo/fullsize/
     ssh r make -C /var/www
-
-# format a drive as LUKS with btrfs, leaving it open as /dev/mapper/NAME
-[group('disks')]
-luks-usb device name:
-    sudo cryptsetup luksFormat --type luks2 {{ device }}
-    sudo cryptsetup luksOpen {{ device }} {{ name }}
-    sudo mkfs.btrfs -v /dev/mapper/{{ name }}

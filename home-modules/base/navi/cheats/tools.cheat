@@ -25,5 +25,8 @@ $ mode: printf '%s\n' default quiet status
 # write an ISO to a USB stick
 sudo dd if=<iso> of=<disk> bs=4M status=progress oflag=sync
 
+# format a USB drive as LUKS with btrfs, leaving it open under /dev/mapper
+sudo cryptsetup luksFormat --type luks2 <disk> && sudo cryptsetup luksOpen <disk> <name> && sudo mkfs.btrfs -v /dev/mapper/<name>
+
 $ iso: find -L . -maxdepth 3 -name '*.iso'
 $ disk: lsblk -dpno NAME,TRAN,SIZE,MODEL | awk '$2 == "usb"' --- --column 1 --delimiter '\s+' --fzf-overrides '--no-select-1'

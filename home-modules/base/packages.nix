@@ -44,14 +44,6 @@
     exiftool # read/write EXIF metadata
     rename
     renameutils
-    (writeShellApplication {
-      name = "exif-wipe";
-      runtimeInputs = [ exiftool ];
-      # recursively wipe metadata in place, except for what affects rendering
-      text = ''
-        exiftool -r -overwrite_original --ext nef -all= -CommonIFD0= --ICC_Profile:all -tagsfromfile @ -Orientation -ColorSpace "$1"
-      '';
-    })
 
     # data
     fx # json viewer

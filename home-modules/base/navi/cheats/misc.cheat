@@ -12,4 +12,7 @@ shuf -er -n <length> {a..z} {0..9} | tr -d '\n'
 # price of a cryptocurrency
 curl rate.sx/<coin>
 
+# wipe the metadata of the files in a directory, recursively and in place, except for what affects rendering
+exiftool -r -overwrite_original --ext nef -all= -CommonIFD0= --ICC_Profile:all -tagsfromfile @ -Orientation -ColorSpace "<dir>"
+
 $ dir: find . -mindepth 1 -maxdepth 1 -type d -printf '%f\n'
