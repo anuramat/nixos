@@ -22,9 +22,10 @@ $(MEDIUM_DIR)/%: $(INPUT_DIR)/%
 # recursive, so that only `make prune` lists the existing smaller sizes
 ORPHAN_FILES = $(filter-out $(PREVIEW_FILES) $(MEDIUM_FILES), $(shell @fd@ -t f . $(PREVIEW_DIR) $(MEDIUM_DIR)))
 
+# depth-first: an album is empty once its subalbums are gone
 prune:
 	rm -fv $(ORPHAN_FILES)
-	@fd@ -t d -t e . $(PREVIEW_DIR) $(MEDIUM_DIR) -x rmdir
+	find $(PREVIEW_DIR) $(MEDIUM_DIR) -mindepth 1 -type d -empty -delete
 
 clean:
 	rm -rf $(PREVIEW_DIR) $(MEDIUM_DIR)

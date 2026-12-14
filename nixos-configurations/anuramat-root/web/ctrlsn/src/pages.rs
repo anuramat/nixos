@@ -24,30 +24,28 @@ fn layout(title: &str, body: &Markup) -> Markup {
 // a page at /path[0]/path[1]/..., titled with the first and the last crumb,
 // with the crumbs above the body
 pub fn page(path: &[&str], body: &Markup) -> Markup {
-    let title = path.last().map_or_else(
-        || "ctrl.sn".to_string(),
-        |last| format!("ctrl.sn \u{2022} {last}"),
-    );
-    layout(&title, &html! { (crumbs(path)) (body) })
+    match path.split_last() {
+        Some((name, parents)) => page_under(parents, name, &html! { (name) }, body),
+        None => layout("ctrl.sn", &html! { "ctrl.sn" (body) }),
+    }
 }
 
-// links to every ancestor of the page at /path[0]/path[1]/...
-fn crumbs(path: &[&str]) -> Markup {
-    let mut all = vec![("/".to_string(), "ctrl.sn")];
-    for s in path {
-        all.push((
-            format!("{}/{s}", all.last().unwrap().0.trim_end_matches('/')),
-            *s,
-        ));
-    }
-    let ((_, name), parents) = all.split_last().unwrap();
-    html! {
-        @for (href, n) in parents {
-            a href=(href) { (n) }
+// a page under /parents[0]/parents[1]/..., titled with the first crumb and
+// `title`; above the body, links to every ancestor of the page, then `crumb`
+pub fn page_under(parents: &[&str], title: &str, crumb: &Markup, body: &Markup) -> Markup {
+    layout(
+        &format!("ctrl.sn \u{2022} {title}"),
+        &html! {
+            a href="/" { "ctrl.sn" }
             (sep())
-        }
-        (name)
-    }
+            @for (i, p) in parents.iter().enumerate() {
+                a href={ "/" (parents[..=i].join("/")) } { (p) }
+                (sep())
+            }
+            (crumb)
+            (body)
+        },
+    )
 }
 
 pub async fn index() -> Markup {

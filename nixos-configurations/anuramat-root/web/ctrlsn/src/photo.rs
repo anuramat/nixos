@@ -1,6 +1,6 @@
 use crate::{
     AppState,
-    pages::{page, sep},
+    pages::{page, page_under, sep},
 };
 use async_zip::{Compression, ZipEntryBuilder, base::write::ZipFileWriter};
 use axum::{
@@ -27,13 +27,39 @@ fn ls(dir: &FsPath, dirs: bool) -> Vec<String> {
     names
 }
 
-// files of the album, if it exists; also validates the name
-fn album_files(s: &AppState, album: &str) -> Result<Vec<String>, StatusCode> {
-    let fullsize = s.photos.join("fullsize");
-    if !ls(&fullsize, true).iter().any(|a| a == album) {
-        return Err(StatusCode::NOT_FOUND);
+// files of the album (path[0]) or its subalbum (path[1]), if it exists; also
+// validates the names
+fn album_files(s: &AppState, path: &[String]) -> Result<Vec<String>, StatusCode> {
+    let mut dir = s.photos.join("fullsize");
+    for name in path {
+        if !ls(&dir, true).contains(name) {
+            return Err(StatusCode::NOT_FOUND);
+        }
+        dir.push(name);
     }
-    Ok(ls(&fullsize.join(album), false))
+    Ok(ls(&dir, false))
+}
+
+// `album{sub,...}`: the album and its subalbums, each a link to its page,
+// except for the one at /photo/{here}
+fn album_links(s: &AppState, album: &str, here: &str) -> Markup {
+    let link = |path: &str, name: &str| {
+        html! {
+            @if path == here { (name) } @else { a href={ "/photo/" (path) } { (name) } }
+        }
+    };
+    let subalbums = ls(&s.photos.join("fullsize").join(album), true);
+    html! {
+        (link(album, album))
+        @if !subalbums.is_empty() {
+            "{"
+            @for (i, sub) in subalbums.iter().enumerate() {
+                @if i > 0 { "," }
+                (link(&format!("{album}/{sub}"), sub))
+            }
+            "}"
+        }
+    }
 }
 
 pub async fn albums(State(s): State<AppState>) -> Markup {
@@ -47,7 +73,7 @@ pub async fn albums(State(s): State<AppState>) -> Markup {
             script src="/static/js/session.js" {}
             form .inline method="post" action="/logout" { button .link { "logout" } }
             ul {
-                @for a in &names { li { a href={ "/photo/" (a) } { (a) } } }
+                @for a in &names { li { (album_links(&s, a, "")) } }
             }
         },
     )
@@ -55,12 +81,16 @@ pub async fn albums(State(s): State<AppState>) -> Markup {
 
 pub async fn album(
     State(s): State<AppState>,
-    Path(album): Path<String>,
+    Path(path): Path<Vec<String>>,
 ) -> Result<Markup, StatusCode> {
-    let photos = album_files(&s, &album)?;
+    let photos = album_files(&s, &path)?;
+    // album or album/subalbum
+    let album = path.join("/");
     let dir = s.photos.join("medium").join(&album);
-    Ok(page(
-        &["photo", &album],
+    Ok(page_under(
+        &["photo"],
+        &path.concat(),
+        &album_links(&s, &path[0], &album),
         &html! {
             (sep())
             link rel="stylesheet" href="/static/css/photoswipe.css";
@@ -105,10 +135,10 @@ pub async fn zip_len(files: &[(String, u64)]) -> u64 {
 
 pub async fn zip(
     State(s): State<AppState>,
-    Path(album): Path<String>,
+    Path(path): Path<Vec<String>>,
 ) -> Result<impl IntoResponse, StatusCode> {
-    let dir = s.photos.join("fullsize").join(&album);
-    let files = album_files(&s, &album)?
+    let dir = s.photos.join("fullsize").join(path.join("/"));
+    let files = album_files(&s, &path)?
         .into_iter()
         .map(|p| fs::metadata(dir.join(&p)).map(|m| (p, m.len())))
         .collect::<io::Result<Vec<_>>>()
@@ -129,7 +159,7 @@ pub async fn zip(
     Ok((
         [(CONTENT_LENGTH, len)],
         Attachment::new(Body::from_stream(ReaderStream::new(r)))
-            .filename(format!("{album}.zip"))
+            .filename(format!("{}.zip", path.concat()))
             .content_type("application/zip"),
     ))
 }

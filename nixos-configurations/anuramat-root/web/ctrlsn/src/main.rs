@@ -23,7 +23,8 @@ use tower_http::services::ServeDir;
 struct AppState {
     key: Key,
     pass: String,
-    // contains fullsize/, medium/ and preview/, each with a subdirectory per album
+    // contains fullsize/, medium/ and preview/, each with a subdirectory per
+    // album, and in it one per subalbum
     photos: PathBuf,
 }
 
@@ -101,7 +102,9 @@ fn app(state: AppState) -> Router {
     Router::new()
         .route("/photo", get(photo::albums))
         .route("/photo/{album}", get(photo::album))
+        .route("/photo/{album}/{sub}", get(photo::album))
         .route("/photo/{album}/zip", get(photo::zip))
+        .route("/photo/{album}/{sub}/zip", get(photo::zip))
         .nest_service(
             "/photo/fullsize",
             ServeDir::new(state.photos.join("fullsize")),

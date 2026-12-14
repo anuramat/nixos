@@ -33,9 +33,9 @@ static/        css, images
 ## Behaviour
 
 - `/`, `/about`, `/static/*` are public.
-- `/photo`, `/photo/{album}`, `/photo/{album}/zip`, `/photo/fullsize/*`,
-  `/photo/medium/*`, `/photo/preview/*` require a session; otherwise the login page is
-  returned with 401. The login form posts to `/login` with the page to
+- `/photo`, `/photo/{album}[/{subalbum}]`, the same with `/zip`,
+  `/photo/fullsize/*`, `/photo/medium/*`, `/photo/preview/*` require a
+  session; otherwise the login page is returned with 401. The login form posts to `/login` with the page to
   return to; `/logout` is a POST. Their HTML responses are `no-store` and
   the rest `no-cache`, so that browsers can't show them without a session.
 - Any other path ending in `/` redirects (308) to the same path without
@@ -51,6 +51,12 @@ static/        css, images
   request, in reverse alphabetical order: names start with `YYYY-MM-DD_`,
   so the newest album comes first. Previews (256px wide) and medium sizes (1600px long edge, for the lightbox)
   live under the same paths in `$PHOTO_DIR/preview` and `$PHOTO_DIR/medium`.
+- An album's subdirectories are its subalbums (one level only), with pages
+  and zips of their own; the album's page and zip have only its own photos.
+  The album list and the breadcrumbs of these pages show them as
+  `album{sub1,sub2}`, in alphabetical order, each name a link to its page,
+  except for the current one. Titles and zip names join the two names:
+  `albumsub1`.
 - The album page gives PhotoSwipe (`static/js/album.js`) the size of each
   medium photo, read from its headers on every request. Full-size photos are
   only for downloads: the zips, the album links ("save link as"), and the

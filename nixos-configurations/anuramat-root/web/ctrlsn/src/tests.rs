@@ -30,6 +30,8 @@ fn site() -> Site {
     for (album, files) in [
         ("misc", &["b.jpg", "a.jpg", "\u{fc}.jpg"][..]),
         ("2024-05-01_berlin", &["x.jpg"]),
+        ("2024-05-01_berlin/_2", &["z.jpg"]),
+        ("2024-05-01_berlin/_1", &["y.jpg", "w.jpg"]),
         ("2025-01-02_paris", &[]),
     ] {
         for kind in ["fullsize", "medium", "preview"] {
@@ -284,7 +286,10 @@ async fn protected_without_session() {
         "/photo",
         "/photo/misc",
         "/photo/misc/zip",
+        "/photo/2024-05-01_berlin/_1",
+        "/photo/2024-05-01_berlin/_1/zip",
         "/photo/fullsize/misc/a.jpg",
+        "/photo/fullsize/2024-05-01_berlin/_1/y.jpg",
         "/photo/medium/misc/a.jpg",
         "/photo/preview/misc/a.jpg",
     ] {
@@ -328,6 +333,7 @@ async fn cache_control() {
     for (uri, cookie, expected) in [
         ("/photo", Some(&c), "no-store"),
         ("/photo/misc", Some(&c), "no-store"),
+        ("/photo/2024-05-01_berlin/_1", Some(&c), "no-store"),
         ("/photo/misc", None, "no-store"),
         ("/photo/preview/misc/a.jpg", None, "no-store"),
         ("/photo/preview/misc/a.jpg", Some(&c), "no-cache"),
@@ -437,7 +443,7 @@ async fn album_list() {
     status: 200
     headers:
       cache-control: no-store
-      content-length: "771"
+      content-length: "862"
       content-type: text/html; charset=utf-8
     body:
       - "<a href=\"/\">ctrl.sn</a> <span class=\"sep\">•</span> photo <span class=\"sep\">•</span> <script src=\"/static/js/session.js\">"
@@ -453,8 +459,7 @@ async fn album_list() {
       - "<a href=\"/photo/2025-01-02_paris\">2025-01-02_paris</a>"
       - "</li>"
       - "<li>"
-      - "<a href=\"/photo/2024-05-01_berlin\">2024-05-01_berlin</a>"
-      - "</li>"
+      - "<a href=\"/photo/2024-05-01_berlin\">2024-05-01_berlin</a>{<a href=\"/photo/2024-05-01_berlin/_1\">_1</a>,<a href=\"/photo/2024-05-01_berlin/_2\">_2</a>}</li>"
       - "</ul>"
     "#);
 }
@@ -513,6 +518,76 @@ async fn album_page() {
     "#);
 }
 
+// its own photos, with links to the subalbums in the crumbs
+#[tokio::test]
+async fn parent_album_page() {
+    let s = site();
+    let c = session(&s).await;
+    insta::assert_yaml_snapshot!(get(&s, "/photo/2024-05-01_berlin", Some(&c)).await.snap(), @r#"
+    status: 200
+    headers:
+      cache-control: no-store
+      content-length: "1106"
+      content-type: text/html; charset=utf-8
+    body:
+      - "<a href=\"/\">ctrl.sn</a> <span class=\"sep\">•</span> <a href=\"/photo\">photo</a> <span class=\"sep\">•</span> 2024-05-01_berlin{<a href=\"/photo/2024-05-01_berlin/_1\">_1</a>,<a href=\"/photo/2024-05-01_berlin/_2\">_2</a>} <span class=\"sep\">•</span> <link rel=\"stylesheet\" href=\"/static/css/photoswipe.css\">"
+      - "<script src=\"/static/js/session.js\">"
+      - "</script>"
+      - "<a href=\"/photo/2024-05-01_berlin/zip\">zip</a>"
+      - "<div id=\"album\">"
+      - "<a href=\"/photo/fullsize/2024-05-01_berlin/x.jpg\" data-pswp-src=\"/photo/medium/2024-05-01_berlin/x.jpg\">"
+      - "<img src=\"/photo/preview/2024-05-01_berlin/x.jpg\" loading=\"lazy\" onerror=\"this.onerror=null; this.src='/static/assets/pfp.gif'; checkSession();\">"
+      - "</a>"
+      - "</div>"
+      - "<script type=\"module\" src=\"/static/js/album.js\">"
+      - "</script>"
+    "#);
+}
+
+// the parent and the other subalbum are links
+#[tokio::test]
+async fn subalbum_page() {
+    let s = site();
+    let c = session(&s).await;
+    insta::assert_yaml_snapshot!(get(&s, "/photo/2024-05-01_berlin/_1", Some(&c)).await.snap(), @r#"
+    status: 200
+    headers:
+      cache-control: no-store
+      content-length: "1379"
+      content-type: text/html; charset=utf-8
+    body:
+      - "<a href=\"/\">ctrl.sn</a> <span class=\"sep\">•</span> <a href=\"/photo\">photo</a> <span class=\"sep\">•</span> <a href=\"/photo/2024-05-01_berlin\">2024-05-01_berlin</a>{_1,<a href=\"/photo/2024-05-01_berlin/_2\">_2</a>} <span class=\"sep\">•</span> <link rel=\"stylesheet\" href=\"/static/css/photoswipe.css\">"
+      - "<script src=\"/static/js/session.js\">"
+      - "</script>"
+      - "<a href=\"/photo/2024-05-01_berlin/_1/zip\">zip</a>"
+      - "<div id=\"album\">"
+      - "<a href=\"/photo/fullsize/2024-05-01_berlin/_1/w.jpg\" data-pswp-src=\"/photo/medium/2024-05-01_berlin/_1/w.jpg\">"
+      - "<img src=\"/photo/preview/2024-05-01_berlin/_1/w.jpg\" loading=\"lazy\" onerror=\"this.onerror=null; this.src='/static/assets/pfp.gif'; checkSession();\">"
+      - "</a>"
+      - "<a href=\"/photo/fullsize/2024-05-01_berlin/_1/y.jpg\" data-pswp-src=\"/photo/medium/2024-05-01_berlin/_1/y.jpg\">"
+      - "<img src=\"/photo/preview/2024-05-01_berlin/_1/y.jpg\" loading=\"lazy\" onerror=\"this.onerror=null; this.src='/static/assets/pfp.gif'; checkSession();\">"
+      - "</a>"
+      - "</div>"
+      - "<script type=\"module\" src=\"/static/js/album.js\">"
+      - "</script>"
+    "#);
+}
+
+#[tokio::test]
+async fn subalbum_page_sizes() {
+    let s = site();
+    let c = session(&s).await;
+    let medium = s.dir.path().join("medium/2024-05-01_berlin/_2/z.jpg");
+    fs::write(medium, jpeg(1600, 1067)).unwrap();
+    let body = get(&s, "/photo/2024-05-01_berlin/_2", Some(&c))
+        .await
+        .text();
+    let link = "<a href=\"/photo/fullsize/2024-05-01_berlin/_2/z.jpg\" \
+                data-pswp-src=\"/photo/medium/2024-05-01_berlin/_2/z.jpg\" \
+                data-pswp-width=\"1600\" data-pswp-height=\"1067\">";
+    assert!(body.contains(link), "{body}");
+}
+
 #[tokio::test]
 async fn missing_and_traversal() {
     let s = site();
@@ -520,6 +595,16 @@ async fn missing_and_traversal() {
     let uris = [
         "/photo/nope",
         "/photo/nope/zip",
+        "/photo/misc/nope",
+        "/photo/misc/nope/zip",
+        "/photo/misc/a.jpg",
+        "/photo/nope/_1",
+        "/photo/2024-05-01_berlin/_1/nope",
+        "/photo/2024-05-01_berlin/_1/zip/nope",
+        "/photo/2024-05-01_berlin/..",
+        "/photo/2024-05-01_berlin/..%2Fmisc",
+        "/photo/2024-05-01_berlin/..%2Fmisc/zip",
+        "/photo/2024-05-01_berlin/_1%2F..",
         "/photo/..",
         "/photo/..%2F..%2Fetc",
         "/photo/..%2Ffullsize/zip",
@@ -542,6 +627,7 @@ async fn not_found_page() {
         "/nope",
         "/static/nope.css",
         "/photo/nope",
+        "/photo/misc/nope",
         "/photo/medium/misc/nope.jpg",
     ];
     let mut got = vec![];
@@ -569,6 +655,9 @@ async fn images() {
         "/photo/fullsize/misc/a.jpg",
         "/photo/medium/2024-05-01_berlin/x.jpg",
         "/photo/preview/2024-05-01_berlin/x.jpg",
+        "/photo/fullsize/2024-05-01_berlin/_1/y.jpg",
+        "/photo/medium/2024-05-01_berlin/_2/z.jpg",
+        "/photo/preview/2024-05-01_berlin/_1/w.jpg",
     ] {
         let r = get(&s, uri, Some(&c)).await;
         got.push((r.status, r.text()));
@@ -578,15 +667,17 @@ async fn images() {
         [
             (StatusCode::OK, "fullsize a.jpg".into()),
             (StatusCode::OK, "medium x.jpg".into()),
-            (StatusCode::OK, "preview x.jpg".into())
+            (StatusCode::OK, "preview x.jpg".into()),
+            (StatusCode::OK, "fullsize y.jpg".into()),
+            (StatusCode::OK, "medium z.jpg".into()),
+            (StatusCode::OK, "preview w.jpg".into())
         ]
     );
 }
 
-#[tokio::test]
-async fn zip() {
-    let s = site();
-    let r = get(&s, "/photo/misc/zip", Some(&session(&s).await)).await;
+// status, headers and files of the zip at uri
+async fn unzip(s: &Site, uri: &str) -> (u16, BTreeMap<String, String>, BTreeMap<String, String>) {
+    let r = get(s, uri, Some(&session(s).await)).await;
     assert_eq!(r.headers[header::CONTENT_LENGTH], r.body.len().to_string());
     let mut zip = zip::ZipArchive::new(std::io::Cursor::new(&r.body)).unwrap();
     let mut files = BTreeMap::new();
@@ -596,7 +687,13 @@ async fn zip() {
         f.read_to_string(&mut data).unwrap();
         files.insert(f.name().unwrap().to_string(), data);
     }
-    insta::assert_yaml_snapshot!((r.status.as_u16(), r.header_map(), files), @r#"
+    (r.status.as_u16(), r.header_map(), files)
+}
+
+#[tokio::test]
+async fn zip() {
+    let s = site();
+    insta::assert_yaml_snapshot!(unzip(&s, "/photo/misc/zip").await, @r#"
     - 200
     - cache-control: no-cache
       content-disposition: "attachment; filename=\"misc.zip\""
@@ -605,6 +702,34 @@ async fn zip() {
     - a.jpg: fullsize a.jpg
       b.jpg: fullsize b.jpg
       ü.jpg: fullsize ü.jpg
+    "#);
+}
+
+// only its own photos, without the subalbums
+#[tokio::test]
+async fn parent_album_zip() {
+    let s = site();
+    insta::assert_yaml_snapshot!(unzip(&s, "/photo/2024-05-01_berlin/zip").await, @r#"
+    - 200
+    - cache-control: no-cache
+      content-disposition: "attachment; filename=\"2024-05-01_berlin.zip\""
+      content-length: "122"
+      content-type: application/zip
+    - x.jpg: fullsize x.jpg
+    "#);
+}
+
+#[tokio::test]
+async fn subalbum_zip() {
+    let s = site();
+    insta::assert_yaml_snapshot!(unzip(&s, "/photo/2024-05-01_berlin/_1/zip").await, @r#"
+    - 200
+    - cache-control: no-cache
+      content-disposition: "attachment; filename=\"2024-05-01_berlin_1.zip\""
+      content-length: "222"
+      content-type: application/zip
+    - w.jpg: fullsize w.jpg
+      y.jpg: fullsize y.jpg
     "#);
 }
 
@@ -660,6 +785,8 @@ async fn trailing_slash() {
     for uri in [
         "/photo/",
         "/photo/misc//?a=1",
+        "/photo/misc/",
+        "/photo/2024-05-01_berlin/_1/",
         "//evil.com/",
         "/\\evil.com/",
         "/nope",
@@ -684,6 +811,12 @@ async fn trailing_slash() {
     /photo/:
       - 308
       - /photo
+    /photo/2024-05-01_berlin/_1/:
+      - 308
+      - /photo/2024-05-01_berlin/_1
+    /photo/misc/:
+      - 308
+      - /photo/misc
     /photo/misc//?a=1:
       - 308
       - /photo/misc?a=1
@@ -705,7 +838,15 @@ async fn titles() {
             .to_string()
     };
     let mut got = BTreeMap::new();
-    for uri in ["/", "/about", "/photo", "/photo/misc", "/nope"] {
+    for uri in [
+        "/",
+        "/about",
+        "/photo",
+        "/photo/misc",
+        "/photo/2024-05-01_berlin",
+        "/photo/2024-05-01_berlin/_1",
+        "/nope",
+    ] {
         got.insert(uri, title(get(&s, uri, Some(&c)).await));
     }
     got.insert("login", title(get(&s, "/photo", None).await));
@@ -714,6 +855,8 @@ async fn titles() {
     /about: ctrl.sn • about
     /nope: ctrl.sn • 404
     /photo: ctrl.sn • photo
+    /photo/2024-05-01_berlin: ctrl.sn • 2024-05-01_berlin
+    /photo/2024-05-01_berlin/_1: ctrl.sn • 2024-05-01_berlin_1
     /photo/misc: ctrl.sn • misc
     login: ctrl.sn
     ");
