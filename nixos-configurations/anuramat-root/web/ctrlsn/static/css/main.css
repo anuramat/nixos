@@ -63,17 +63,29 @@ img#pfp {
 }
 
 /* images {{{1 */
+/* justified rows: a photo grows in proportion to its aspect ratio (--r), so
+that the photos of a row end up with the same height */
 div#album {
 	margin: 32pt 0 0 0;
-	display: grid;
-	grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); /* TODO what */
-	gap: 32px 0;
-	justify-items: center;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+}
+div#album a {
+	flex: calc(var(--r)) 1 calc(var(--r) * 170px);
+	/* the height of a preview; a row before a photo too wide to join it would
+	be stretched to any height otherwise */
+	max-width: calc(var(--r) * 256px);
 }
 div#album img {
-	width: 256px;
-	aspect-ratio: 3 / 2;
-	object-fit: contain;
+	display: block;
+	width: 100%;
+	aspect-ratio: var(--r);
+}
+/* takes up the rest of the last row, which would be stretched otherwise */
+div#album::after {
+	content: "";
+	flex-grow: 1e9;
 }
 
 /* login page {{{1 */

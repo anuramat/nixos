@@ -103,7 +103,8 @@ pub async fn album(
                     a href={ "/photo/fullsize/" (album) "/" (p) }
                         data-pswp-src={ "/photo/medium/" (album) "/" (p) }
                         data-pswp-width=[size.map(|s| s.width)]
-                        data-pswp-height=[size.map(|s| s.height)] {
+                        data-pswp-height=[size.map(|s| s.height)]
+                        style=[size.map(|s| format!("--r:{}/{}", s.width, s.height))] {
                         img src={ "/photo/preview/" (album) "/" (p) } loading="lazy"
                             onerror="this.onerror=null; this.src='/static/assets/pfp.gif'; checkSession();";
                     }

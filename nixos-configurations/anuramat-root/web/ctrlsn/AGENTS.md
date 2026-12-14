@@ -49,7 +49,7 @@ static/        css, images
   again, and when a preview fails to load.
 - Albums are the subdirectories of `$PHOTO_DIR/fullsize`, read on every
   request, in reverse alphabetical order: names start with `YYYY-MM-DD_`,
-  so the newest album comes first. Previews (256px wide) and medium sizes (1600px long edge, for the lightbox)
+  so the newest album comes first. Previews (256px high) and medium sizes (1600px long edge, for the lightbox)
   live under the same paths in `$PHOTO_DIR/preview` and `$PHOTO_DIR/medium`.
 - An album's subdirectories are its subalbums (one level only), with pages
   and zips of their own; the album's page and zip have only its own photos.
@@ -58,7 +58,9 @@ static/        css, images
   except for the current one. Titles and zip names join the two names:
   `albumsub1`.
 - The album page gives PhotoSwipe (`static/js/album.js`) the size of each
-  medium photo, read from its headers on every request. Full-size photos are
+  medium photo, read from its headers on every request; the same size, as
+  the `--r` ratio, lays the previews out in justified rows (`main.css`):
+  equal heights within a row, no cropping. Full-size photos are
   only for downloads: the zips, the album links ("save link as"), and the
   lightbox's download button.
 

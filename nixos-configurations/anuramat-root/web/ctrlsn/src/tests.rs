@@ -483,7 +483,7 @@ async fn album_page_sizes() {
     let body = get(&s, "/photo/2025-01-02_paris", Some(&c)).await.text();
     let link = "<a href=\"/photo/fullsize/2025-01-02_paris/x.jpg\" \
                 data-pswp-src=\"/photo/medium/2025-01-02_paris/x.jpg\" \
-                data-pswp-width=\"1067\" data-pswp-height=\"1600\">";
+                data-pswp-width=\"1067\" data-pswp-height=\"1600\" style=\"--r:1067/1600\">";
     assert!(body.contains(link), "{body}");
 }
 
@@ -584,7 +584,7 @@ async fn subalbum_page_sizes() {
         .text();
     let link = "<a href=\"/photo/fullsize/2024-05-01_berlin/_2/z.jpg\" \
                 data-pswp-src=\"/photo/medium/2024-05-01_berlin/_2/z.jpg\" \
-                data-pswp-width=\"1600\" data-pswp-height=\"1067\">";
+                data-pswp-width=\"1600\" data-pswp-height=\"1067\" style=\"--r:1600/1067\">";
     assert!(body.contains(link), "{body}");
 }
 
