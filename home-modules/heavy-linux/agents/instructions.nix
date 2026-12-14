@@ -167,6 +167,15 @@ let
             To read a consistent state, you MAY extract the last commit into
             a scratch directory and read from there: `mkdir "$TMPDIR/snapshot"
             && git archive HEAD | tar -x -C "$TMPDIR/snapshot"`.
+
+            ### Demos
+
+            After implementing something with a web interface, you SHOULD
+            start a demo for the user to try, unless that takes a lot of
+            extra work. A demo MUST listen on port ${toString inputs.self.consts.demoPort}: the firewall
+            opens it for this purpose, and only to the tailnet, so the demo
+            has to be reachable on the host's Tailscale address, not just on
+            localhost. If a demo needs a password, it MUST be `password`.
           '';
         }
         {

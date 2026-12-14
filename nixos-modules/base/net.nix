@@ -14,7 +14,7 @@ in
 {
   users.users.${username}.extraGroups = [ "networkmanager" ]; # wifi
   networking = {
-    firewall.interfaces.tailscale0.allowedTCPPorts = [ 12345 ]; # for adhoc stuff
+    firewall.interfaces.tailscale0.allowedTCPPorts = [ inputs.self.consts.demoPort ]; # for adhoc stuff
     # keep tailnet peers off the VPN: between two clients, packets have to fit
     # both tunnels, but each client only knows its own MTU, so full-size
     # WireGuard packets vanish

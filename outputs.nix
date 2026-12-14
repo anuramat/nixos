@@ -167,6 +167,10 @@ flake-parts.lib.mkFlake { inherit inputs; } {
         host = "anuramat-root";
         port = 2586;
       };
+
+      # open to the tailnet on every host, for ad-hoc servers; agents are told
+      # to run their demos on it
+      demoPort = 12345;
     };
 
     # per-host key material discovered from nixos-configurations/*/keys/ {{{1
