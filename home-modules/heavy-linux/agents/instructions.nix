@@ -34,6 +34,9 @@ let
             You MUST NOT do "band-aid" fixes -- ALWAYS fix the root cause of the
             problem.
 
+            Once a task is done, you SHOULD commit your changes, unless the user
+            says otherwise.
+
             When writing a commit message, the subject MUST be of the form
             `$SCOPE: $SHORT_DESCRIPTION`. Note that it's NOT `$TYPE($SCOPE):
             $SHORT_DESCRIPTION` as in conventional commits -- you MUST omit the
