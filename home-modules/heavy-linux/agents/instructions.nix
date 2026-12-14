@@ -35,7 +35,10 @@ let
             problem.
 
             Once a task is done, you SHOULD commit your changes, unless the user
-            says otherwise.
+            says otherwise. If the user then asks for incremental changes, and
+            your commit hasn't been pushed yet, you SHOULD amend it instead of
+            adding a second commit, as long as the result still makes sense as
+            a single commit.
 
             When writing a commit message, the subject MUST be of the form
             `$SCOPE: $SHORT_DESCRIPTION`. Note that it's NOT `$TYPE($SCOPE):
