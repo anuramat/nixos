@@ -21,7 +21,7 @@ in
       ROCKET_ADDRESS = "127.0.0.1";
       ROCKET_PORT = w.port;
       # to register an account, allow signups until the unit is reverted:
-      # `just -g signups-on`, then `just -g signups-off`
+      # see the vaultwarden cheats in navi
       SIGNUPS_ALLOWED = false;
     };
   };

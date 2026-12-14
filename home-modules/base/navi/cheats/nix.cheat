@@ -18,6 +18,9 @@ nixos-option <option>
 # explore the configuration of this host
 nixos-rebuild repl
 
+# generate the binary cache key and the ssh key of this host, unless they exist
+nix-cache-keygen
+
 # who built and signed a store path
 nix path-info --sigs <path>
 

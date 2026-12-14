@@ -24,3 +24,11 @@ journalctl -t agent-feedback -g <id>
 
 $ relay: printf '%s\n' hostrun uc3
 $ id: journalctl -t agent-feedback -o cat | sed -nE 's/^\[([0-9a-f]{8})\] /\1  /p' --- --column 1
+
+% server
+
+# allow vaultwarden signups, until they are forbidden again or the server reboots
+ssh -t r 'echo SIGNUPS_ALLOWED=true | sudo tee /run/vaultwarden-signups.env && printf "[Service]\nEnvironmentFile=/run/vaultwarden-signups.env\n" | sudo systemctl edit --runtime --stdin vaultwarden && sudo systemctl restart vaultwarden'
+
+# forbid vaultwarden signups again
+ssh -t r 'sudo systemctl revert vaultwarden && sudo systemctl restart vaultwarden'

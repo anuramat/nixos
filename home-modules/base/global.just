@@ -34,16 +34,6 @@ grm query="":
     [ "$choice" = y ] || exit 0
     xargs -I{} bash -c 'yes | ghq rm {} 2>/dev/null' <<<"$repos"
 
-# allow vaultwarden signups, until `signups-off` or a reboot of the server
-[group('server')]
-signups-on:
-    ssh -t r 'echo SIGNUPS_ALLOWED=true | sudo tee /run/vaultwarden-signups.env && printf "[Service]\nEnvironmentFile=/run/vaultwarden-signups.env\n" | sudo systemctl edit --runtime --stdin vaultwarden && sudo systemctl restart vaultwarden'
-
-# forbid them again
-[group('server')]
-signups-off:
-    ssh -t r 'sudo systemctl revert vaultwarden && sudo systemctl restart vaultwarden'
-
 # publish photos on ctrl.sn
 [group('server')]
 [no-cd]
