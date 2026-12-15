@@ -146,10 +146,11 @@ let
     coreutils
     jq
   ]) (builtins.readFile ./poll.sh);
-  # usage: fleet [--json | refresh SECTION]
+  # usage: fleet [--json | watch | refresh SECTION]
   # prints the sections, laid out like the widget does, in the terminal's
-  # width (`COLUMNS=N fleet` for another one); `refresh` makes one fetch its
-  # section right away, and waits for it
+  # width (`COLUMNS=N fleet` for another one); `watch` keeps redrawing them,
+  # every second; `refresh` makes one fetch its section right away, and waits
+  # for it
   fleet =
     script "fleet"
       (with pkgs; [
@@ -160,14 +161,7 @@ let
         systemd
       ])
       ''
-        if [ "''${1-}" = refresh ]; then
-          f=${dir}/$2.json
-          old=$(stat -c %.9Y "$f")
-          systemctl --user kill -s USR1 "fleet-poll-$2.service"
-          while [ "$(stat -c %.9Y "$f")" = "$old" ]; do sleep 0.2; done
-          exit
-        fi
-        json=$(
+        gather() {
           {
             ${
               sections
@@ -186,15 +180,29 @@ let
             |> builtins.toJSON
             |> lib.escapeShellArg
           } '[$names, .] | transpose | map({name: .[0]} + .[1])'
-        )
-        if [ "''${1-}" = --json ]; then
-          echo "$json"
-          exit
-        fi
+        }
         color=
         [ ! -t 1 ] || color=color
         # cli.luau requires layout.luau next to it
-        lune run ${./.}/cli.luau "$(tput cols)" $color <<<"$json"
+        render() { gather | lune run ${./.}/cli.luau "$(tput cols)" $color; }
+        case ''${1-} in
+          refresh)
+            f=${dir}/$2.json
+            old=$(stat -c %.9Y "$f")
+            systemctl --user kill -s USR1 "fleet-poll-$2.service"
+            while [ "$(stat -c %.9Y "$f")" = "$old" ]; do sleep 0.2; done
+            ;;
+          --json) gather ;;
+          watch)
+            tput smcup
+            trap 'tput rmcup' EXIT
+            while out=$(render); do
+              echo "$(tput -x clear)$out"
+              sleep 1
+            done
+            ;;
+          *) render ;;
+        esac
       '';
 
   # centered; cx and cy are fractions of the output's logical size
