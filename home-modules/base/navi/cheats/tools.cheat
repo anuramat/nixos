@@ -37,8 +37,7 @@ battery-graph
 win11-install && journalctl -fu win11-install
 
 $ host: ls /etc/nixos/nixos-configurations
-; the physical machines, i.e. the hosts with a desktop
-$ local_host: nix eval --json /etc/nixos#hosts | jq -r 'map_values(select(.local)) | keys[]'
+; local_host comes from the host registry, see ../default.nix
 ; the commands of the desktop entries that a launcher shows, without the field codes
 $ app: ssh <local_host> 'grep -LE "^(Terminal|NoDisplay)=true" {/etc/profiles/per-user/$USER,/run/current-system/sw}/share/applications/*.desktop | xargs sed -n "s/^Exec=//p"' | sed 's/ %.//g' | sort -u
 $ link: find . -maxdepth 1 -type l -printf '%f\n'

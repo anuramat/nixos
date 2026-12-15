@@ -1,9 +1,32 @@
 {
+  inputs,
+  lib,
+  pkgs,
+  ...
+}:
+let
+  # a variable is shared by the cheats of its tag, whatever file they are in
+  hosts = pkgs.writeTextDir "hosts.cheat" ''
+    % tools
+
+    ; the physical machines, i.e. the hosts with a desktop
+    $ local_host: printf '%s\n' ${
+      inputs.self.hosts
+      |> lib.filterAttrs (_: h: h.local)
+      |> lib.attrNames
+      |> toString
+    }
+  '';
+in
+{
   programs.navi = {
     enable = true;
     enableBashIntegration = false;
     settings = {
-      cheats.paths = [ "${./cheats}" ];
+      cheats.paths = [
+        "${./cheats}"
+        "${hosts}"
+      ];
       # keep-right cuts the tags off; select-1 skips the finder when the query has a single match
       finder.overrides = "--no-keep-right --select-1";
     };
