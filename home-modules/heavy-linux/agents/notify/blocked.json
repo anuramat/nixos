@@ -1,0 +1,8 @@
+{
+  "type": "noul",
+  "instructions": "This is the last message of an AI coding agent's turn. After it, the agent stops and does nothing until the user replies. Does the agent need a reply from the user to go on with its work?",
+  "criteria": {
+    "true": "the message ends the turn with something the user has to answer or do before the agent can continue: a direct question to the user, a choice between options, a request for confirmation, approval or a go-ahead (including a request that the agent has sent and that waits for the user's approval), or a request for access, credentials, files or information",
+    "false": "the work is finished or the message is only a report or an answer; this includes instructions for the user on using the finished work (e.g. rebuild, restart, review, push or deploy it), caveats and open issues, waiting for a running job rather than for the user, and optional offers that aren't questions (e.g. 'say if you want X', 'I can also do Y', 'let me know if you have questions')"
+  }
+}

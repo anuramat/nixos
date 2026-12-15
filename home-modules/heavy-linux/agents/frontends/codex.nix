@@ -9,7 +9,7 @@ let
   codexHome = config.xdg.configHome + "/codex";
   codexCfgPath = codexHome + "/config.toml";
 
-  notify = agents.notifyHook "codex" {
+  notify = agents.notifyHooks "codex" {
     dir = ''"$(printf '%s' "$hook" | jq -r .cwd)"'';
   };
 
@@ -18,9 +18,9 @@ let
   codexCfg = {
     hooks = {
       # also runs before the plan mode prompt
-      Stop = [ (notify ''.last_assistant_message // "turn complete"'') ];
+      Stop = [ notify.stop ];
       PreToolUse = [
-        (notify ".tool_input.questions[0].question" // { matcher = "^request_user_input"; })
+        (notify.ask ".tool_input.questions[0].question" // { matcher = "^request_user_input"; })
       ];
     };
     notice = {

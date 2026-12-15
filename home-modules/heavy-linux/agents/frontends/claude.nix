@@ -35,7 +35,7 @@ let
 
   # the directory claude started in, and the session's title, as in /resume:
   # the last one set with /rename, or else the last generated one
-  notify = agents.notifyHook "claude" {
+  notify = agents.notifyHooks "claude" {
     dir = ''"$CLAUDE_PROJECT_DIR"'';
     name = ''
       grep -hE '"type":"(custom|ai)-title"' "$(printf '%s' "$hook" | jq -r .transcript_path)" |
@@ -44,10 +44,10 @@ let
   };
 
   hooks = {
-    Stop = [ (notify ''.last_assistant_message // "turn complete"'') ];
+    Stop = [ notify.stop ];
     PreToolUse = [
       (
-        notify ''if .tool_name == "ExitPlanMode" then "plan ready" else .tool_input.questions[0].question end''
+        notify.ask ''if .tool_name == "ExitPlanMode" then "plan ready" else .tool_input.questions[0].question end''
         // {
           matcher = "AskUserQuestion|ExitPlanMode";
         }

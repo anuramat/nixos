@@ -450,10 +450,11 @@ let
           ## usage
 
           - Requests are served one at a time, and the model is shared with
-            hostrun's reviews and the user's bots: a text request takes about a
-            second, one with a 2-4 MP image about 8 s. You SHOULD ask all the
-            questions about a state in one request, since the state is only
-            processed once, and you MUST NOT flood it with parallel requests.
+            hostrun's reviews, the agents' Stop hooks and the user's bots: a
+            text request takes about a second, one with a 2-4 MP image about
+            8 s. You SHOULD ask all the questions about a state in one request,
+            since the state is only processed once, and you MUST NOT flood it
+            with parallel requests.
           - The questions and criteria are all the model knows about the task:
             make the instructions self-contained, say what counts as each answer,
             keep the options mutually exclusive, and add an `unknown` option when

@@ -19,7 +19,7 @@ in
     ./hostrun
     ./instructions.nix
     ./job.nix
-    ./notify.nix
+    ./notify
     ./relay
     ./sandbox.nix
     ./sessions
