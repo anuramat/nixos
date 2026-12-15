@@ -1,5 +1,6 @@
 {
   imports = [
+    ./ancs4linux.nix
     ./battery-graph.nix
     ./eduroam.nix
     ./power.nix

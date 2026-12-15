@@ -35,3 +35,13 @@ ps -o unit,ppid,pid,cmd --ppid 1 | awk '$1=="session-1.scope" {print substr($0, 
 
 $ mem_sleep: tr -d '[]' </sys/power/mem_sleep | tr ' ' '\n'
 $ battery: basename -a /sys/class/power_supply/BAT*
+
+% iphone
+
+# mirror the phone's notifications: make this machine pairable, then connect to it in the phone's Bluetooth settings; forget an old pairing on both ends first
+ancs4linux-ctl enable-advertising --hci-address <hci> --name "$(hostname)"
+
+# stop being pairable, once the phone is connected; turns Bluetooth back off, if it was off before
+ancs4linux-ctl disable-advertising --hci-address <hci>
+
+$ hci: ancs4linux-ctl get-all-hci | jq -r '.[]'
