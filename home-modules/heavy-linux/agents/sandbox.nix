@@ -111,7 +111,7 @@ in
       ++ homePaths;
   };
 
-  config.lib.agents.mkPackages =
+  config.lib.agents.mkPackage =
     {
       package,
       wrapperName ? package.meta.mainProgram,
@@ -123,7 +123,6 @@ in
       tokens ? (_: { }),
     }:
     let
-      passthroughName = "${wrapperName}-unboxed";
       cmd = "${getExe package} ${escapeShellArgs args}";
       preamble =
         # bash
@@ -132,22 +131,10 @@ in
           ${config.lib.home.mkAgenixExportScript tokens}
           ${config.lib.shell.exportAll env}
         '';
-      # cheap to build, and substituting them from a slow cache drags in the wrapped package
+      # cheap to build, and substituting it from a slow cache drags in the wrapped package
       derivationArgs = {
         allowSubstitutes = false;
         preferLocalBuild = true;
-      };
-
-      passthrough = pkgs.writeShellApplication {
-        name = passthroughName;
-        inherit derivationArgs;
-        text =
-          preamble
-          +
-          # bash
-          ''
-            ${cmd} "$@"
-          '';
       };
 
       sandboxed =
@@ -268,13 +255,12 @@ in
 
     in
     pkgs.symlinkJoin {
-      name = (getName package) + "-wrappers";
+      name = (getName package) + "-wrapper";
       paths = [
         package
       ];
       postBuild = ''
         rm -f "$out/bin/${package.meta.mainProgram}"
-        ln -s ${getExe passthrough} "$out/bin/${passthroughName}"
         ln -s ${getExe sandboxed} "$out/bin/${sandboxed.name}"
       '';
     };

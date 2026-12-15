@@ -102,7 +102,7 @@ let
   env = {
     CODEX_HOME = codexHome;
   };
-  codex = config.lib.agents.mkPackages {
+  codex = config.lib.agents.mkPackage {
     package = pkgs.codex;
     args = [ "--dangerously-bypass-approvals-and-sandbox" ];
     inherit env;

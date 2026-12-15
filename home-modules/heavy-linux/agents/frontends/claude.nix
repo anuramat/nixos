@@ -195,7 +195,7 @@ in
       let
         mkWrapper =
           overrides:
-          config.lib.agents.mkPackages (
+          config.lib.agents.mkPackage (
             {
               agentDir = "claude";
               package = claude;
