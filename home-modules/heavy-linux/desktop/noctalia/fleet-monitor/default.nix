@@ -1,6 +1,11 @@
 # the fleet monitor: a fleet-poll-NAME user service per section keeps
 # $XDG_STATE_HOME/fleet/NAME.json up to date, except for the current host's,
-# which is cheap enough to probe on demand; `fleet --json` gathers them, and
+# which is cheap enough to probe on demand; the other hosts' sections, and
+# uc3's, are read from the hub (`consts.fleet`,
+# nixos-configurations/anuramat-root/fleet), which every host with a monitor
+# pushes its own to (fleet-push), and which has uc3's from the uc3 hub next to
+# it; the hub's own, as it has no monitor, is probed over ssh;
+# `fleet --json` gathers them, and
 # both the noctalia widget and `fleet` itself render that, laid out by
 # layout.luau; a section is a node
 # with `name`, `at` (seconds since the epoch of the last successful fetch),
@@ -53,52 +58,71 @@ let
         ;
     };
 
+  hub = inputs.self.consts.fleet.host;
+  fromHub = "${lib.getExe pkgs.openssh} _bg-${hub} fleet-hub";
+  # prints the section of the host H, which it's probed for
+  probed =
+    h:
+    # ssh exits with 255 when it can't reach the host
+    script "fleet-${h}" [ pkgs.jq ] ''
+      if out=$(${lib.getExe probe} ${h}); then
+        jq -nR -L ${./.} -L ${config.lib.agents.sessions.jq} -f ${./host.jq} <<<"$out"
+      elif [ $? = 255 ]; then
+        echo '{"offline": true}'
+      else
+        exit 1
+      fi
+    '';
   # name -> poll interval in seconds (null: probed by `fleet` itself) and the
   # command printing the section
   hosts =
     probe.hosts
     |> lib.partition (h: h == localHost)
     |> ({ right, wrong }: right ++ wrong)
-    |> map (h: {
-      name = h;
-      interval = if h == localHost then null else 30;
-      # ssh exits with 255 when it can't reach the host
-      cmd = script "fleet-${h}" [ pkgs.jq ] ''
-        if out=$(${lib.getExe probe} ${h}); then
-          jq -nR -L ${./.} -L ${config.lib.agents.sessions.jq} -f ${./host.jq} <<<"$out"
-        elif [ $? = 255 ]; then
-          echo '{"offline": true}'
+    |> map (
+      h:
+      {
+        name = h;
+      }
+      // (
+        if h == localHost then
+          {
+            interval = null;
+            cmd = probed h;
+          }
+        else if h == hub then
+          {
+            interval = 30;
+            cmd = probed h;
+          }
         else
-          exit 1
-        fi
-      '';
-    });
+          {
+            interval = 5;
+            cmd = script "fleet-${h}" [ ] "${fromHub} get ${h}";
+          }
+      )
+    );
+  # sends the hub this host's section when it changes, and every 20 seconds
+  # as a sign of life: a host that gave none for a minute is offline there
+  push = script "fleet-push" [ pkgs.coreutils ] ''
+    last="" sent=0
+    while :; do
+      if new=$(${lib.getExe (probed localHost)}) && { [ "$new" != "$last" ] || ((SECONDS - sent >= 20)); }; then
+        ! ${fromHub} push ${localHost} <<<"$new" || last=$new sent=$SECONDS
+      fi
+      sleep 5
+    done
+  '';
   sections = hosts ++ [
     {
-      # uc3 is fetched hourly by uc3-status.service (see agents/uc3), which a
-      # refresh starts early; a failed fetch keeps the snapshot and leaves its
-      # error in status.err, unless systemd couldn't start the service at all
+      # the hub has uc3's snapshot fetched every minute while a monitor reads
+      # it, which a refresh has it do as soon as the cluster allows
       name = "uc3";
       interval = 10;
-      cmd =
-        script "fleet-uc3"
-          [
-            pkgs.coreutils
-            pkgs.jq
-            pkgs.systemd
-          ]
-          ''
-            d=${config.lib.uc3.stateDir}
-            [ -z "''${REFRESH-}" ] || systemctl --user start uc3-status.service || :
-            err=$(tail -n 1 "$d/status.err" 2>/dev/null) || :
-            [ -n "$err" ] || ! systemctl --user -q is-failed uc3-status.service || err='uc3-status.service failed'
-            # before the first successful fetch there's nothing to show but its error
-            if [ -e "$d/status" ]; then
-              jq -Rs -L ${./.} -f ${./uc3.jq} --argjson at "$(stat -c %Y "$d/status")" --arg err "$err" "$d/status"
-            else
-              jq -n --arg err "$err" '{err: ($err | if . == "" then null end)}'
-            fi
-          '';
+      cmd = script "fleet-uc3" [ ] ''
+        [ -z "''${REFRESH-}" ] || ${fromHub} refresh
+        ${fromHub} get uc3
+      '';
     }
     {
       # the CLIs' own access tokens are used: Claude's is refreshed by starting
@@ -225,7 +249,19 @@ in
     $ section: basename -s .json "$XDG_STATE_HOME"/fleet/*.json
   '';
 
-  systemd.user.services =
+  systemd.user.services = {
+    # standalone Home Manager doesn't know which host it's on
+    fleet-push = lib.mkIf (localHost != "") {
+      Unit.Description = "fleet monitor's section of this host, for the others";
+      Service = {
+        ExecStart = lib.getExe push;
+        Restart = "always";
+        RestartSec = 10;
+      };
+      Install.WantedBy = [ "default.target" ];
+    };
+  }
+  // (
     sections
     |> lib.filter (s: s.interval != null)
     |> map (s: {
@@ -241,7 +277,8 @@ in
         Install.WantedBy = [ "default.target" ];
       };
     })
-    |> lib.listToAttrs;
+    |> lib.listToAttrs
+  );
 
   # local plugins are scanned from here and activated by `plugins.enabled`
   xdg.dataFile = {

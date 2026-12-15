@@ -26,7 +26,9 @@
 # gets them queued instead (`codex queue`), which wakes it with them as a
 # prompt; the rest goes through the session's
 # directory, `$XDG_RUNTIME_DIR/agent-sessions/PID`, bound into its sandbox as
-# AGENT_SESSION_DIR: `id`, the agent's session id, `inbox`, a file per
+# AGENT_SESSION_DIR: `id`, the agent's session id, `ssh_config`, which names
+# the session to the ssh servers that take it (see ../sandbox.nix), `inbox`,
+# a file per
 # message, `lock`, which the holder of its directory's lock has, last touched
 # when it last took it, and `idle`, of a session between the end of a turn and
 # its next prompt; an interrupted turn doesn't count: codex holds what's
@@ -41,6 +43,11 @@ let
   # bash, for a command substitution: prints the id of the session whose
   # directory is DIR, a word, if it has one; ../relay/receiver.py has its own
   idOf = dir: "[ ! -s ${dir}/id ] || sha256sum <${dir}/id | cut -c1-4";
+
+  # bash, for a command substitution: prints the session that it runs in, if
+  # it's in one, as HOST:PROJECT:ID; its project is the directory that its
+  # sandbox, pid 1 there, was started in
+  address = ''id=$(${idOf ''"''${AGENT_SESSION_DIR-}"''}); [ -z "$id" ] || echo "$(uname -n):$(basename "$(readlink /proc/1/cwd)"):$id"'';
 
   # prints the current user's sandboxed agent sessions and live zellij
   # sessions as
@@ -290,6 +297,9 @@ let
       case $1 in
       SessionStart)
         jq -r .session_id >"$dir/id"
+        address=$(${address})
+        # a name with anything else in it wouldn't get through
+        echo "SetEnv AGENT_SESSION=''${address//[^A-Za-z0-9_.:-]/_}" >"$dir/ssh_config"
         relay-client agent-sessions 30 id |
           jq -R '"Your session is \(.)." | ${context ''"SessionStart"''}'
         ;;
@@ -361,6 +371,7 @@ in
       # bash, for a command substitution: prints the id of the session that
       # it runs in, if it's in one
       id = idOf ''"''${AGENT_SESSION_DIR-}"'';
+      inherit address;
       # for claude's SessionStart and Stop, which start it again once it has
       # exited: a matcher group that wakes an idle session with its messages;
       # the timeout, which it's killed at, is the longest that a timer

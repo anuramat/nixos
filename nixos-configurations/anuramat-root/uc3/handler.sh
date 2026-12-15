@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# runs the command on uc3, for the uc3 relay (home-modules/heavy-linux/agents)
-# and for the hub (nixos-configurations/anuramat-root/uc3)
+# runs the command on uc3, for the hub, see hub.py
 # no policy on what runs -- only auth and host-pinning
 
 set -euo pipefail

@@ -188,8 +188,8 @@ let
             User is running NixOS, configured by the flake in `/etc/nixos`;
             whenever user refers to "the NixOS configuration", this path is
             implied. Everything is defined there, including your own
-            environment: the sandbox, your SSH access, and the `hostrun`,
-            `uc3ctl` and `agent-sessions` relays (`home-modules/heavy-linux/agents/` and
+            environment: the sandbox, your SSH access, and the `hostrun` and
+            `agent-sessions` relays (`home-modules/heavy-linux/agents/` and
             `nixos-modules/base/agent.nix`). You MAY read it for context; if you
             hit a limitation of your environment, you SHOULD read the relevant
             code to understand exactly what is allowed and how to work around

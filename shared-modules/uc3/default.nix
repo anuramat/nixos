@@ -9,7 +9,7 @@
   ...
 }:
 {
-  lib.uc3 = rec {
+  lib.uc3 = {
     # the ssh settings of the cluster, for the key at IDENTITY
     host = identity: {
       User = "hd_un330";
@@ -57,19 +57,6 @@
         systemd
       ];
       text = builtins.readFile ./login.sh;
-    };
-
-    # runs its arguments, a command, on the cluster, through that master, on
-    # its own stdio, see handler.sh
-    handler = pkgs.writeShellApplication {
-      name = "uc3-handler";
-      inherit (inputs.self.consts) excludeShellChecks;
-      runtimeInputs = [
-        pkgs.coreutils
-        pkgs.openssh
-        login
-      ];
-      text = builtins.readFile ./handler.sh;
     };
 
     # ExecStart of that master, uc3-master.service, which runs with the

@@ -123,15 +123,20 @@ only meaningful on top of `base`.
   (`journalctl -t agent-ssh`) with forwarding disabled. The public half lives
   in `consts.agent.publicKey`, not under `keys/`, because every `*.pub` there
   is authorized for the primary user and `builder`.
-- anuramat-root is the uc3 hub (`nixos-configurations/anuramat-root/uc3`): a
-  user of its own (`consts.uc3.hub`) holds the only unattended session on the
-  cluster, and sshd runs every session of that user through a forced command
-  that passes the client's command on to the cluster, logs it
-  (`journalctl -t uc3-hub`), and keeps the caller's session, which the hub
-  matches to the jobs it submits, off the cluster. It authorizes the agents'
-  key, from the tailnet only. What it shares with the user's own `ssh uc3` on
-  the physical hosts (the cluster's ssh settings, the login, the askpass) is
-  in `shared-modules/uc3`.
+- anuramat-root is the hub of everything unattended on uc3
+  (`nixos-configurations/anuramat-root/uc3`, with a README): a user of its
+  own (`consts.uc3.hub`) holds the only session that logs in by itself, and
+  sshd runs every ssh session of that user through a forced command that
+  passes the client's command on to the cluster and logs it
+  (`journalctl -t uc3-hub`). In a sandbox, `uc3` is that hub, reached with the
+  agents' key; outside, `ssh uc3` is the user's own, straight to the cluster,
+  with a master and a login per host (`home-modules/heavy-linux/agents/uc3`).
+  Both share `shared-modules/uc3`. The hub keeps a snapshot of the queue,
+  with the session that submitted each job, which the caller names and the
+  hub keeps off the cluster.
+- The fleet monitor's remote sections go through anuramat-root too
+  (`nixos-configurations/anuramat-root/fleet`): every host with a monitor
+  pushes its own section there and reads the others', and uc3's, from there.
 - `overlays/default.nix` is applied globally by the base NixOS module, so
   overlay edits can affect system packages, Home Manager, and nixvim.
 - Home Manager activation helpers in `home-modules/base/lib.nix` mutate JSON
@@ -140,7 +145,7 @@ only meaningful on top of `base`.
   the merged value.
 - Agent commands, instruction files, configs and bubblewrap wrappers are
   generated from Nix in `home-modules/heavy-linux/agents`. Commands that reach
-  out of the sandbox (`hostrun`, `uc3ctl`, `agent-sessions`, `agent-send`,
+  out of the sandbox (`hostrun`, `agent-sessions`, `agent-send`,
   `agent-lock`) are relays: `agents.relays.NAME = HANDLER` (`agents/relay/`)
   creates a socket-activated `$XDG_RUNTIME_DIR/NAME.sock`, binds it into every
   sandbox, and logs each call to `journalctl --user -u 'NAME@*'`.

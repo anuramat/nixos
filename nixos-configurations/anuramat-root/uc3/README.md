@@ -1,0 +1,155 @@
+# uc3 hub -- one logged, unattended session on the cluster
+
+bwUniCluster 3.0 (`uc3`) is reached in two ways:
+
+- the user's own `ssh uc3`, `scp`, `rsync` and `sftp`, from the physical
+  hosts, straight to the cluster (see "The user's own ssh");
+- everything unattended -- the sandboxed agents and the fleet monitor --
+  through the hub on anuramat-root, which holds the only session that logs
+  in by itself.
+
+## For the agents
+
+In a sandbox, `uc3` is the hub (`../../../home-modules/heavy-linux/agents/sandbox.nix`):
+
+```sh
+ssh uc3 hostname
+ssh uc3 'echo $HOME'                 # $HOME expands on the cluster
+ssh uc3 'sbatch job.sh'
+ssh uc3 'bash -s' <script.sh
+tar c -C proj . | ssh uc3 'mkdir -p ~/agent/repo && tar x -C ~/agent/repo'
+rsync -a proj/ uc3:agent/repo/
+uc3wait 1234567 1234568              # until the jobs have left the queue
+uc3pull agent/results .              # bulk download over croc
+```
+
+The command is parsed by the cluster's login shell and by nothing else, and
+stdin, stdout and stderr are passed through byte for byte, so this is `ssh
+uc3 COMMAND` in every respect but these:
+
+- there is no pty and no forwarding, so no interactive shell and no `sftp`;
+- a command is cut off after an hour, and 8 run at once, for all hosts
+  together; a ninth is turned away with `busy` (75);
+- a caller that goes away stops its command's local side at once, or within
+  45 seconds if it vanished without a word (the remote command may keep
+  running, as with ssh);
+- the agents don't poll the scheduler (the cluster forbids intervals under 30
+  seconds): `uc3wait JOBID...` waits on the hub's snapshot instead.
+
+What agents are told is the `uc3` skill
+(`../../../home-modules/heavy-linux/agents/skills.nix`).
+
+## Architecture
+
+```
+uc3/
+  default.nix   # the hub user, sshd's forced command, the units, the VPN
+  hub.py        # `uc3-hub serve`: the forced command; `uc3-hub poll`: the poller
+  handler.sh    # runs one command on the cluster, through the master
+```
+
+The hub user (`consts.uc3.hub`) has a user manager of its own (linger).
+`uc3-master.service` is the shared ssh master, started on demand by
+`uc3-login` and never restarted by systemd; `uc3-poll.service` is the poller.
+The cluster's ssh settings, the askpass, `uc3-login` and its breaker are
+shared with the user's own ssh: `shared-modules/uc3`.
+
+sshd runs every session of the hub user through `uc3-hub serve`, whatever the
+client asked for: that arrives as data (`SSH_ORIGINAL_COMMAND`), and goes to
+the cluster as it is. Two variables are accepted from the client:
+`AGENT_SESSION`, the session that the caller says it is, and `UC3_HUB`, a
+request other than a command (`wait`).
+
+## Whose job is it
+
+A sandbox names its session (`HOST:PROJECT:ID`, see
+`home-modules/heavy-linux/agents/sessions`) with every call. The hub keeps
+that to itself: it prefixes the command with one that appends a random token
+and the shell's pid to `~/.cache/uc3-hub/calls` on the cluster. That pid is
+the number of the login session, which Slurm records for every job submitted
+from it (`AllocSID`), also by a background process later on. The poller reads
+the file back and empties it, and matches tokens to sessions, and jobs to
+tokens. Jobs submitted by other jobs, or by the user, have no owner. The
+session is a label, not proof: the caller gives it, and agents can write that
+file.
+
+## The snapshot
+
+The poller fetches `sinfo_t_idle`, the queue and that file in one command:
+every minute while there are jobs or a fleet monitor reads the snapshot,
+every ten minutes otherwise, and once a command has run, but never less than
+30 seconds after the last fetch. A fetch that fails is tried again after a
+minute, then two, up to an hour, unless a command has run since. A refused
+login trips the breaker (`~/.local/state/uc3/login-disabled`), which a human
+has to remove.
+
+The snapshot is `~/.local/state/uc3/status` in the hub user's home, with the
+last fetch's error in `status.err`. The fleet monitor's side (`../fleet`)
+reads it as the primary user, and tells the poller that someone is watching,
+or wants a fetch now, through `/run/uc3`.
+
+## The user's own ssh
+
+On the physical hosts, `ssh uc3` logs in by itself
+(`home-modules/heavy-linux/agents/uc3`): the ssh config runs `uc3-login`
+before every connection to `uc3` (`Match originalhost uc3 exec`), which
+starts that host's own `uc3-master.service`, and ssh then finds the master.
+If the login fails, ssh goes on to connect by itself, and prompts on the
+terminal. `_uc3` is the same host without that hook: the login itself uses
+it. It is also the way to log in by hand: `ssh -o ControlPath=none _uc3`
+prompts on the terminal and joins no master.
+
+## Trust model
+
+- The cluster's credentials (`uc3-key.age`, `uc3-pw.age`, `uc3-totp.age`)
+  belong to the hub user on anuramat-root, and are used nowhere else
+  unattended: `uc3-askpass` answers the prompts only inside
+  `uc3-master.service`, one TOTP serves every command until the connection
+  drops, and the commands themselves run in BatchMode.
+- The agents hold their own key (`secrets/agent.age`), which the hub
+  authorizes from the tailnet only, for the forced command only. A copy of it
+  works until the key is replaced, from any host on the tailnet: that is the
+  price of not having a relay on every host. It yields a shell on the cluster
+  -- anything the account can do there, all of it logged -- but neither the
+  cluster's credentials nor a shell on anuramat-root, nor, without forwarding,
+  the VPN.
+- There is no policy on what runs. The cluster's own limits are the only
+  backstop.
+- The VPN carries nothing but the cluster on this host (`vpn.uhd.routes`).
+
+## Connection loss
+
+The cluster is only reachable through the VPN (`openconnect-uhd.service`),
+whose session expires 24 hours after its login. The master notices a dead
+connection within 45 seconds and exits; until then a command hangs, and ends
+with 255. The next command, or the poller, logs in again, or reports "cluster
+unreachable" while the VPN is still down.
+
+## Logging
+
+`journalctl -t uc3-hub` on anuramat-root has two lines per call, paired by
+the pid: the caller's address, its session (`-` without one), the request and
+the command, then the outcome:
+
+```text
+uc3-hub[PID]: <address> <session> run '<command>'
+uc3-hub[PID]: rc=<code> dur=<seconds>s
+```
+
+Only the command line is logged, not what it reads or writes: a remote shell
+(`ssh uc3 'bash -s' <script.sh`) is one opaque line.
+
+## Verifying
+
+1. On anuramat-root: `openconnect-uhd.service` is up, and
+   `sudo -u uc3 XDG_RUNTIME_DIR=/run/user/$(id -u uc3) systemctl --user status uc3-poll`
+   is active; `~uc3/.local/state/uc3/status` is fresh and `status.err` empty.
+2. In a sandbox: `ssh uc3 hostname` prints a login node and is logged with
+   the session; `ssh -tt uc3` gets no pty; `ssh -L` is refused.
+3. From outside the tailnet, the agents' key is refused.
+4. `ssh uc3 'sbatch --hold -p dev_cpu -t 1 --wrap true'` shows up in
+   `fleet` under uc3 with the session next to it within a minute; `scancel`
+   it, and `uc3wait ID` returns `ID|CANCELLED...|0:0` with status 1.
+5. `ssh uc3 'cat ~/some.bin' | sha256sum` matches the remote file;
+   `ssh uc3 'echo out; echo err >&2' 2>/dev/null` prints only `out`.
+6. With the VPN down: "cluster unreachable", no hang, no prompt.

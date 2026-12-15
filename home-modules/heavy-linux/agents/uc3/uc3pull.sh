@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # uc3pull REMOTE_PATH [LOCAL_DIR=.]
 # Pull a file or directory from uc3 via croc (bypasses the VPN: ~40 MB/s vs
-# ~1 MB/s through the uc3ctl relay), then verify every file's md5 against the
+# ~1 MB/s through ssh), then verify every file's md5 against the
 # remote. REMOTE_PATH is absolute or relative to the cluster home (no trailing
 # slash); the object lands inside LOCAL_DIR under its own basename.
 set -euo pipefail
@@ -15,12 +15,14 @@ sums=$(mktemp) && trap 'rm -f "$sums"' EXIT
 # receiver is never on the cluster's network, and concurrent senders on one
 # login node would share the first one's local relay; prints the sender's PID,
 # then the remote md5 sums
-uc3ctl -t 0 "read -r CROC_SECRET || exit; export CROC_SECRET; nohup ~/.local/bin/croc --yes send --no-local $src </dev/null >/dev/null 2>&1 & echo \$!
+# shellcheck disable=SC2029 # $src and $pid expand here on purpose
+ssh uc3 "read -r CROC_SECRET || exit; export CROC_SECRET; nohup ~/.local/bin/croc --yes send --no-local $src </dev/null >/dev/null 2>&1 & echo \$!
   cd \$(dirname $src) && find \$(basename $src) -type f -exec md5sum {} + | sort -k2" <<<"$code" >"$sums"
 read -r pid <"$sums" && sed -i 1d "$sums"
 mkdir -p "$dst"
 CROC_SECRET=$code croc --yes --out "$dst" || {
-	uc3ctl "kill $pid"
+	# shellcheck disable=SC2029
+	ssh -n uc3 "kill $pid"
 	exit 1
 }
 (cd "$dst" && find "$(basename "$src")" -type f -exec md5sum {} + | sort -k2) | diff - "$sums" \

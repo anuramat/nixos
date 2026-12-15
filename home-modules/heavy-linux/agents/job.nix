@@ -45,12 +45,10 @@ let
       fi
 
       # everything runs as the agent user on the job's host; get there first,
-      # passing just NAME, and the caller's session, if it's in one: its
-      # project is the directory that its sandbox, pid 1 here, was started in
+      # passing just NAME, and the caller's session, if it's in one
       if [[ $(id -un) != ${username} ]]; then
         [[ ''${1-} == *:* ]] || die "$usage"
-        session=$(${config.lib.agents.sessions.id})
-        [ -z "$session" ] || session=$(uname -n):$(basename "$(readlink /proc/1/cwd)"):$session
+        session=$(${config.lib.agents.sessions.address})
         # shellcheck disable=SC2029 # expanded locally on purpose, then %q-quoted
         ssh "''${1%%:*}" "$(printf '%q ' env "JOB_SESSION=$session" job "$sub" "''${opts[@]}" "''${1#*:}" "''${@:2}")" || {
           rc=$?

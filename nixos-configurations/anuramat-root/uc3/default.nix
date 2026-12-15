@@ -25,12 +25,22 @@ let
   inherit (config.lib) uc3;
   inherit (config.users.users.${username}) home;
 
+  handler = pkgs.writeShellApplication {
+    name = "uc3-handler";
+    inherit (inputs.self.consts) excludeShellChecks;
+    runtimeInputs = [
+      pkgs.coreutils
+      pkgs.openssh
+      uc3.login
+    ];
+    text = builtins.readFile ./handler.sh;
+  };
   hub = pkgs.writeShellApplication {
     name = "uc3-hub";
     runtimeInputs = [
       pkgs.coreutils
       pkgs.openssh
-      uc3.handler
+      handler
       uc3.login
     ];
     text = ''

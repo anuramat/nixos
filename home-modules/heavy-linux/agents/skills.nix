@@ -324,6 +324,50 @@ let
             - Right after launching, run `job wait HOST:NAME` with Bash `run_in_background` -- you get notified when it ends. For progress, run `job wait -f HOST:NAME | grep --line-buffered -E 'PATTERN|^job '` in the Monitor tool, filtered to lines you'd act on, e.g. errors and progress (to update the ETA). You MUST NOT poll with foreground `sleep`.
           '');
       };
+      uc3 = {
+        description = "bwUniCluster 3.0 (`uc3`), a Slurm cluster; running commands on it, moving files, and waiting for jobs; read before using it";
+        text =
+          standsFor config.lib.agents.uc3wait
+          + ''
+
+            `ssh uc3 COMMAND` runs COMMAND on a login node of bwUniCluster 3.0,
+            under the user's account, and exits with its status. COMMAND is
+            parsed by the shell there, so quote it to control what expands
+            where: `ssh uc3 'echo $HOME'` expands on the cluster. stdin and
+            stdout are passed through byte for byte. Every command is logged,
+            and so is the session that it comes from.
+
+            - There is no interactive shell: a command is required, and it gets
+              no terminal. For a script, `ssh uc3 'bash -s' <script.sh`.
+            - A command is cut off after an hour, and only 8 run at once, for
+              all sessions together (`busy`: try again later). Anything long
+              MUST be a batch job (`sbatch`), not a command that you wait on.
+            - `sinfo` isn't allowed on this cluster; `sinfo_t_idle` prints the
+              idle nodes per partition.
+            - Files: `rsync -a DIR/ uc3:PATH/` and `ssh uc3 'cat FILE' >FILE`
+              work, at about 1 MB/s. For anything big, use croc, which bypasses
+              that route (~40 MB/s): `uc3pull REMOTE_PATH [LOCAL_DIR]`
+              downloads a file or a directory and verifies it (REMOTE_PATH is
+              absolute or relative to the home there, without a trailing
+              slash; the cluster has `~/.local/bin/croc`); for an upload, run
+              `croc send` here and `croc` on the cluster yourself.
+
+            The cluster forbids polling its scheduler: you MUST NOT run
+            `squeue`, `sacct`, `scontrol` or the like in a loop, and never more
+            often than every 30 seconds. To wait for jobs:
+
+            - `uc3wait JOBID...` returns once none of the jobs is in the queue
+              any more, and prints `JOBID|STATE|EXITCODE` for each; exit 0 means
+              that all of them completed. It asks the hub that every session
+              goes through, which follows the queue anyway, so it costs the
+              cluster nothing.
+            - The user sees the queue too, with your session next to the jobs
+              that you submitted.
+          ''
+          + (for [ "claude" ] ''
+            - Right after submitting, run `uc3wait JOBID...` with Bash `run_in_background` -- you get notified when the jobs are done. You MUST NOT poll with foreground `sleep`.
+          '');
+      };
       profiling = {
         description = "sandbox limits on debuggers, tracers and profilers; read before attaching to a process (py-spy, gdb, strace) or recording call graphs with perf";
         text = ''
