@@ -99,7 +99,9 @@ full hour was missed), which fetches `sinfo_t_idle`, a `---` line, and
 replaced only on success; the last run's stderr is in `status.err`, empty after
 a success. The fleet monitor follows both files and starts the service on
 refresh: `fleet` prints its uc3 section, and `fleet refresh uc3` fetches it
-first.
+first. The section shows the error even before the first snapshot, and says
+that the service failed when systemd couldn't start it, which leaves no error
+in `status.err`.
 
 ## Trust model
 

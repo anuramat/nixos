@@ -77,7 +77,7 @@ let
     {
       # uc3 is fetched hourly by uc3-status.service (see agents/uc3), which a
       # refresh starts early; a failed fetch keeps the snapshot and leaves its
-      # error in status.err
+      # error in status.err, unless systemd couldn't start the service at all
       name = "uc3";
       interval = 10;
       cmd =
@@ -90,10 +90,14 @@ let
           ''
             d=${config.lib.uc3.stateDir}
             [ -z "''${REFRESH-}" ] || systemctl --user start uc3-status.service || :
-            # nothing to show before the first successful fetch
-            [ -e "$d/status" ] || { echo '{}' && exit; }
-            jq -Rs -L ${./.} -f ${./uc3.jq} --argjson at "$(stat -c %Y "$d/status")" \
-              --arg err "$(tail -n 1 "$d/status.err")" "$d/status"
+            err=$(tail -n 1 "$d/status.err" 2>/dev/null) || :
+            [ -n "$err" ] || ! systemctl --user -q is-failed uc3-status.service || err='uc3-status.service failed'
+            # before the first successful fetch there's nothing to show but its error
+            if [ -e "$d/status" ]; then
+              jq -Rs -L ${./.} -f ${./uc3.jq} --argjson at "$(stat -c %Y "$d/status")" --arg err "$err" "$d/status"
+            else
+              jq -n --arg err "$err" '{err: ($err | if . == "" then null end)}'
+            fi
           '';
     }
     {
