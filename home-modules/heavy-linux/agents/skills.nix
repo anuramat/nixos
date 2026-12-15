@@ -335,7 +335,8 @@ let
         '';
       };
       zotero = {
-        description = "read the user's Zotero library: collections, items and PDFs; use when the user mentions Zotero, their papers or their library";
+        description = "read the user's Zotero library (collections, items and PDFs) and add items to it in bulk; use when the user mentions Zotero, their papers or their library";
+        files."add.js" = ./zotero-add.js;
         text = standsFor config.lib.agents.zotero + ''
 
           The Zotero data directory `~/Zotero` is bound read-only: PDFs are in
@@ -379,6 +380,45 @@ let
           `deletedCollections` together with all their subcollections, whether
           or not those are listed too; `zotero-db` itself (`cat` it) does this
           with a recursive query.
+
+          ## Adding items
+
+          You can't write to the library: the data directory is read-only and
+          Zotero isn't reachable from the sandbox. To add items in bulk, fill
+          in a copy of `add.js` from this skill's directory and give it to the
+          user, who selects the target collection in Zotero and pastes the
+          script into Tools -> Developer -> Run JavaScript. It looks
+          identifiers up the way "Add Item by Identifier" does, which is close
+          to saving each paper through the browser plugin:
+
+          - an arXiv ID gets the latest PDF and a snapshot of the abstract
+            page; if arXiv records a published DOI, the item becomes a journal
+            article
+          - a DOI gets a local PDF, or else an open-access PDF if Zotero finds
+            one
+          - identifiers that failed are returned at the end; there is no
+            duplicate check, so a rerun MUST list only those
+
+          Before filling in the lists:
+
+          - leave out what the library already has. The database on this host
+            can be stale, while `storage/` is synced: files there that are
+            newer than `select max(dateModified) from items` belong to items
+            added on another host, so match titles against the
+            `AUTHOR - YEAR - TITLE.pdf` names there too
+          - check every identifier against its source (arXiv API, Crossref): a
+            wrong one silently adds a different paper
+
+          Local PDFs MUST be readable by the user on the host where they run
+          the script: a path in their own files, or a directory you create
+          under `/home/agent/shared` on that host over ssh (see the `jobs`
+          skill).
+
+          The script calls Zotero internals, last checked against Zotero
+          10.0.10. After a major upgrade, you MUST check that
+          `addItemsFromIdentifier` in `chrome/content/zotero/lookup.js` still
+          makes the same calls; the file is in `lib/app/omni.ja`, a zip, in
+          the store path of the `zotero` command.
         '';
       };
       decision-model = {
