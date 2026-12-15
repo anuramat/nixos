@@ -110,7 +110,10 @@ in
           "Alt t" = newTab;
           "Alt i" = "GoToPreviousTab";
           "Alt o" = "GoToNextTab";
-          "Alt Tab" = "ToggleTab";
+          # the next pane that needs attention, in any session
+          "Alt Tab" = "GoToNextAttention";
+          # the inbox: the panes of every session, by what they report
+          "Alt s" = "ToggleSessionCard";
           "Alt p" = "NewPane";
           "Alt w" = "ToggleFloatingPanes";
           "Alt =" = "Resize Increase";
