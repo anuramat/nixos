@@ -51,8 +51,10 @@ let
   # user's last ones; a prompt doesn't wait for that: its title is made in
   # the background, and set with the next prompt; the titles made so far are
   # kept in the session's directory next to its transcript, in `titles`,
-  # where the last one is yet to be set; a title that isn't one of them was
-  # set with /rename, and stays
+  # where the last one is yet to be set; /clear starts a session with the
+  # title of the one that it cleared, so a title made in any session of the
+  # project counts; a title that isn't one of them was set with /rename, and
+  # stays
   title = pkgs.writeShellApplication {
     name = "claude-title";
     runtimeInputs = with pkgs; [
@@ -69,7 +71,7 @@ let
       titles=''${transcript%.jsonl}/titles
       # the hook's input has the session's title only if it was set
       current=$(jq -r '.session_title // empty' <<<"$hook")
-      [ -z "$current" ] || grep -qsxF -- "$current" "$titles" || exit 0
+      [ -z "$current" ] || grep -qsxF -- "$current" "''${transcript%/*}"/*/titles || exit 0
       [ ! -s "$titles" ] || tail -n 1 "$titles" |
         jq -R '{hookSpecificOutput: {hookEventName: "UserPromptSubmit", sessionTitle: .}}'
       mkdir -p "''${titles%/*}"
