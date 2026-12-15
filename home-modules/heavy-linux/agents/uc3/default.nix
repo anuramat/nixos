@@ -14,7 +14,7 @@ let
       text = builtins.readFile file;
     };
 
-  handler = mkScript "uc3-handler" ./handler.sh (
+  login = mkScript "uc3-login" ./login.sh (
     with pkgs;
     [
       coreutils
@@ -23,6 +23,11 @@ let
       systemd
     ]
   );
+  handler = mkScript "uc3-handler" ./handler.sh [
+    pkgs.coreutils
+    pkgs.openssh
+    login
+  ];
   uc3ctl = mkScript "uc3ctl" ./shim.sh [
     pkgs.coreutils
     config.lib.agents.relayClient
@@ -53,6 +58,10 @@ in
     uc3pull
   ];
 
+  # `ssh uc3` logs in by itself: ssh runs this before it looks for the master
+  programs.ssh.settings.uc3-login.header =
+    "Match originalhost uc3 exec \"STATE_DIRECTORY=${config.lib.uc3.stateDir} ${lib.getExe login}\"";
+
   # timeout caps a call at an hour, and passes the relay's SIGTERM on to
   # everything the handler started
   agents.relays.uc3 = "${lib.getExe' pkgs.coreutils "timeout"} 3600 ${lib.getExe handler}";
@@ -70,7 +79,7 @@ in
             "SSH_ASKPASS=${config.home.profileDirectory}/bin/uc3-askpass"
             "SSH_ASKPASS_REQUIRE=force"
           ];
-          ExecStart = "${lib.getExe pkgs.openssh} -o ConnectTimeout=15 -fN uc3";
+          ExecStart = "${lib.getExe pkgs.openssh} -o ConnectTimeout=15 -fN _uc3";
           # the broker reads this to tell a refused login from an unreachable cluster
           StandardError = "truncate:%S/uc3/login.err";
           StateDirectory = "uc3";

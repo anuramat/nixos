@@ -58,8 +58,9 @@ are unsupported: they can leave the remote shell waiting for input.
 
 ```
 uc3/
-  default.nix   # uc3ctl and uc3pull packages, the relay's handler, ssh master and uc3-status units, state dir
+  default.nix   # uc3ctl and uc3pull packages, the relay's handler, ssh master and uc3-status units, the ssh login hook, state dir
   handler.sh    # host side; one instance per connection
+  login.sh      # installed as uc3-login; brings the ssh master up, for the handler and for `ssh uc3`
   shim.sh       # installed as uc3ctl; agent + human entry point
   uc3pull.sh    # installed as uc3pull; croc-based bulk download with md5 verification
   status.sh     # run by uc3-status.service; hourly partition/job snapshot
@@ -74,10 +75,21 @@ upload), and execs the relay's client, which connects to
 stdin/stdout/stderr attached (`SCM_RIGHTS`), and exits with the status it gets
 back. systemd accepts each connection (`Accept=yes`) and runs one relay
 receiver per connection, which logs the command and outcome, and runs
-`uc3-handler` on the caller's stdio, under `timeout`; the handler makes sure
-the shared ssh master (`uc3-master.service`: started on demand, never
-restarted by systemd) is up, then runs `ssh uc3 <args>` through it in
-BatchMode, on the caller's stdin and on pipes to its stdout and stderr.
+`uc3-handler` on the caller's stdio, under `timeout`; the handler has
+`uc3-login` make sure the shared ssh master (`uc3-master.service`: started on
+demand, never restarted by systemd) is up, then runs `ssh _uc3 <args>` through
+it in BatchMode, on the caller's stdin and on pipes to its stdout and stderr.
+
+## Plain ssh
+
+Outside the sandbox, `ssh uc3` logs in the same way, and so do `scp`, `rsync`
+and `sftp`: the ssh config runs `uc3-login` before every connection to `uc3`
+(`Match originalhost uc3 exec`), and ssh then finds the master. If the login
+fails, ssh goes on to connect by itself, and prompts on the terminal.
+
+`_uc3` is the same host without that hook: the login itself uses it, and so
+does the handler. It is also the way to log in by hand:
+`ssh -o ControlPath=none _uc3` prompts on the terminal and joins no master.
 
 ## Status snapshot
 
@@ -196,8 +208,7 @@ These live outside this directory; the relay depends on them:
   `ServerAliveInterval 15`, `ServerAliveCountMax 2`,
   `NumberOfPasswordPrompts 1`, `IdentityFile` (the `uc3-key` secret), the
   cluster's host key (`GlobalKnownHostsFile`: the askpass can't confirm an
-  unknown one), plus the interactive `uc3` script (which cannot authenticate
-  from inside the sandbox).
+  unknown one), and its alias `_uc3`.
 - agenix secrets `uc3-key.age`, `uc3-pw.age`, `uc3-totp.age` and the
   `uc3-askpass` helper.
 

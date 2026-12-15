@@ -17,9 +17,23 @@ let
       esac
     '';
   };
-  uc3 = pkgs.writeShellApplication {
-    name = "uc3";
-    text = "SSH_ASKPASS=${lib.getExe uc3-askpass} SSH_ASKPASS_REQUIRE=force ssh uc3";
+  uc3Host = {
+    User = "hd_un330";
+    HostName = "bwunicluster.scc.kit.edu";
+    # pinned: the askpass can't confirm an unknown host key
+    GlobalKnownHostsFile = "${pkgs.writeText "uc3-known-hosts" "bwunicluster.scc.kit.edu ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAJLooTDXEjI3ISClImZjaEhqTdgZ6ZRXOcNeXSjI3lI"}";
+    # shared by the hosts: the cluster's registry expires a key for good
+    IdentityFile = config.lib.secrets.uc3-key.path;
+    ControlMaster = "auto";
+    ControlPath = "~/.ssh/cm-%r@%h-%p";
+    ControlPersist = "yes";
+    # drops a master whose connection died, e.g. with the VPN session
+    ServerAliveInterval = 15;
+    ServerAliveCountMax = 2;
+    # the askpass mints the same TOTP for a whole window: a second prompt
+    # can only replay it, which the cluster counts as a failed attempt
+    NumberOfPasswordPrompts = 1;
+    WarnWeakCrypto = "no";
   };
   # NOTE hosts without an alias are explicitly listed for `wishlist`
   sshHosts =
@@ -70,10 +84,7 @@ in
     ./zellij.nix
   ];
 
-  home.packages = [
-    uc3
-    uc3-askpass
-  ];
+  home.packages = [ uc3-askpass ];
 
   programs.ssh = {
     enable = true;
@@ -82,24 +93,10 @@ in
       sshHosts
       // bgHosts
       // {
-        uc3 = {
-          User = "hd_un330";
-          HostName = "bwunicluster.scc.kit.edu";
-          # pinned: the askpass can't confirm an unknown host key
-          GlobalKnownHostsFile = "${pkgs.writeText "uc3-known-hosts" "bwunicluster.scc.kit.edu ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAJLooTDXEjI3ISClImZjaEhqTdgZ6ZRXOcNeXSjI3lI"}";
-          # shared by the hosts: the cluster's registry expires a key for good
-          IdentityFile = config.lib.secrets.uc3-key.path;
-          ControlMaster = "auto";
-          ControlPath = "~/.ssh/cm-%r@%h-%p";
-          ControlPersist = "yes";
-          # drops a master whose connection died, e.g. with the VPN session
-          ServerAliveInterval = 15;
-          ServerAliveCountMax = 2;
-          # the askpass mints the same TOTP for a whole window: a second prompt
-          # can only replay it, which the cluster counts as a failed attempt
-          NumberOfPasswordPrompts = 1;
-          WarnWeakCrypto = "no";
-        };
+        uc3 = uc3Host;
+        # uc3 without the login that agents/uc3 puts before it: for that login
+        # itself, and for logging in by hand
+        "Match originalhost _uc3" = uc3Host;
       };
   };
 
