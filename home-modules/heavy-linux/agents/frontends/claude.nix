@@ -51,10 +51,10 @@ let
   # user's last ones; a prompt doesn't wait for that: its title is made in
   # the background, and set with the next prompt; the titles made so far are
   # kept in the session's directory next to its transcript, in `titles`,
-  # where the last one is yet to be set; /clear starts a session with the
-  # title of the one that it cleared, so a title made in any session of the
-  # project counts; a title that isn't one of them was set with /rename, and
-  # stays
+  # where the last one is yet to be set; a title that isn't one of them was
+  # set with /rename, and stays, until /clear: that starts a session with the
+  # title of the one that it cleared, which this hook, for SessionStart too,
+  # puts in `titles`
   title = pkgs.writeShellApplication {
     name = "claude-title";
     runtimeInputs = with pkgs; [
@@ -71,10 +71,14 @@ let
       titles=''${transcript%.jsonl}/titles
       # the hook's input has the session's title only if it was set
       current=$(jq -r '.session_title // empty' <<<"$hook")
-      [ -z "$current" ] || grep -qsxF -- "$current" "''${transcript%/*}"/*/titles || exit 0
+      mkdir -p "''${titles%/*}"
+      if [ "$(jq -r .hook_event_name <<<"$hook")" = SessionStart ]; then
+        [ -z "$current" ] || printf '%s\n' "$current" >"$titles"
+        exit
+      fi
+      [ -z "$current" ] || grep -qsxF -- "$current" "$titles" || exit 0
       [ ! -s "$titles" ] || tail -n 1 "$titles" |
         jq -R '{hookSpecificOutput: {hookEventName: "UserPromptSubmit", sessionTitle: .}}'
-      mkdir -p "''${titles%/*}"
       system='You name the sessions of a coding agent. The user message holds the prompts that a user sent to the agent in one session, oldest first, each in <prompt> tags. Reply with a title that says what the session is about now, in 2 to 6 words, like "Fix flaky darktable benchmark": if the subject has changed, name only the latest one; a short reply or a side question does not change it. Reply with the title only, on one line, without quotes, a colon or a period.'
       # claude waits for whatever holds the hook's output
       (
@@ -96,18 +100,19 @@ let
     '';
   };
 
+  titleHook.hooks = [
+    {
+      command = lib.getExe title;
+      type = "command";
+    }
+  ];
+
   hooks = agents.sessions.withHooks {
-    SessionStart = [ agents.sessions.waiter ];
-    UserPromptSubmit = [
-      {
-        hooks = [
-          {
-            command = lib.getExe title;
-            type = "command";
-          }
-        ];
-      }
+    SessionStart = [
+      agents.sessions.waiter
+      (titleHook // { matcher = "clear"; })
     ];
+    UserPromptSubmit = [ titleHook ];
     Stop = [
       notify.stop
       agents.sessions.waiter
