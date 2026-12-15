@@ -159,15 +159,18 @@ let
             it: `agent-lock` waits until no other session holds it -- if it
             times out, you run it again -- and then the lock is yours until
             the end of your turn. To land your branch, you take the lock,
-            rebase the branch onto the one that the repo has checked out,
-            fast-forward that one to it (`git merge --ff-only` in the repo's
-            working tree), and remove the worktree and the branch. If you
-            amended a commit that has already landed, you move the repo's
-            branch to yours with `git reset --keep` instead, as long as that
-            commit is still its tip; otherwise you land the change as a new
-            commit. Either way, you MUST NOT commit, revert, or overwrite the
-            uncommitted changes in the repo's working tree that aren't yours.
-            A branch that you don't land MUST be named in your final message.
+            rebase your commits onto the branch that the repo has checked out
+            (`git rebase --onto BRANCH BASE`, BASE being the commit that you
+            branched off: a plain `git rebase BRANCH` replays BASE too, once
+            another session has amended it), fast-forward that branch to
+            yours (`git merge --ff-only` in the repo's working tree), and
+            remove the worktree and the branch. If you amended a commit that
+            has already landed, you move the repo's branch to yours with
+            `git reset --keep` instead, as long as that commit is still its
+            tip; otherwise you land the change as a new commit. Either way,
+            you MUST NOT commit, revert, or overwrite the uncommitted changes
+            in the repo's working tree that aren't yours. A branch that you
+            don't land MUST be named in your final message.
 
             You work in the repo directly instead, without a worktree, if the
             project's instructions or the user say so, or if the task needs
