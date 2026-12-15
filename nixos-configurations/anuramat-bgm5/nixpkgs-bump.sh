@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Bumps the `nixpkgs` input of the flake repo at $1, builds every host,
-# points the `nixpkgs-bump` branch at the bump commit, and fast-forwards the
-# checked out branch to it. All work happens in a throwaway worktree, so
-# concurrent edits in the checkout are safe: if the branch moved or flake.lock
-# is dirty, the fast-forward is skipped and the bump waits on `nixpkgs-bump`.
+# Bumps the `nixpkgs` input of the flake repo at $1, builds every host, and
+# fast-forwards the checked out branch to the bump commit. All work happens in
+# a throwaway worktree, so concurrent edits in the checkout are safe: if the
+# branch moved or flake.lock is dirty, the fast-forward is skipped and the bump
+# waits on the `nixpkgs-bump` branch, which is deleted once a bump is merged.
 # Build results are kept as GC roots in $2.
 set -euo pipefail
 
@@ -48,11 +48,12 @@ done
 
 # the pre-commit config is an untracked symlink, absent in the worktree
 git commit --quiet --no-verify -m 'flake: bump nixpkgs (auto)' flake.lock
-# always the latest built bump: merged into the branch, or waiting to be
+# always the latest built bump, while it waits to be merged
 git branch --force nixpkgs-bump
 
 # --ff-only refuses if the branch moved since $base or flake.lock is dirty
 if git -C "$repo" merge --quiet --ff-only nixpkgs-bump 2>"$log"; then
+	git branch --quiet --delete nixpkgs-bump
 	notify "merged $(git -C "$repo" rev-parse --short HEAD); built all hosts"
 else
 	notify "built all hosts, but couldn't fast-forward; merge the nixpkgs-bump branch" log
