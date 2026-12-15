@@ -24,3 +24,17 @@ find "$(git rev-parse --git-path hooks)" -mindepth 1 -maxdepth 1 ! -name '*.samp
 $ branch: git branch --format='%(refname:short)'
 $ remote: git remote
 $ merge: git log --merges --oneline --- --column 1 --delimiter '\s+'
+
+% github
+
+# clone a repo (OWNER/NAME) into ghq, and cd to it
+gh repo clone <repo> "$(ghq root)/github.com/<repo>" && cd "$_"
+
+# fork a repo (OWNER/NAME), clone the fork into ghq, and cd to it
+mkdir -p "$(ghq root)/github.com/$(gh api user -q .login)" && cd "$_" && gh repo fork <upstream> --default-branch-only --clone && cd "$(basename <upstream>)"
+
+# create a repo in ghq and on GitHub, without issues, wiki and projects, and cd to it
+cd "$(ghq create <name>)" && git commit --allow-empty -m init && gh repo create --<visibility> --disable-issues --disable-wiki --push --source . && gh repo set-default && gh repo edit --enable-projects=false
+
+$ repo: gh repo list --- --column 1 --delimiter '\t'
+$ visibility: printf '%s\n' private public
