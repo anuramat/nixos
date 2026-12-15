@@ -65,8 +65,9 @@ static/        css, images
   medium photo, read from its headers on every request; the same size, as
   the `--r` ratio, lays the previews out in justified rows (`main.css`):
   equal heights within a row, no cropping. Full-size photos are
-  only for downloads: the zips, the album links ("save link as"), and the
-  lightbox's download button.
+  for downloads (the zips, the album links ("save link as"), and the
+  lightbox's download button) and for the lightbox's full size button,
+  which loads one in place of the current slide's medium photo.
 
 ## Configuration
 

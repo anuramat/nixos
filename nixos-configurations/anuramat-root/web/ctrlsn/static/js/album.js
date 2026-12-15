@@ -30,5 +30,26 @@ lightbox.on("uiRegister", () => {
       pswp.on("change", () => (el.href = pswp.currSlide.data.element.href));
     },
   });
+  lightbox.pswp.ui.registerElement({
+    name: "fullsize",
+    title: "Full size",
+    order: 9,
+    isButton: true,
+    html: {
+      isCustomSVG: true,
+      inner:
+        '<path d="M8 11h2v4h3v-4h2v10h-2v-4h-3v4H8Zm9 0h3.5a4.5 5 0 0 1 0 10H17Zm2 2v6h1.5a2.5 3 0 0 0 0-6Z" id="pswp__icn-fullsize"/>',
+      outlineID: "pswp__icn-fullsize",
+    },
+    onClick: (_, el, pswp) => {
+      const { content } = pswp.currSlide;
+      const a = content.data.element;
+      // in place, keeping the zoom; the attribute is for the slides created
+      // later
+      a.dataset.pswpSrc = content.data.src = a.href;
+      content.loadImage();
+      pswp.ui.updatePreloaderVisibility();
+    },
+  });
 });
 lightbox.init();
