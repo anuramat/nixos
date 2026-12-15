@@ -8,8 +8,9 @@
       finder.overrides = "--no-keep-right --select-1";
     };
   };
-  # ctrl-g, the widget's own key, is zellij's unlock key
+  # ctrl-g, the widget's own key, is zellij's unlock key;
+  # unquoted, bash expands every & in the snippet to the query it replaces
   programs.bash.initExtra = ''
-    eval "$(navi widget bash | sed 's/\\C-g/\\eg/')"
+    eval "$(navi widget bash | sed -e 's/\\C-g/\\eg/' -e 's|/\$replacement}|/"$replacement"}|')"
   '';
 }
