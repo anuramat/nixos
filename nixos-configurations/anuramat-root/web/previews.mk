@@ -14,7 +14,7 @@ previews: $(PREVIEW_FILES) $(MEDIUM_FILES)
 $(PREVIEW_DIR)/%: $(INPUT_DIR)/%
 	echo generating preview for "$<"
 	mkdir -p $(dir $@)
-	@magick@ "$<" -auto-orient -thumbnail x256 "$@"
+	@magick@ "$<" -auto-orient -thumbnail x256 -quality 85 "$@"
 $(MEDIUM_DIR)/%: $(INPUT_DIR)/%
 	echo generating medium size for "$<"
 	mkdir -p $(dir $@)
