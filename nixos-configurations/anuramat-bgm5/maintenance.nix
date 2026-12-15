@@ -18,9 +18,6 @@ let
     ];
     text = builtins.readFile ./nixpkgs-bump.sh;
   };
-  nixpkgs-cves = pkgs.writers.writePython3Bin "nixpkgs-cves" {
-    flakeIgnore = [ "E501" ]; # black owns line length
-  } ./nixpkgs-cves.py;
 in
 {
   systemd = {
@@ -33,20 +30,6 @@ in
           User = username;
           StateDirectory = "nixpkgs-bump";
           ExecStart = "${lib.getExe nixpkgs-bump} /etc/nixos /var/lib/nixpkgs-bump";
-        };
-        # report new security tracker issues that affect the freshly built bump
-        onSuccess = [ "nixpkgs-cves.service" ];
-      };
-      nixpkgs-cves = {
-        path = [
-          config.nix.package
-          hm.lib.tgfy.package
-        ];
-        serviceConfig = {
-          Type = "oneshot";
-          User = username;
-          StateDirectory = "nixpkgs-cves";
-          ExecStart = "${lib.getExe nixpkgs-cves} /var/lib/nixpkgs-cves /var/lib/nixpkgs-bump ${config.system.nixos.release}";
         };
       };
     };
