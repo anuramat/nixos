@@ -110,6 +110,12 @@ let
     '';
   };
 
+  # jq: the hook output that adds the message in `.` to the agent's context on
+  # EVENT, a jq expression, and shows it to the user, see the option
+  context =
+    event:
+    "{${lib.optionalString config.agents.showHookMessages "systemMessage: ., "}hookSpecificOutput: {hookEventName: ${event}, additionalContext: .}}";
+
   # `agent-session-hook EVENT`, run by the agent's hooks with their input on
   # stdin; `agent-session-hook wait` is the waiter: it exits with 2 and the
   # messages on stderr once there are some
@@ -159,9 +165,9 @@ let
         jq -e '.agent_id | not' >/dev/null || exit 0
         messages=$(take)
         [ -n "$messages" ] || exit 0
-        jq -n --arg event "$1" --arg messages "$messages" 'if $event == "Stop"
-          then {decision: "block", reason: $messages}
-          else {hookSpecificOutput: {hookEventName: $event, additionalContext: $messages}} end'
+        jq -n --arg event "$1" --arg messages "$messages" '$messages | if $event == "Stop"
+          then {decision: "block", reason: .}
+          else ${context "$event"} end'
         ;;
       esac
     '';
@@ -186,58 +192,72 @@ let
       ]);
 in
 {
-  lib.agents.sessions = {
-    # the probe, and the directory with its jq module, for jq's -L
-    inherit probe;
-    jq = ./.;
-    # for claude's SessionStart and Stop, which start it again once it has
-    # exited: a matcher group that wakes an idle session with its messages;
-    # the timeout, which it's killed at, is a week; rewakeSummary and
-    # rewakeMessage, undocumented fields, are what the user sees and what
-    # the messages are prefixed with for the model, instead of "Stop hook
-    # feedback"
-    waiter.hooks = [
-      {
-        command = "${lib.getExe hook} wait";
-        type = "command";
-        asyncRewake = true;
-        timeout = 604800;
-        rewakeSummary = "Message from another agent";
-        rewakeMessage = "Message from another agent:";
-      }
-    ];
-    # an agent's hooks (event -> matcher groups, as claude and codex take
-    # them), plus the ones that sessions need
-    withHooks =
-      agentHooks:
-      lib.zipAttrsWith (_: lib.concatLists) [
-        agentHooks
-        hooks
+  options.agents.showHookMessages = lib.mkOption {
+    type = lib.types.bool;
+    default = true;
+    description = ''
+      whether the messages that the hooks add to an agent's context (that the
+      repo is busy, the ones from other sessions) are also shown to the user,
+      as warnings in the agent's interface; the agents show the ones that come
+      at the end of a turn either way
+    '';
+  };
+
+  config = {
+    lib.agents.sessions = {
+      # the probe, and the directory with its jq module, for jq's -L
+      inherit probe;
+      jq = ./.;
+      # for claude's SessionStart and Stop, which start it again once it has
+      # exited: a matcher group that wakes an idle session with its messages;
+      # the timeout, which it's killed at, is a week; rewakeSummary and
+      # rewakeMessage, undocumented fields, are what the user sees and what
+      # the messages are prefixed with for the model, instead of "Stop hook
+      # feedback"
+      waiter.hooks = [
+        {
+          command = "${lib.getExe hook} wait";
+          type = "command";
+          asyncRewake = true;
+          timeout = 604800;
+          rewakeSummary = "Message from another agent";
+          rewakeMessage = "Message from another agent:";
+        }
       ];
-  };
+      # an agent's hooks (event -> matcher groups, as claude and codex take
+      # them), plus the ones that sessions need
+      withHooks =
+        agentHooks:
+        lib.zipAttrsWith (_: lib.concatLists) [
+          agentHooks
+          hooks
+        ];
+    };
 
-  # `busyHook DIR`: a matcher group for the UserPromptSubmit hook, shared by
-  # claude and codex, which add its output to the prompt: says that the repo
-  # is busy if another session started in DIR is in the middle of a turn; DIR
-  # is a shell word, with the hook's input in $hook
-  lib.agents.busyHook = dir: {
-    hooks = [
-      {
-        command = # bash
-          ''
-            hook=$(cat)
-            agent-sessions | jq -rn --arg dir ${dir} '
-              select(any(inputs; .cwd == $dir and (.state | IN("working", "blocked"))))
-              | "The repo is busy: another agent session, started in the same directory, is in the middle of a turn."'
-          '';
-        type = "command";
-      }
+    # `busyHook DIR`: a matcher group for the UserPromptSubmit hook, shared by
+    # claude and codex, which add its message to the prompt: says that the repo
+    # is busy if another session started in DIR is in the middle of a turn; DIR
+    # is a shell word, with the hook's input in $hook
+    lib.agents.busyHook = dir: {
+      hooks = [
+        {
+          command = # bash
+            ''
+              hook=$(cat)
+              agent-sessions | jq -n --arg dir ${dir} '
+                select(any(inputs; .cwd == $dir and (.state | IN("working", "blocked"))))
+                | "The repo is busy: another agent session, started in the same directory, is in the middle of a turn."
+                | ${context ''"UserPromptSubmit"''}'
+            '';
+          type = "command";
+        }
+      ];
+    };
+
+    home.packages = [
+      (client "agent-sessions" "")
+      (client "agent-send" ''send "$@"'')
     ];
+    agents.relays.agent-sessions = lib.getExe handler;
   };
-
-  home.packages = [
-    (client "agent-sessions" "")
-    (client "agent-send" ''send "$@"'')
-  ];
-  agents.relays.agent-sessions = lib.getExe handler;
 }
