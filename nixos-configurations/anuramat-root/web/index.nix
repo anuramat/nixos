@@ -17,7 +17,7 @@ in
       root = domain;
     }
   ];
-  # photos are uploaded by `just -g photos`, then its `make` in /var/www generates the smaller sizes;
+  # photos are uploaded by the photo cheat in navi, then its `make` in /var/www generates the smaller sizes;
   # world-readable, since the service runs as a dynamic user
   systemd.tmpfiles.rules = [
     "d /var/www/photo/fullsize 0755 ${username} users -"

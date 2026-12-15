@@ -32,3 +32,8 @@ ssh -t r 'echo SIGNUPS_ALLOWED=true | sudo tee /run/vaultwarden-signups.env && p
 
 # forbid vaultwarden signups again
 ssh -t r 'sudo systemctl revert vaultwarden && sudo systemctl restart vaultwarden'
+
+# publish an album on ctrl.sn
+rsync -aP "<dir>" r:/var/www/photo/fullsize/ && ssh r make -C /var/www
+
+$ dir: find . -mindepth 1 -maxdepth 1 -type d -printf '%f\n'

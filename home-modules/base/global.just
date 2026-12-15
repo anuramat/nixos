@@ -33,11 +33,3 @@ grm query="":
     read -rsn1 -p $'delete? (y/*):\n' choice
     [ "$choice" = y ] || exit 0
     xargs -I{} bash -c 'yes | ghq rm {} 2>/dev/null' <<<"$repos"
-
-# publish photos on ctrl.sn
-[group('server')]
-[no-cd]
-[positional-arguments]
-photos +files:
-    rsync -rP --chmod=D755,F644 "$@" r:/var/www/photo/fullsize/
-    ssh r make -C /var/www
