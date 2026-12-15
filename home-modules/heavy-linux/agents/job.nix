@@ -1,12 +1,19 @@
 # long-running jobs, run as the agent user under `systemd-run --user`, so they
 # outlive sandboxed sessions and show up in the fleet monitor; every command runs on
 # the job's host over ssh, even when it's this one; the job's dir
-# /home/agent/shared/jobs/NAME on HOST holds `log` and `result`, plus `desc`
-# and `eta` (seconds since the epoch), shown by the fleet monitor, and `work`,
+# /home/agent/shared/jobs/NAME on HOST holds `log` and `result`, plus `desc`,
+# `eta` (seconds since the epoch) and `owner` (the session that ran it, see
+# sessions/, as HOST:PROJECT:ID; none for a job run outside of one), shown by
+# the fleet monitor, and `work`,
 # the working dir, staged by the caller (e.g. `rsync ... HOST:DIR/work`) or
 # created by `job run`; CMD gets a dir of its own, so that its files (e.g. a
 # `nix build` out-link named `result`) can't clobber job's
-{ pkgs, inputs, ... }:
+{
+  config,
+  pkgs,
+  inputs,
+  ...
+}:
 let
   inherit (inputs.self.consts.agent) username sharedDir;
   # the ExecStopPost; a script, since systemd saves a transient unit with every
@@ -38,11 +45,14 @@ let
       fi
 
       # everything runs as the agent user on the job's host; get there first,
-      # passing just NAME
+      # passing just NAME, and the caller's session, if it's in one: its
+      # project is the directory that its sandbox, pid 1 here, was started in
       if [[ $(id -un) != ${username} ]]; then
         [[ ''${1-} == *:* ]] || die "$usage"
+        session=$(${config.lib.agents.sessions.id})
+        [ -z "$session" ] || session=$(uname -n):$(basename "$(readlink /proc/1/cwd)"):$session
         # shellcheck disable=SC2029 # expanded locally on purpose, then %q-quoted
-        ssh "''${1%%:*}" "$(printf '%q ' job "$sub" "''${opts[@]}" "''${1#*:}" "''${@:2}")" || {
+        ssh "''${1%%:*}" "$(printf '%q ' env "JOB_SESSION=$session" job "$sub" "''${opts[@]}" "''${1#*:}" "''${@:2}")" || {
           rc=$?
           ((rc != 255)) || rc=4 # ssh itself failed
           exit "$rc"
@@ -75,6 +85,7 @@ let
         [ ! -e "$D/result" ] || die "$D/result exists, the job already ran"
         printf '%s\n' "$desc" >"$D/desc"
         [ -z "$eta" ] || echo "$eta" >"$D/eta"
+        [ -z "''${JOB_SESSION-}" ] || printf '%s\n' "$JOB_SESSION" >"$D/owner"
         # without --expand-environment=no, systemd would expand $VARs in CMD;
         # append, since ExecStopPost reopens the log;
         # Type=exec: return once CMD runs, not right after the fork, so that

@@ -1,6 +1,7 @@
 # fleet-probe's lines (read with -R) -> a host section: power profile, battery,
 # an awake dGPU (`dgpu(vm)` while passed through to a VM) and zellij sessions
-# in the header; jobs, then a `dgpu` row with the processes that use the
+# in the header; jobs, each with the session that ran it, if one did, as
+# HOST:PROJECT:ID, then a `dgpu` row with the processes that use the
 # awake dGPU as its children, then a row per directory that sandboxed sessions
 # were started in: its name, the project, in the title color while one of them
 # is working or blocked, with a row per session as its children: its id (`-`
@@ -48,6 +49,8 @@ def state($mark): {
         {since: ($now - (.[1] | etime))},
         # empty without an ETA, to keep the description in its column
         (.[2] | if . == "" then {text: ""} else {until: tonumber} end),
+        # the session that ran it; likewise
+        {text: .[4], style: "outline"},
         (.[3] | select(. != "") | {text: ., style: "on_surface_variant", width: 50})
       ]}]
       + ([kind("gpuproc") | {cells: [{text: .[0], style: "on_surface_variant"}]}]

@@ -15,9 +15,10 @@ in
     lib.agents.notify = config.lib.ntfy.send "notify" "desktop-${osConfig.networking.hostName}";
     home.packages = lib.mkIf (osConfig != null) [ config.lib.agents.notify ];
     # `notifyHooks AGENT { dir, name }`: hook matcher groups, shared by claude
-    # and codex, that notify with the title "AGENT(HOST:DIR): NAME"; DIR is a
+    # and codex, that notify with the title "AGENT(HOST:DIR:ID): NAME"; DIR is a
     # shell word and NAME an optional shell command, both with the hook's
-    # input in $hook; unlike the agents' built-in notifications, they don't
+    # input in $hook, and ID the session's, see ../sessions, left out without
+    # one; unlike the agents' built-in notifications, they don't
     # depend on terminal focus:
     # - `ask JQ`: the body is JQ applied to the hook's input, cut to stay
     #   under ntfy's size limit
@@ -40,9 +41,10 @@ in
                   hook=$(cat)
                   ${guard}
                   dir=${dir}
+                  id=$(${config.lib.agents.sessions.id})
                   name=$(${name})
                   printf '%s' "$hook" | jq -r '(${jqMessage})[:500]' |
-                    notify -t "${agent}($(uname -n):''${dir##*/})''${name:+: $name}"
+                    notify -t "${agent}($(uname -n):''${dir##*/}''${id:+:$id})''${name:+: $name}"
                 '';
               type = "command";
             }

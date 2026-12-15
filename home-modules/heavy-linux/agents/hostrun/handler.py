@@ -15,7 +15,9 @@ from systemd import journal
 # questions.json; target is the -h host, or empty; root is non-empty for -r
 prompt, decision_url, questions, desc, target, root, cmd = sys.argv[1:]
 cwd = os.environ["RELAY_CWD"]
-who = f"{os.environ['RELAY_CALLER']} @ {socket.gethostname()}"
+# with the id of the caller's session, if it has one
+who = f"{os.environ['RELAY_CALLER']} {os.environ['RELAY_SESSION']}".strip()
+who += f" @ {socket.gethostname()}"
 
 
 def verdicts():

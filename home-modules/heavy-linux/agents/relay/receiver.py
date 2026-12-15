@@ -2,6 +2,7 @@
 # logs the call, runs the handler on the caller's stdio, stops it once the
 # caller hangs up, and passes its exit status back
 import contextlib
+import hashlib
 import os
 import select
 import socket
@@ -28,15 +29,30 @@ def caller(pid):
     return found
 
 
+def session(pid):
+    # the id of the session in that sandbox, if it has one, see ../sessions
+    path = f"{os.environ['XDG_RUNTIME_DIR']}/agent-sessions/{pid}/id"
+    with contextlib.suppress(OSError), open(path, "rb") as f:
+        if own := f.read():
+            return hashlib.sha256(own).hexdigest()[:4]
+    return ""
+
+
 creds = sock.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12)
 who, pid = caller(struct.unpack("3i", creds)[0])
+sid = session(pid)
 data, fds, _, _ = socket.recv_fds(sock, 65536, 3)
 while chunk := sock.recv(65536):
     data += chunk
 cwd, *args = os.fsdecode(data).split("\0")
-print(who, repr(cwd), repr(args), file=sys.stderr)
+print(who, sid or "-", repr(cwd), repr(args), file=sys.stderr)
 started = time.monotonic()
-env = {"RELAY_CALLER": who, "RELAY_PID": str(pid), "RELAY_CWD": cwd}
+env = {
+    "RELAY_CALLER": who,
+    "RELAY_PID": str(pid),
+    "RELAY_SESSION": sid,
+    "RELAY_CWD": cwd,
+}
 handler = subprocess.Popen(
     [*sys.argv[1:], *args],
     stdin=fds[0],

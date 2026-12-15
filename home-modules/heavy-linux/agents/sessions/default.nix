@@ -38,6 +38,10 @@
   ...
 }:
 let
+  # bash, for a command substitution: prints the id of the session whose
+  # directory is DIR, a word, if it has one; ../relay/receiver.py has its own
+  idOf = dir: "[ ! -s ${dir}/id ] || sha256sum <${dir}/id | cut -c1-4";
+
   # prints the current user's sandboxed agent sessions and live zellij
   # sessions as
   # `session<TAB>PID<TAB>ID<TAB>WRAPPER<TAB>CWD<TAB>SESSION<TAB>PANE<TAB>LOCK<TAB>JSON`
@@ -63,7 +67,7 @@ let
     # child, has the sandbox's filesystem as its root
     pgrep --ns $$ --nslist pid -u "$UID" -af '^agent-sandbox:' | while read -r pid name _; do
       dir=''${XDG_RUNTIME_DIR:-/run/user/$UID}/agent-sessions/$pid
-      printf 'session\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$pid" "$([ ! -s "$dir/id" ] || sha256sum <"$dir/id" | cut -c1-4)" \
+      printf 'session\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$pid" "$(${idOf ''"$dir"''})" \
         "''${name#agent-sandbox:}" "$(readlink "/proc/$pid/cwd")" \
         "$(awk -v RS='\0' -F= '$1 == "ZELLIJ_SESSION_NAME" { s = $2 } $1 == "ZELLIJ_PANE_ID" { p = $2 }
           END { print s "\t" p }' "/proc/$pid/environ")" \
@@ -354,6 +358,9 @@ in
       # the probe, and the directory with its jq module, for jq's -L
       inherit probe;
       jq = ./.;
+      # bash, for a command substitution: prints the id of the session that
+      # it runs in, if it's in one
+      id = idOf ''"''${AGENT_SESSION_DIR-}"'';
       # for claude's SessionStart and Stop, which start it again once it has
       # exited: a matcher group that wakes an idle session with its messages;
       # the timeout, which it's killed at, is the longest that a timer

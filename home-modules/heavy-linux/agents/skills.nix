@@ -295,6 +295,9 @@ let
               2 = no such job, 3 = lost (e.g. reboot), 4 = ssh failed (retry).
               `-f` also streams new log lines.
             - `job stop HOST:NAME` cancels it.
+            - `D/../owner` names the session that ran the job, as
+              `HOST:PROJECT:ID`: one on this host can be asked about a job that
+              is in your way, with `agent-send --project=PROJECT ID`.
 
             `${username}` can't read the user's home, so you MUST stage everything the
             job needs in D first. The sandbox can read `${sharedDir}` but

@@ -19,7 +19,8 @@ in
       relay name -> handler command line; the handler gets the caller's
       arguments after its own, the caller's stdin, stdout and
       stderr, and RELAY_CALLER (the sandbox, see sandbox.nix), RELAY_PID (the
-      sandbox's pid) and RELAY_CWD (the caller's cwd, which may not exist
+      sandbox's pid), RELAY_SESSION (the id of its session, see sessions/,
+      empty without one) and RELAY_CWD (the caller's cwd, which may not exist
       outside the sandbox) in the environment; once the caller hangs up, it
       gets SIGTERM
     '';

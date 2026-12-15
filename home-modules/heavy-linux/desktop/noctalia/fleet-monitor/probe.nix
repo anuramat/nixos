@@ -1,7 +1,8 @@
 # list the units running under the agent user's systemd (`systemd-run --user`
 # jobs, scopes, custom slices; agent hosts only) on the given host, as
-# `job<TAB>UNIT<TAB>ELAPSED<TAB>ETA<TAB>DESC` (ETA and DESC are set by
-# `job run`, see agents/job.nix; empty for other units and jobs without them),
+# `job<TAB>UNIT<TAB>ELAPSED<TAB>ETA<TAB>DESC<TAB>OWNER` (ETA, DESC and OWNER
+# are set by `job run`, see agents/job.nix; empty for other units and jobs
+# without them),
 # the current user's sandboxed agent sessions and live zellij sessions, as
 # the lines of agents/sessions, plus the
 # bgm5powerctl profile (bgm5 only) as `power<TAB>MODE`, the battery charge
@@ -28,12 +29,13 @@ let
         d=''${f%/cgroup.procs}
         pid=$(head -1 "$f" 2>/dev/null) && [ -n "$pid" ] || continue
         read -r t < <(ps -o etime= -p "$pid") || continue
-        unit=''${d##*/} eta="" desc=""
+        unit=''${d##*/} eta="" desc="" owner=""
         if [[ $unit =~ ^job-(.*)\.service$ ]]; then
           j=${inputs.self.consts.agent.sharedDir}/jobs/''${BASH_REMATCH[1]}
           eta=$(head -1 "$j/eta" 2>/dev/null) desc=$(head -1 "$j/desc" 2>/dev/null)
+          owner=$(head -1 "$j/owner" 2>/dev/null)
         fi
-        printf 'job\t%s\t%s\t%s\t%s\n' "$unit" "$t" "$eta" "$desc"
+        printf 'job\t%s\t%s\t%s\t%s\t%s\n' "$unit" "$t" "$eta" "$desc" "$owner"
       done
     fi
     # fan/tctl profile, see bgm5's power.nix
