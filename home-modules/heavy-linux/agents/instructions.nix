@@ -150,6 +150,16 @@ let
             changes, and not at all if the user says that the repo is
             read-only, e.g. "repo is busy, read only".
 
+            A worktree for a busy repo MUST be `.worktrees/ID/TOPIC` in the
+            root of the repo, on a new branch `agent/ID/TOPIC` off `HEAD`: ID
+            is your session id, which the hook that says the repo is busy
+            tells you, and TOPIC is a short kebab-case name of the task. This
+            is the only path in the busy working tree that you MAY write to.
+            You commit there as usual, and MUST name the branch in your final
+            message; you MUST NOT merge it while the repo is busy. Once it is
+            merged, you SHOULD remove both the worktree and the branch; you
+            MUST NOT remove the ones of other sessions.
+
             The agent sessions started in the same directory share a lock
             on it, which yours takes whenever your turn starts, unless
             another session holds it and isn't idle: that's when a hook says

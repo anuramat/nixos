@@ -16,6 +16,7 @@
     "venv/"
     "/.claude/settings.local.json"
     "/.claude/worktrees/"
+    "/.worktrees/" # of agents, for a busy repo
     ".crush/"
     ".pytest_cache"
     ".goose/"

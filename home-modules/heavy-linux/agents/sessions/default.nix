@@ -135,7 +135,7 @@ let
           # took it for
           if ((idle_ms < $(date -r "$lock" +%s%3N))); then
             touch "$self/busy"
-            echo "The repo is busy: the session $id, started in the same directory, holds its lock."
+            echo "The repo is busy: the session $id, started in the same directory, holds its lock. Your session is $(query '.[] | select(.pid == $self).id')."
             exit
           fi
           rm "$lock"
