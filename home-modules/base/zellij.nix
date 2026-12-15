@@ -60,7 +60,13 @@ let
   );
 in
 {
-  programs.zellij = {
+  # the locked-mode keybinds of the other modules: key -> action, as below
+  options.zellij.lockedBinds = lib.mkOption {
+    type = with lib.types; attrsOf str;
+    default = { };
+  };
+
+  config.programs.zellij = {
     enable = true;
     # every other unselected tab is painted with emphasis_1; make it match the rest
     themes = lib.mkIf (config.stylix.targets.zellij.enable or false) {
@@ -112,8 +118,6 @@ in
           "Alt o" = "GoToNextTab";
           # the next pane that needs attention, in any session
           "Alt Tab" = "GoToNextAttention";
-          # the inbox: the panes of every session, by what they report
-          "Alt s" = "ToggleSessionCard";
           "Alt p" = "NewPane";
           "Alt w" = "ToggleFloatingPanes";
           "Alt =" = "Resize Increase";
@@ -122,7 +126,8 @@ in
           "Alt ]" = "NextSwapLayout";
           "Alt m" = "TogglePaneInGroup";
           "Alt Shift m" = "ToggleGroupMarking";
-        };
+        }
+        // config.zellij.lockedBinds;
       resize =
         forDirs (d: "Resize Increase ${d}")
         // upper (forDirs (d: "Resize Decrease ${d}"))

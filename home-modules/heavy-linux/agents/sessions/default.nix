@@ -10,6 +10,8 @@
 #   one of them can work in it while the others are told that it's busy: a
 #   session takes it with every prompt of its user, and whenever a message
 #   wakes it, unless another one holds it and isn't known to be idle
+# - Alt s in zellij opens a picker of the sessions, with a live preview of
+#   the pane of each, and focuses the pane of the chosen one
 # a session's id is PROJECT-HASH: the name of its `cwd` and the start of the
 # sha256 of the agent's own session id, so it survives a restart that resumes
 # the conversation; the agent's hooks (`withHooks`) report that id, and
@@ -67,6 +69,63 @@ let
     done
   '';
 
+  # prints the sessions, as sessions.jq has them
+  list = pkgs.writeShellApplication {
+    name = "agent-sessions-list";
+    runtimeInputs = with pkgs; [
+      bash
+      config.programs.zellij.package
+      coreutils
+      gawk
+      gnugrep
+      jq
+      procps
+    ];
+    # a bash of its own, as the probe is written for one without errexit and
+    # pipefail: its pipelines fail on a host without zellij sessions
+    text = ''
+      bash ${pkgs.writeText "agent-sessions-probe" probe} |
+        jq -cnR -L ${./.} 'include "sessions"; [inputs | split("\t")] | sessions'
+    '';
+  };
+
+  # for a zellij keybind that runs it in the background: an fzf picker, in a
+  # floating pane of its own, of the sessions in zellij panes, each with its
+  # id (its project, without one), wrapper, state and title, and a live
+  # preview of its pane; the pane of the chosen one gets the focus
+  picker = pkgs.writeShellApplication {
+    name = "agent-pick";
+    inherit (config.lib.shellcheck) excludeShellChecks;
+    runtimeInputs = with pkgs; [
+      config.programs.zellij.package
+      coreutils
+      fzf
+      jq
+      util-linux
+    ];
+    text = ''
+      # the last field, which `column` doesn't pad, is the pane: SESSION:PANE
+      choice=$(${lib.getExe list} |
+        jq -r '.[] | select(.pane | test(":[0-9]+$"))
+          | [.id // .project, .name, (.status.state // "" | ascii_downcase), .line.session_name // "", .pane] | @tsv' |
+        column -t -s $'\t' |
+        fzf --popup center,90%,90% --no-multi --with-nth ..-2 --preview-window down,80%,follow --preview 'p={-1}
+          while :; do
+            printf "\033[2J"
+            zellij -s "''${p%:*}" action dump-screen -a -p "terminal_''${p##*:}"
+            sleep 1
+          done') || exit 0
+      pane=''${choice##* }
+      session=''${pane%:*} id=terminal_''${pane##*:}
+      # switching to the current session does nothing
+      if [ "$session" = "$ZELLIJ_SESSION_NAME" ]; then
+        zellij action focus-pane-id "$id"
+      else
+        zellij action switch-session "$session" --pane-id "$id"
+      fi
+    '';
+  };
+
   client =
     name: args:
     pkgs.writeShellApplication {
@@ -81,23 +140,15 @@ let
     name = "agent-sessions-handler";
     inherit (config.lib.shellcheck) excludeShellChecks;
     runtimeInputs = with pkgs; [
-      bash
-      config.programs.zellij.package
       coreutils
-      gawk
-      gnugrep
       jq
-      procps
     ];
     text = ''
       die() {
         echo "agent-send: $*" >&2
         exit 1
       }
-      # a bash of its own, as the probe is written for one without errexit and
-      # pipefail: its pipelines fail on a host without zellij sessions
-      sessions=$(bash ${pkgs.writeText "agent-sessions-probe" probe} |
-        jq -cnR -L ${./.} 'include "sessions"; [inputs | split("\t")] | sessions')
+      sessions=$(${lib.getExe list})
       # jq over the sessions, with the caller's pid in $self
       query() { jq -r --arg self "$RELAY_PID" "$@" <<<"$sessions"; }
       case ''${1-} in
@@ -315,5 +366,6 @@ in
       (client "agent-send" ''send "$@"'')
     ];
     agents.relays.agent-sessions = lib.getExe handler;
+    zellij.lockedBinds."Alt s" = ''Run "${lib.getExe picker}" { background true; }'';
   };
 }
