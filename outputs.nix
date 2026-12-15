@@ -89,7 +89,7 @@ flake-parts.lib.mkFlake { inherit inputs; } {
           builder = null;
           agent = false;
           local = false; # physical machine: gets nixosModules.local
-          alias = null; # ssh alias
+          alias = null; # for ssh, `just build` and `just push`
         };
       in
       lib.mapAttrs (_: host: defaults // host) {

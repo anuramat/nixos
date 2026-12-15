@@ -3,6 +3,8 @@ host := `hostname`
 keys_dir := `pwd` / "nixos-configurations" / host / "keys"
 rebuild := "nixos-rebuild --sudo switch"
 nonlocal_substituters := `nix config show substituters | tr ' ' '\n' | grep -v '^http:' | xargs`
+# prints the host that $1 is the name or the alias of
+resolve := 'nix eval --raw .#hosts --apply "hs: with builtins; head (filter (n: elem \"$1\" [ n (getAttr n hs).alias ]) (attrNames hs))"'
 
 default: switch
 
@@ -29,13 +31,13 @@ net network cmd:
 [group('build')]
 switch network="online": nixos-pre (net network rebuild)
 
-# switch TARGET from this host
+# switch TARGET, a host or its alias, from this host
 [group('build')]
-push target network="online": (build target network) (net network rebuild + " --ask-sudo-password --flake .#" + target + " --target-host " + target)
+push target network="online": (build target network) (net network rebuild + " --ask-sudo-password --flake .#" + shell(resolve, target) + " --target-host " + target)
 
-# build TARGET's system without activating it; .gcroots/TARGET keeps the latest from being garbage collected
+# build the system of TARGET, a host or its alias, without activating it; .gcroots/HOST keeps the latest from being garbage collected
 [group('build')]
-build target=host network="online": (net network "nix build -o .gcroots/" + target + " .#nixosConfigurations." + target + ".config.system.build.toplevel")
+build target=host network="online": (net network "nix build -o .gcroots/" + shell(resolve, target) + " .#nixosConfigurations." + shell(resolve, target) + ".config.system.build.toplevel")
 
 # print the settings that APPS, or every app, have changed at runtime, and that this config doesn't declare
 [group('util')]

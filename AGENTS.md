@@ -30,8 +30,9 @@ Useful repo commands:
   `just build [HOST] [NETWORK]` builds HOST's system without activating it,
   and roots it at `.gcroots/HOST`, so the latest build of each host survives
   GC; `just push HOST [NETWORK]` builds HOST's system the same way, then
-  switches HOST to it. NETWORK is `online` (default), `nonlocal` (no remote
-  builders or `http:` substituters) or `offline`.
+  switches HOST to it. HOST is a name or an alias from the `hosts` registry;
+  NETWORK is `online` (default), `nonlocal` (no remote builders or `http:`
+  substituters) or `offline`.
 - `nix build .#nixosConfigurations.HOST.pkgs.PKG`: a package from HOST's
   `pkgs` (overlays applied).
 - `just drift [APP...]`: print the settings that apps changed at runtime and
