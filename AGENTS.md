@@ -150,10 +150,6 @@ only meaningful on top of `base`.
   own sandbox from this outer wrapper.
 - Niri starts from a bash profile autostart script and a user systemd service,
   not from a display manager.
-- Zotero runs headless as `zotero-daemon.service` while its GUI is closed, to
-  keep the library in sync (`home-modules/heavy-linux/gui/zotero.nix`); `zotero`
-  on `PATH` is a wrapper that stops the daemon and runs the GUI as
-  `zotero.service`, which restarts the daemon on exit.
 - Noctalia GUI changes land in `$XDG_STATE_HOME/noctalia/settings.toml`; to
   save them to the config, follow the procedure at the top of
   `home-modules/heavy-linux/desktop/noctalia/default.nix`.
