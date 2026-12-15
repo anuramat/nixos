@@ -43,7 +43,7 @@ let
     '';
   };
 
-  hooks = {
+  hooks = agents.sessions.withHooks {
     Stop = [ notify.stop ];
     PreToolUse = [
       (

@@ -16,7 +16,7 @@ let
   # merged into config.toml, which keeps what codex writes there, e.g. the
   # hooks' trust in hooks.state
   codexCfg = {
-    hooks = {
+    hooks = agents.sessions.withHooks {
       # also runs before the plan mode prompt
       Stop = [ notify.stop ];
       PreToolUse = [

@@ -15,16 +15,17 @@ sock = socket.socket(fileno=0)
 
 def caller(pid):
     # the name and the pid of its sandbox, found by the argv0 that sandbox.nix
-    # gives bwrap, see ../sessions
-    peer = pid
+    # gives bwrap, see ../sessions: the outermost one, as bwrap forks a copy
+    # of itself
+    found = "unsandboxed", pid
     while pid:
         with open(f"/proc/{pid}/cmdline", "rb") as f:
             argv0 = f.read().split(b"\0")[0].decode()
         if argv0.startswith("agent-sandbox:"):
-            return argv0.removeprefix("agent-sandbox:"), pid
+            found = argv0.removeprefix("agent-sandbox:"), pid
         with open(f"/proc/{pid}/stat") as f:
             pid = int(f.read().rsplit(")", 1)[1].split()[1])
-    return "unsandboxed", peer
+    return found
 
 
 creds = sock.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12)

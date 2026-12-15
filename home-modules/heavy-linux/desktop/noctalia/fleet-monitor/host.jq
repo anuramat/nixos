@@ -26,7 +26,7 @@ def state: {
 | (now | floor) as $now
 | [kind("zellij")] as $z
 | ($z | map(select(.[1] == "0")) | length) as $detached
-| (sessions | map(.project = (.cwd | sub("/+$"; "") | sub(".*/"; "")))) as $sessions
+| sessions as $sessions
 | {
     offline: false,
     cells: [
