@@ -1,24 +1,25 @@
 # fleet-probe's lines (read with -R) -> a host section: power profile, battery,
 # an awake dGPU (`dgpu(vm)` while passed through to a VM) and zellij sessions
 # in the header; jobs, then a `dgpu` row with the processes that use the
-# awake dGPU as its children, then sandboxed sessions as rows: one for each
-# that reports its status to its zellij pane (OSC 7501) or has a status line,
-# with the time since the report, the state (what it waits for, if it says;
-# with the progress, if reported), the model with its effort, the tokens in
-# the context window out of its size, its title, and the report's message,
-# its project in the title color while it's working or blocked, its wrapper
-# followed, if other sessions were started in its directory, by `lock` if it
-# holds that directory's lock, and the tasks it reports (subagents, background
-# commands) as its children, each with the time since the report, its state
-# and description, then the rest, grouped by project dir basename
+# awake dGPU as its children, then a row per directory that sandboxed sessions
+# were started in: its name, the project, in the title color while one of them
+# is working or blocked, with a row per session as its children: its id (`-`
+# without one); if it reports its status to its zellij pane (OSC 7501), the
+# time since the report and the state (what it waits for, if it says; with the
+# progress, if reported), which, if it shares the directory, a `*` follows
+# while it holds that directory's lock; if it has a status line, the tokens in
+# the context window out of its size, and its title; and the report's message;
+# the tasks it reports (subagents, background commands) are its children, each
+# with the time since the report, its state and description
 
 include "etime";
 include "sessions";
 
 # of a report
 def since: {since: (.updated_ms / 1000 | floor)};
-def state: {
-  text: ((if .state == "Blocked" then .kind // .state else .state end | ascii_downcase)
+# with $mark after the state
+def state($mark): {
+  text: ((if .state == "Blocked" then .kind // .state else .state end | ascii_downcase) + $mark
     + (.progress | if . then " \(.)%" else "" end)),
   style: ({Blocked: "error", Error: "error", Working: "on_surface"}[.state] // "outline")
 };
@@ -27,9 +28,6 @@ def state: {
 | (now | floor) as $now
 | [kind("zellij")] as $z
 | ($z | map(select(.[1] == "0")) | length) as $detached
-| sessions as $sessions
-# the directories that several sessions were started in
-| ($sessions | group_by(.cwd) | map(select(length > 1)[0].cwd)) as $shared
 | {
     offline: false,
     cells: [
@@ -54,31 +52,27 @@ def state: {
       ]}]
       + ([kind("gpuproc") | {cells: [{text: .[0], style: "on_surface_variant"}]}]
         | if . != [] then [{cells: [{text: "dgpu"}], children: .}] end)
-      + ($sessions | map(select(.status or .line) | {key: .pane, cells: [
-        {
-          lead: {
-            text: .project,
-            style: (if .status.state | IN("Working", "Blocked") then "primary" else "outline" end)
-          },
-          text: "(\(.name)\(if .lock != "" and IN(.cwd; $shared[]) then ", \(.lock)" else "" end))",
-          style: "outline"
-        },
-        # empty without a report, to keep the status line's cells in their columns
-        (.status | if . then since, state else {text: ""}, {text: ""} end),
-        (.line | select(.)
-          | {text: "\(.model.id | ltrimstr("claude-"))\(.effort.level | if . then "/\(.)" else "" end)", style: "outline"},
-            {
-              text: (.context_window | "\(.total_input_tokens / 1000 | round)/\(.context_window_size / 1000 | round) kT"),
-              style: "outline"
-            },
-            (.session_name | select(.) | {text: .})),
-        (.status.msg | select(.) | {text: ., style: "on_surface_variant"})
-      ], children: (.tasks | map({cells: [since, state, {text: (.title // .id), style: "on_surface_variant"}]}))}))
-      + ($sessions | map(select(.status or .line | not))
-        | group_by(.project)
-        | map({cells: [{
-            text: "\(.[0].project)(\(if length > 1 then length else .[0].name end))",
-            style: "outline"
-          }]}))
+      + (sessions | group_by(.cwd) | map({
+        key: .[0].cwd,
+        cells: [{
+          text: .[0].project,
+          style: (if any(.status.state | IN("Working", "Blocked")) then "primary" else "outline" end)
+        }],
+        children: ((length > 1) as $shared | map(
+          (if $shared and .lock != "" then "*" else "" end) as $lock
+          | {key: .pane, cells: [
+            {text: (.id // "-"), style: "outline"},
+            # empty without a report, to keep the status line's cells in their columns
+            (.status | if . then since, state($lock) else {text: ""}, {text: $lock} end),
+            (.line | select(.)
+              | {
+                  text: (.context_window | "\(.total_input_tokens / 1000 | round)/\(.context_window_size / 1000 | round) kT"),
+                  style: "outline"
+                },
+                (.session_name | select(.) | {text: .})),
+            (.status.msg | select(.) | {text: ., style: "on_surface_variant"})
+          ], children: (.tasks | map({cells: [since, state(""), {text: (.title // .id), style: "on_surface_variant"}]}))}
+        ))
+      }))
     )
   }
