@@ -221,7 +221,7 @@ in
               done
               # --unshare-pid: when the agent exits, the kernel kills everything
               # it started, including detached (setsid/nohup) processes;
-              # argv0 marks the session for the fleet monitor
+              # argv0 marks the session, see sessions/
               exec -a agent-sandbox:${wrapperName} bwrap \
                 --die-with-parent \
                 --unshare-pid \

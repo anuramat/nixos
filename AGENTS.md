@@ -127,8 +127,8 @@ only meaningful on top of `base`.
   the merged value.
 - Agent commands, instruction files, configs and bubblewrap wrappers are
   generated from Nix in `home-modules/heavy-linux/agents`. Commands that reach
-  out of the sandbox (`hostrun`, `uc3ctl`) are relays: `agents.relays.NAME =
-  HANDLER` (`agents/relay/`) creates a socket-activated
+  out of the sandbox (`hostrun`, `uc3ctl`, `agent-sessions`) are relays:
+  `agents.relays.NAME = HANDLER` (`agents/relay/`) creates a socket-activated
   `$XDG_RUNTIME_DIR/NAME.sock`, binds it into every sandbox, and logs each
   call to `journalctl --user -u 'NAME@*'`.
 - The Codex wrappers intentionally pass dangerous approval/sandbox flags to the

@@ -1,13 +1,9 @@
 # list the units running under the agent user's systemd (`systemd-run --user`
-# jobs, scopes, custom slices; agent hosts only), the current user's sandboxed
-# agent sessions and live zellij sessions on the given host, as
+# jobs, scopes, custom slices; agent hosts only) on the given host, as
 # `job<TAB>UNIT<TAB>ELAPSED<TAB>ETA<TAB>DESC` (ETA and DESC are set by
 # `job run`, see agents/job.nix; empty for other units and jobs without them),
-# `session<TAB>WRAPPER<TAB>CWD<TAB>SESSION<TAB>PANE<TAB>JSON` (the zellij
-# session and pane it was started in, empty outside zellij, and the last input
-# of claude's status line, see agents/frontends/claude.nix, empty without one),
-# `zellij<TAB>SESSION<TAB>CLIENTS` and `panes<TAB>SESSION<TAB>JSON` (the
-# output of `zellij action list-panes -j`), plus the
+# the current user's sandboxed agent sessions and live zellij sessions, as
+# the lines of agents/sessions, plus the
 # bgm5powerctl profile (bgm5 only) as `power<TAB>MODE`, the battery charge
 # (laptops only) as `battery<TAB>PERCENT` and the runtime PM state of nvidia
 # GPUs as `gpu<TAB>STATUS`, or `gpu<TAB>vm` for a GPU passed through to a VM,
@@ -19,7 +15,7 @@
   pkgs,
   lib,
   inputs,
-  claudeStatusLine,
+  sessionsProbe,
 }:
 let
   hosts = lib.attrNames inputs.self.hosts;
@@ -70,23 +66,7 @@ let
     for c in /sys/bus/pci/drivers/vfio-pci/*/class; do
       [[ ! -e $c || $(<"$c") != 0x03* ]] || printf 'gpu\tvm\n'
     done
-    # zellij sessions, minus the exited (resurrectable) ones; a hung session
-    # would block the script, and over ssh nothing kills it once the poll gives up
-    timeout 5 zellij list-sessions -n 2>/dev/null | grep -v EXITED | while read -r s _; do
-      printf 'zellij\t%s\t%s\n' "$s" "$(timeout 5 zellij -s "$s" action list-clients | tail -n +2 | wc -l)"
-      # with what the programs in the panes report about themselves (OSC 7501)
-      printf 'panes\t%s\t%s\n' "$s" "$(timeout 5 zellij -s "$s" action list-panes -j | tr -d '\n')"
-    done
-    # agents started through the sandbox wrapper, see sandbox.nix; with
-    # --unshare-pid, bwrap forks a copy of itself as pid 1 of the new namespace,
-    # so only processes in our pid namespace count, and that copy, its only
-    # child, has the sandbox's filesystem as its root
-    pgrep --ns $$ --nslist pid -u "$UID" -af '^agent-sandbox:' | while read -r pid name _; do
-      printf 'session\t%s\t%s\t%s\t%s\n' "''${name#agent-sandbox:}" "$(readlink "/proc/$pid/cwd")" \
-        "$(awk -v RS='\0' -F= '$1 == "ZELLIJ_SESSION_NAME" { s = $2 } $1 == "ZELLIJ_PANE_ID" { p = $2 }
-          END { print s "\t" p }' "/proc/$pid/environ")" \
-        "$(cat "/proc/$(pgrep -P "$pid" | head -1)/root${claudeStatusLine}" 2>/dev/null | tr -d '\n')"
-    done
+    ${sessionsProbe}
   '';
 in
 pkgs.writeShellApplication {

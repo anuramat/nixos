@@ -15,7 +15,7 @@ sock = socket.socket(fileno=0)
 
 def caller(pid):
     # the name and the pid of its sandbox, found by the argv0 that sandbox.nix
-    # gives bwrap, see the fleet monitor
+    # gives bwrap, see ../sessions
     peer = pid
     while pid:
         with open(f"/proc/{pid}/cmdline", "rb") as f:

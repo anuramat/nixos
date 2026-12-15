@@ -26,7 +26,7 @@ in
   };
 
   config = {
-    # `relay-client NAME SECONDS CMD...`, for the relays' own commands
+    # `relay-client NAME SECONDS [ARG...]`, for the relays' own commands
     lib.agents.relayClient = pkgs.writers.writePython3Bin "relay-client" { } (
       builtins.readFile ./client.py
     );

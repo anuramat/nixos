@@ -12,6 +12,7 @@
 # basename
 
 include "etime";
+include "sessions";
 
 # of a report
 def since: {since: (.updated_ms / 1000 | floor)};
@@ -21,26 +22,11 @@ def state: {
   style: ({Blocked: "error", Error: "error", Working: "on_surface"}[.state] // "outline")
 };
 
-[inputs | split("\t")] as $lines
+[inputs | split("\t")]
 | (now | floor) as $now
-| def kind($k): $lines[] | select(.[0] == $k) | .[1:];
-[kind("zellij")] as $z
+| [kind("zellij")] as $z
 | ($z | map(select(.[1] == "0")) | length) as $detached
-# zellij session -> terminal pane id -> the reports of the program in it
-| ([kind("panes") | {
-    key: .[0],
-    value: (.[1] | fromjson? // [] | map(select(.is_plugin | not) | {key: (.id | tostring), value: .program_status})
-      | from_entries)
-  }] | from_entries) as $reports
-| [kind("session") | ($reports[.[2]][.[3]] // []) as $r | {
-    name: .[0],
-    project: (.[1] | sub("/+$"; "") | sub(".*/"; "")),
-    pane: "\(.[2]):\(.[3])",
-    # the report on the program as a whole has no id, unlike the ones on its tasks
-    status: ($r | map(select(.id | not)) | first),
-    tasks: ($r | map(select(.id))),
-    line: (.[4] | fromjson? // null)
-  }] as $sessions
+| (sessions | map(.project = (.cwd | sub("/+$"; "") | sub(".*/"; "")))) as $sessions
 | {
     offline: false,
     cells: [

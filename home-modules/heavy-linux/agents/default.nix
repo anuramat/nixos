@@ -22,6 +22,7 @@ in
     ./notify.nix
     ./relay
     ./sandbox.nix
+    ./sessions
     ./skills.nix
     ./uc3
     ./zotero.nix

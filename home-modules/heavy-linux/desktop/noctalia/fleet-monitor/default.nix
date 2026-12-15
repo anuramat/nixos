@@ -38,7 +38,7 @@ let
   inherit (config.lib.shellcheck) excludeShellChecks;
   probe = pkgs.callPackage ./probe.nix {
     inherit inputs;
-    inherit (config.lib.agents) claudeStatusLine;
+    sessionsProbe = config.lib.agents.sessions.probe;
   };
   # unknown on standalone Home Manager, where every host is polled as a remote one
   localHost = if osConfig == null then "" else osConfig.networking.hostName;
@@ -66,7 +66,7 @@ let
       # ssh exits with 255 when it can't reach the host
       cmd = script "fleet-${h}" [ pkgs.jq ] ''
         if out=$(${lib.getExe probe} ${h}); then
-          jq -nR -L ${./.} -f ${./host.jq} <<<"$out"
+          jq -nR -L ${./.} -L ${config.lib.agents.sessions.jq} -f ${./host.jq} <<<"$out"
         elif [ $? = 255 ]; then
           echo '{"offline": true}'
         else

@@ -161,8 +161,8 @@ let
             User is running NixOS, configured by the flake in `/etc/nixos`;
             whenever user refers to "the NixOS configuration", this path is
             implied. Everything is defined there, including your own
-            environment: the sandbox, your SSH access, and the `hostrun` and
-            `uc3ctl` relays (`home-modules/heavy-linux/agents/` and
+            environment: the sandbox, your SSH access, and the `hostrun`,
+            `uc3ctl` and `agent-sessions` relays (`home-modules/heavy-linux/agents/` and
             `nixos-modules/base/agent.nix`). You MAY read it for context; if you
             hit a limitation of your environment, you SHOULD read the relevant
             code to understand exactly what is allowed and how to work around
@@ -171,6 +171,7 @@ let
             - If you need tools that are not available on the system, you SHOULD use `nix run nixpkgs#package_name -- arg1 ...`.
             - Don't run `find` and similar commands on paths like `/` or `/nix/store` -- those are huge.
             - nixpkgs search: `nh search $PACKAGE_NAME`; prefer this over `nix search`, which is slower
+            - `agent-sessions` prints the other agent sessions on this host, a JSON object per line: `agent`, `cwd` (the directory it was started in), and, for a session that reports it, `state` (e.g. `working`, `blocked`) and `reported_ago_s` (seconds since that report). Use it to check whether another agent is working in the same directory.
             - If user asks you to "notify" them about something, `notify` command is implied. It is for alerts that need the user's attention now: it sends a notification to whichever machine the user is at, or to their phone. Usage: `echo 'text message' | notify`; the message must be under 4096 bytes, with no attachments -- use `tgfy` for files.
             - If user asks you to send something over Telegram, `tgfy` command is implied; it is also for anything the user wants to keep or receive in Telegram, e.g. files or reports. Usage: `echo 'text message' | tgfy file1.txt file2.png`. Attachments are optional.
           '';
