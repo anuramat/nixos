@@ -11,8 +11,13 @@ in
     name = "zotero-db";
     runtimeInputs = [ pkgs.sqlite ];
     text = ''
-      # Zotero holds an exclusive lock while it runs; immutable skips locking
-      db="file:${dir}/zotero.sqlite?immutable=1"
+      # Zotero holds an exclusive lock while it runs, and keeps its latest
+      # writes in the WAL, if it has made one: query a copy
+      shopt -s extglob
+      tmp=$(mktemp -d)
+      trap 'rm -r "$tmp"' EXIT
+      cp ${dir}/zotero.sqlite?(-wal) "$tmp"
+      db=$tmp/zotero.sqlite
       q() { sqlite3 -tabs "$db" "$1"; }
       usage() {
         echo 'usage: zotero-db tree | zotero-db ls PATH | zotero-db sql [QUERY...]' >&2
@@ -54,7 +59,7 @@ in
         ;;
       sql)
         shift
-        exec sqlite3 -header -tabs "$db" "$@"
+        sqlite3 -header -tabs "$db" "$@"
         ;;
       *) usage ;;
       esac

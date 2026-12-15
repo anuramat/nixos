@@ -17,6 +17,7 @@ in
     ./nx-studio.nix
     ./obs.nix
     ./theme.nix
+    ./zotero.nix
   ];
 
   programs = {

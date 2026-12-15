@@ -344,8 +344,9 @@ let
 
           The Zotero data directory `~/Zotero` is bound read-only: PDFs are in
           `~/Zotero/storage/KEY/`, everything else is in `~/Zotero/zotero.sqlite`.
-          The database is per host (only `storage/` is synced between hosts),
-          and is only as current as Zotero's last sync on this host.
+          The database is per host (only `storage/` is synced between hosts):
+          Zotero keeps it in sync, running headless (`zotero-daemon.service`)
+          while its GUI is closed.
 
           `zotero-db` reads it, leaving out the trash, with tab-separated
           output:
@@ -362,7 +363,8 @@ let
           ## SQL
 
           You MUST NOT open the database directly: Zotero holds an exclusive
-          lock on it while it runs, which `zotero-db sql` bypasses.
+          lock on it while it runs, and keeps its latest writes in
+          `zotero.sqlite-wal`, so `zotero-db` queries a copy of both.
 
           - `collections(collectionID, parentCollectionID, collectionName)`:
             the tree, with NULL parents at the root;
@@ -405,10 +407,11 @@ let
           Before filling in the lists:
 
           - leave out what the library already has. The database on this host
-            can be stale, while `storage/` is synced: files there that are
-            newer than `select max(dateModified) from items` belong to items
-            added on another host, so match titles against the
-            `AUTHOR - YEAR - TITLE.pdf` names there too
+            is stale if Zotero fails to sync, while `storage/` is synced on
+            its own: files there that are newer than `select
+            max(dateModified) from items` belong to items added on another
+            host, so match titles against the `AUTHOR - YEAR - TITLE.pdf`
+            names there too
           - check every identifier against its source (arXiv API, Crossref): a
             wrong one silently adds a different paper
 
