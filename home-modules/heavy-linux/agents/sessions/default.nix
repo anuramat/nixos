@@ -327,8 +327,9 @@ in
     description = ''
       whether the messages that the hooks add to an agent's context (its
       session's id, the ones from other sessions) are also shown to the user,
-      as warnings in the agent's interface; the agents show the ones that come
-      at the end of a turn either way
+      as warnings in the agent's interface; either way, the agents show the
+      ones that come at the end of a turn, and claude shows only a notice,
+      without the contents, of the ones that its waiter takes
     '';
   };
 
