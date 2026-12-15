@@ -121,8 +121,17 @@ only meaningful on top of `base`.
   user config or an `Include` owned like that but not the system file itself.
   sshd runs every session of that user through a logging `ForceCommand`
   (`journalctl -t agent-ssh`) with forwarding disabled. The public half lives
-  inline in the module, not under `keys/`, because every `*.pub` there is
-  authorized for the primary user and `builder`.
+  in `consts.agent.publicKey`, not under `keys/`, because every `*.pub` there
+  is authorized for the primary user and `builder`.
+- anuramat-root is the uc3 hub (`nixos-configurations/anuramat-root/uc3`): a
+  user of its own (`consts.uc3.hub`) holds the only unattended session on the
+  cluster, and sshd runs every session of that user through a forced command
+  that passes the client's command on to the cluster, logs it
+  (`journalctl -t uc3-hub`), and keeps the caller's session, which the hub
+  matches to the jobs it submits, off the cluster. It authorizes the agents'
+  key, from the tailnet only. What it shares with the user's own `ssh uc3` on
+  the physical hosts (the cluster's ssh settings, the login, the askpass) is
+  in `shared-modules/uc3`.
 - `overlays/default.nix` is applied globally by the base NixOS module, so
   overlay edits can affect system packages, Home Manager, and nixvim.
 - Home Manager activation helpers in `home-modules/base/lib.nix` mutate JSON

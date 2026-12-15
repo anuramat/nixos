@@ -138,6 +138,8 @@ flake-parts.lib.mkFlake { inherit inputs; } {
       agent = rec {
         username = "agent";
         sharedDir = "/home/${username}/shared";
+        # of secrets/agent.age, the key that the sandboxes have
+        publicKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINEDuJzoF9hhYfPWeV8wA0QEiFzvtdtqLwFa6gRCh5Vt";
       };
       builder.username = "builder";
 
@@ -161,6 +163,14 @@ flake-parts.lib.mkFlake { inherit inputs; } {
         "SC2312" # return value is masked by $()
         "SC2154" # referenced but not assigned, e.g. $XDG_CONFIG_HOME
       ];
+
+      # the host that holds the only unattended session on the cluster, and the
+      # account there that agents reach it through
+      # (nixos-configurations/anuramat-root/uc3)
+      uc3.hub = {
+        host = "anuramat-root";
+        username = "uc3";
+      };
 
       # tailnet-only ntfy server, plain HTTP inside the tunnel
       ntfy = {

@@ -37,9 +37,7 @@ in
             hm = config.home-manager.users.${inputs.self.consts.user.username};
           in
           hm.home.packages ++ [ hm.lib.agents.job ];
-        openssh.authorizedKeys.keys = [
-          "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINEDuJzoF9hhYfPWeV8wA0QEiFzvtdtqLwFa6gRCh5Vt" # secrets/agent.age
-        ];
+        openssh.authorizedKeys.keys = [ inputs.self.consts.agent.publicKey ];
       };
       groups.${username} = { };
     };

@@ -1,40 +1,16 @@
 {
-  pkgs,
   config,
   inputs,
   lib,
   ...
 }:
 let
-  uc3-askpass = pkgs.writeShellApplication {
-    name = "uc3-askpass";
-    runtimeInputs = [ pkgs.oath-toolkit ];
-    text = ''
-      case "$1" in
-      	*OTP*) oathtool --totp -b @${config.lib.secrets.uc3-totp.path} ;;
-      	*[Pp]assword*) cat ${config.lib.secrets.uc3-pw.path} ;;
-      	*) exit ;;
-      esac
-    '';
+  inherit (config.lib) secrets;
+  uc3-askpass = config.lib.uc3.askpass {
+    pw = secrets.uc3-pw.path;
+    totp = secrets.uc3-totp.path;
   };
-  uc3Host = {
-    User = "hd_un330";
-    HostName = "bwunicluster.scc.kit.edu";
-    # pinned: the askpass can't confirm an unknown host key
-    GlobalKnownHostsFile = "${pkgs.writeText "uc3-known-hosts" "bwunicluster.scc.kit.edu ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAJLooTDXEjI3ISClImZjaEhqTdgZ6ZRXOcNeXSjI3lI"}";
-    # shared by the hosts: the cluster's registry expires a key for good
-    IdentityFile = config.lib.secrets.uc3-key.path;
-    ControlMaster = "auto";
-    ControlPath = "~/.ssh/cm-%r@%h-%p";
-    ControlPersist = "yes";
-    # drops a master whose connection died, e.g. with the VPN session
-    ServerAliveInterval = 15;
-    ServerAliveCountMax = 2;
-    # the askpass mints the same TOTP for a whole window: a second prompt
-    # can only replay it, which the cluster counts as a failed attempt
-    NumberOfPasswordPrompts = 1;
-    WarnWeakCrypto = "no";
-  };
+  uc3Host = config.lib.uc3.host secrets.uc3-key.path;
   # NOTE hosts without an alias are explicitly listed for `wishlist`
   sshHosts =
     inputs.self.hosts
@@ -66,6 +42,7 @@ let
 in
 {
   imports = [
+    inputs.self.sharedModules.uc3
     ./gui.nix
     ./bash
     ./drift.nix

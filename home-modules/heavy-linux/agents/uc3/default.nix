@@ -14,20 +14,7 @@ let
       text = builtins.readFile file;
     };
 
-  login = mkScript "uc3-login" ./login.sh (
-    with pkgs;
-    [
-      coreutils
-      gnugrep
-      openssh
-      systemd
-    ]
-  );
-  handler = mkScript "uc3-handler" ./handler.sh [
-    pkgs.coreutils
-    pkgs.openssh
-    login
-  ];
+  inherit (config.lib.uc3) login handler;
   uc3ctl = mkScript "uc3ctl" ./shim.sh [
     pkgs.coreutils
     config.lib.agents.relayClient
@@ -79,12 +66,7 @@ in
             "SSH_ASKPASS=${config.home.profileDirectory}/bin/uc3-askpass"
             "SSH_ASKPASS_REQUIRE=force"
           ];
-          # the broker reads login.err to tell a refused login from an unreachable
-          # cluster; StandardError can't write it: systemd opens that before it
-          # creates the state directory
-          ExecStart = pkgs.writeShellScript "uc3-master" ''
-            exec ${lib.getExe pkgs.openssh} -o ConnectTimeout=15 -fN _uc3 2>"$STATE_DIRECTORY/login.err"
-          '';
+          ExecStart = config.lib.uc3.master;
           StateDirectory = "uc3";
         };
       };

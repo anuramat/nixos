@@ -59,12 +59,15 @@ are unsupported: they can leave the remote shell waiting for input.
 ```
 uc3/
   default.nix   # uc3ctl and uc3pull packages, the relay's handler, ssh master and uc3-status units, the ssh login hook, state dir
-  handler.sh    # host side; one instance per connection
-  login.sh      # installed as uc3-login; brings the ssh master up, for the handler and for `ssh uc3`
   shim.sh       # installed as uc3ctl; agent + human entry point
   uc3pull.sh    # installed as uc3pull; croc-based bulk download with md5 verification
   status.sh     # run by uc3-status.service; hourly partition/job snapshot
 ```
+
+The relay's handler (`handler.sh`, host side, one instance per connection) and
+`uc3-login` (`login.sh`, which brings the ssh master up, for the handler and
+for `ssh uc3`) come from `shared-modules/uc3`, which the hub on anuramat-root
+uses too.
 
 This is one of the agents' relays, `agents.relays.uc3` (see `../relay`), which
 provides the socket, the systemd units, the transport and the log. `uc3ctl`
