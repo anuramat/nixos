@@ -5,11 +5,13 @@
 # cluster, as it is, for the sandboxed agents, who log in with their own key
 # (`consts.agent`), from the tailnet only; the credentials of the cluster
 # don't leave this host, and neither does the session that a caller says it
-# is (UC3_SESSION), which the hub matches to the jobs that it submits; every
+# is (AGENT_SESSION), which the hub matches to the jobs that it submits; every
 # call is logged: `journalctl -t uc3-hub`; with UC3_HUB=wait, a session waits
 # for jobs to leave the queue instead; a poller keeps a snapshot of the idle
 # nodes and the queue, with the session of each job, in the hub user's
-# ~/.local/state/uc3/status
+# ~/.local/state/uc3/status, which the fleet monitor's side (../fleet) reads,
+# as the primary user, a member of the hub user's group; it tells the poller
+# that someone is watching, or wants a fetch, through /run/uc3
 {
   config,
   inputs,
@@ -75,6 +77,7 @@ in
       # has on the agent hosts
       isNormalUser = true;
       group = username;
+      homeMode = "0750";
       linger = true;
       # Tailscale's ranges: sshd listens to the internet here
       openssh.authorizedKeys.keys = [
@@ -82,8 +85,10 @@ in
       ];
     };
     groups.${username} = { };
+    users.${inputs.self.consts.user.username}.extraGroups = [ username ];
   };
   systemd.tmpfiles.rules = [
+    "d /run/uc3 0775 ${username} ${username} -"
     "d ${home}/.ssh 0700 ${username} ${username} -"
     "L+ ${home}/.ssh/config - - - - ${sshConfig}"
   ];
@@ -96,7 +101,7 @@ in
     extraConfig = ''
       Match User ${username}
         ForceCommand ${lib.getExe hub} serve
-        AcceptEnv UC3_SESSION UC3_HUB
+        AcceptEnv AGENT_SESSION UC3_HUB
         DisableForwarding yes
         PermitTTY no
         ClientAliveInterval 15

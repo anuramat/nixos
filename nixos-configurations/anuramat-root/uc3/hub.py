@@ -1,10 +1,11 @@
 # the uc3 hub, see default.nix: `uc3-hub serve` is the forced command of the
 # hub user's ssh sessions, and `uc3-hub poll` the poller; they share the state
 # directory: `status` and `status.err`, the snapshot and the last line of the
-# last fetch's error; `calls`, `sids` and `owners`, see owners(); `poke`,
-# touched to have the poller fetch soon, and `watched`, touched while someone
-# looks at the snapshot; `slots`, a lock per command that runs; and what
-# uc3-login keeps there
+# last fetch's error; `calls`, `sids` and `owners`, see owners(); `slots`, a
+# lock per command that runs; and what uc3-login keeps there; and the runtime
+# directory, which the fleet monitor's side writes to as well: `poke` and
+# `refresh`, touched to have the poller fetch soon, and `watched`, touched
+# while someone looks at the snapshot
 import fcntl
 import os
 import re
@@ -20,6 +21,7 @@ from pathlib import Path
 STATE = Path(
     os.environ.setdefault("STATE_DIRECTORY", str(Path.home() / ".local/state/uc3"))
 )
+RUN = Path(os.environ.get("RUNTIME_DIRECTORY", "/run/uc3"))
 # on the cluster: a line per command that a session ran, see run()
 CALLS = "~/.cache/uc3-hub/calls"
 # the commands that can run at once: they share a connection, which carries 10
@@ -52,9 +54,9 @@ def save(name, text):
     tmp.rename(STATE / name)
 
 
-def mtime(name):
+def mtime(name, where=STATE):
     try:
-        return (STATE / name).stat().st_mtime
+        return (where / name).stat().st_mtime
     except FileNotFoundError:
         return 0
 
@@ -121,7 +123,7 @@ def run(cmd, session):
     # an hour at most, as a caller that vanished without a trace would
     # otherwise keep its slot for good
     rc = supervise(["timeout", "3600", "uc3-handler", cmd])
-    (STATE / "poke").touch()
+    (RUN / "poke").touch()
     return rc
 
 
@@ -132,7 +134,7 @@ def wait(cmd, _session):
     if not ids or not all(re.fullmatch(r"\d+(_\d+)?", i) for i in ids):
         return fail(2, "usage: uc3wait JOBID...")
     since = time.time()
-    (STATE / "poke").touch()
+    (RUN / "poke").touch()
     poll = select.poll()
     poll.register(1, 0)
     err = ""
@@ -184,7 +186,7 @@ def serve():
     # what the caller says it is, a label
     STATE.mkdir(parents=True, exist_ok=True)
     cmd = os.environ.get("SSH_ORIGINAL_COMMAND", "")
-    session = os.environ.get("UC3_SESSION", "")
+    session = os.environ.get("AGENT_SESSION", "")
     if not re.fullmatch(r"[A-Za-z0-9_.:-]{1,100}", session):
         session = ""
     verb = os.environ.get("UC3_HUB", "run")
@@ -293,8 +295,8 @@ def poll():
     while True:
         time.sleep(1)
         now = time.time()
-        poked = mtime("poke") > last
-        busy = queued() or now - mtime("watched") < 90
+        poked = max(mtime("poke", RUN), mtime("refresh", RUN)) > last
+        busy = queued() or now - mtime("watched", RUN) < 90
         if (
             now < last + (FLOOR if poked else BUSY if busy else IDLE)
             or now < retry

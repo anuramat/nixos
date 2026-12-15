@@ -172,6 +172,10 @@ flake-parts.lib.mkFlake { inherit inputs; } {
         username = "uc3";
       };
 
+      # where the hosts push their sections of the fleet monitor, and read
+      # the others' (nixos-configurations/anuramat-root/fleet)
+      fleet.host = "anuramat-root";
+
       # tailnet-only ntfy server, plain HTTP inside the tunnel
       ntfy = {
         host = "anuramat-root";

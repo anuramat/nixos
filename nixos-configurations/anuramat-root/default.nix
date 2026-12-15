@@ -8,6 +8,7 @@
     ./web
     ./ntfy.nix
     ./uc3
+    ./fleet
     ./hardware-configuration.nix
   ];
 
