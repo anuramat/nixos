@@ -41,6 +41,16 @@ lightbox.on("uiRegister", () => {
         '<path d="M8 11h2v4h3v-4h2v10h-2v-4h-3v4H8Zm9 0h3.5a4.5 5 0 0 1 0 10H17Zm2 2v6h1.5a2.5 3 0 0 0 0-6Z" id="pswp__icn-fullsize"/>',
       outlineID: "pswp__icn-fullsize",
     },
+    onInit: (el, pswp) => {
+      // dark until the slide is switched to the full size
+      pswp.on("change", () => {
+        const a = pswp.currSlide.data.element;
+        el.style.setProperty(
+          "--pswp-icon-color",
+          a.dataset.pswpSrc == a.href ? "" : "#777",
+        );
+      });
+    },
     onClick: (_, el, pswp) => {
       const { content } = pswp.currSlide;
       const a = content.data.element;
@@ -48,7 +58,8 @@ lightbox.on("uiRegister", () => {
       // later
       a.dataset.pswpSrc = content.data.src = a.href;
       content.loadImage();
-      pswp.ui.updatePreloaderVisibility();
+      // for the spinner and this button
+      pswp.dispatch("change");
     },
   });
 });
