@@ -194,9 +194,10 @@ These live outside this directory; the relay depends on them:
 - `home-modules/base/default.nix` provides the `uc3` ssh entry with
   `ControlMaster auto`, `ControlPath ~/.ssh/cm-%r@%h-%p`, `ControlPersist yes`,
   `ServerAliveInterval 15`, `ServerAliveCountMax 2`,
-  `NumberOfPasswordPrompts 1`, `IdentityFile` (the `uc3-key` secret), plus
-  the interactive `uc3` script (which cannot authenticate from inside the
-  sandbox).
+  `NumberOfPasswordPrompts 1`, `IdentityFile` (the `uc3-key` secret), the
+  cluster's host key (`GlobalKnownHostsFile`: the askpass can't confirm an
+  unknown one), plus the interactive `uc3` script (which cannot authenticate
+  from inside the sandbox).
 - agenix secrets `uc3-key.age`, `uc3-pw.age`, `uc3-totp.age` and the
   `uc3-askpass` helper.
 

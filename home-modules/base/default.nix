@@ -85,6 +85,8 @@ in
         uc3 = {
           User = "hd_un330";
           HostName = "bwunicluster.scc.kit.edu";
+          # pinned: the askpass can't confirm an unknown host key
+          GlobalKnownHostsFile = "${pkgs.writeText "uc3-known-hosts" "bwunicluster.scc.kit.edu ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAJLooTDXEjI3ISClImZjaEhqTdgZ6ZRXOcNeXSjI3lI"}";
           # shared by the hosts: the cluster's registry expires a key for good
           IdentityFile = config.lib.secrets.uc3-key.path;
           ControlMaster = "auto";
