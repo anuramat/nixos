@@ -79,9 +79,12 @@ in
             "SSH_ASKPASS=${config.home.profileDirectory}/bin/uc3-askpass"
             "SSH_ASKPASS_REQUIRE=force"
           ];
-          ExecStart = "${lib.getExe pkgs.openssh} -o ConnectTimeout=15 -fN _uc3";
-          # the broker reads this to tell a refused login from an unreachable cluster
-          StandardError = "truncate:%S/uc3/login.err";
+          # the broker reads login.err to tell a refused login from an unreachable
+          # cluster; StandardError can't write it: systemd opens that before it
+          # creates the state directory
+          ExecStart = pkgs.writeShellScript "uc3-master" ''
+            exec ${lib.getExe pkgs.openssh} -o ConnectTimeout=15 -fN _uc3 2>"$STATE_DIRECTORY/login.err"
+          '';
           StateDirectory = "uc3";
         };
       };
@@ -90,8 +93,6 @@ in
         Service = {
           Type = "oneshot";
           ExecStart = lib.getExe status;
-          # the fleet monitor shows its last line; empty after a successful fetch
-          StandardError = "truncate:%S/uc3/status.err";
           StateDirectory = "uc3";
         };
       };
