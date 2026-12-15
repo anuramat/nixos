@@ -9,6 +9,7 @@ Items are numbered per section (A4, D12, ...). Sections D and F are confirmed an
 - H. Needs your decision
 - I. Considered and rejected
 - J. From the 2026-10-28 maintainability review
+- K. Post-quantum recipients for the secrets
 - Verifiability: what an agent can and cannot check for the remaining items
 
 ## D. TODOs that can be resolved now
@@ -276,3 +277,11 @@ Read-only review of the whole repo, each proposal checked by an independent veri
 - **J23. Agents.** Make commands plain `{ description; text; }` with one frontmatter helper; move the static instruction sections to `.md` files and turn `for [ "claude" ]` into `claudeOnly`; use the `sharedDir` value instead of the literal path in `job.nix`'s header; move `job.nix`'s script and hostrun's prompt into `.sh` files with `runtimeEnv`; in `claude.nix`, delete the empty `permissions`, the commented `env` block and the stale TODO; unwrap `codex.nix`'s `config = {`; generate the sandbox bind args, relay sockets included, in Nix instead of a bash loop in `sandbox.nix`.
 - **J24. Desktop.** Drop wmenu and j4-dmenu-desktop, keep one of satty/swappy, decide on grim, slurp, shotman and remmina.
 - **J25. bgm5powerctl.** Move the script in `anuramat-bgm5/power.nix` to a `.sh` file built with `writeShellApplication`, so it is shellchecked, with the profile values injected from Nix.
+
+## K. Post-quantum recipients for the secrets
+
+- **K1. Migrate the secrets to post-quantum age keys.** age 1.4.0 warns on every decrypt of a file whose recipients aren't post-quantum; `shared-modules/age.nix` silences that, since all `secrets/*.age` are encrypted to SSH keys, which have no post-quantum variant. The repo is public, so the ciphertexts can be harvested now and decrypted once a quantum computer exists. Checked on 2026-12-15: the installed `ragenix` (2026.12.03) encrypts and rekeys to an `age1pq1...` recipient, and `age` decrypts the result without the warning, but refuses to mix post-quantum and classic recipients, so all of them have to move at once.
+  - On every host, generate an identity with `age-keygen -o FILE` (post-quantum by default), and store its public key under `keys/`, in a file that isn't `*.pub`: those are SSH client keys (`keys` in `outputs.nix`).
+  - Expose it in `keys`, make it the only kind of recipient in `secrets/secrets.nix`, and point `age.identityPaths` at FILE, on NixOS and in the standalone Home Manager profiles. Decide who can read FILE: NixOS decrypts as root at activation, while `agenix -e` runs as the user and needs `-i FILE`.
+  - Rekey with `agenix -r`, using the SSH key for the last time; this covers J5. Then drop `quietAge` from `shared-modules/age.nix`.
+  - Rotate the secrets themselves: the old ciphertexts stay in the git history.
