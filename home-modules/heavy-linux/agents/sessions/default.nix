@@ -10,7 +10,8 @@
 # sha256 of the agent's own session id, so it survives a restart that resumes
 # the conversation; the agent's hooks (`withHooks`) report that id, and
 # deliver the messages: after a tool call, at the end of a turn, which then
-# goes on, and with the user's prompt; both go through the session's
+# goes on, and with the user's prompt; claude's `waiter` hook also wakes an
+# idle session with them; both go through the session's
 # directory, `$XDG_RUNTIME_DIR/agent-sessions/PID`, bound into its sandbox as
 # AGENT_SESSION_DIR: `id`, the agent's session id, and `inbox`, a file per
 # message
@@ -110,11 +111,13 @@ let
   };
 
   # `agent-session-hook EVENT`, run by the agent's hooks with their input on
-  # stdin
+  # stdin; `agent-session-hook wait` is the waiter: it exits with 2 and the
+  # messages on stderr once there are some
   hook = pkgs.writeShellApplication {
     name = "agent-session-hook";
     runtimeInputs = with pkgs; [
       coreutils
+      inotify-tools
       jq
       util-linux
     ];
@@ -122,22 +125,45 @@ let
       dir=''${AGENT_SESSION_DIR-}
       # unsandboxed
       [ -n "$dir" ] || exit 0
-      if [ "$1" = SessionStart ]; then
+      # prints the messages, and removes them; tool calls can run in
+      # parallel, and so do their hooks
+      take() (
+        exec 9<"$dir/inbox"
+        flock 9
+        shopt -s nullglob
+        files=("$dir"/inbox/*)
+        ((''${#files[@]})) || exit 0
+        cat "''${files[@]}"
+        rm "''${files[@]}"
+      )
+      case $1 in
+      SessionStart)
         jq -r .session_id >"$dir/id"
-        exit
-      fi
-      # tool calls can run in parallel, and so do their hooks
-      exec 9<"$dir/inbox"
-      flock 9
-      shopt -s nullglob
-      messages=("$dir"/inbox/*)
-      # a subagent leaves them to the main thread
-      if ((''${#messages[@]})) && jq -e '.agent_id | not' >/dev/null; then
-        jq -n --arg event "$1" --arg messages "$(cat "''${messages[@]}")" 'if $event == "Stop"
+        ;;
+      wait)
+        # `claude -p` would wait for it instead of exiting
+        [ "''${CLAUDE_CODE_ENTRYPOINT-}" = cli ] || exit 0
+        # one per session
+        exec 8>"$dir/waiter"
+        flock -n 8 || exit 0
+        # a message that comes in before the watch is found by the next round
+        until messages=$(take) && [ -n "$messages" ]; do
+          inotifywait -qq -t 60 -e moved_to "$dir/inbox" || :
+        done
+        echo "$messages" >&2
+        exit 2
+        ;;
+      *)
+        [ -n "$(ls "$dir/inbox")" ] || exit 0
+        # a subagent leaves them to the main thread
+        jq -e '.agent_id | not' >/dev/null || exit 0
+        messages=$(take)
+        [ -n "$messages" ] || exit 0
+        jq -n --arg event "$1" --arg messages "$messages" 'if $event == "Stop"
           then {decision: "block", reason: $messages}
           else {hookSpecificOutput: {hookEventName: $event, additionalContext: $messages}} end'
-        rm "''${messages[@]}"
-      fi
+        ;;
+      esac
     '';
   };
   hooks =
@@ -164,6 +190,22 @@ in
     # the probe, and the directory with its jq module, for jq's -L
     inherit probe;
     jq = ./.;
+    # for claude's SessionStart and Stop, which start it again once it has
+    # exited: a matcher group that wakes an idle session with its messages;
+    # the timeout, which it's killed at, is a week; rewakeSummary and
+    # rewakeMessage, undocumented fields, are what the user sees and what
+    # the messages are prefixed with for the model, instead of "Stop hook
+    # feedback"
+    waiter.hooks = [
+      {
+        command = "${lib.getExe hook} wait";
+        type = "command";
+        asyncRewake = true;
+        timeout = 604800;
+        rewakeSummary = "Message from another agent";
+        rewakeMessage = "Message from another agent:";
+      }
+    ];
     # an agent's hooks (event -> matcher groups, as claude and codex take
     # them), plus the ones that sessions need
     withHooks =

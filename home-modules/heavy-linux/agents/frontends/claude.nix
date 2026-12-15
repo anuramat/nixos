@@ -48,7 +48,11 @@ let
 
   hooks = agents.sessions.withHooks {
     UserPromptSubmit = [ (agents.busyHook dir) ];
-    Stop = [ notify.stop ];
+    SessionStart = [ agents.sessions.waiter ];
+    Stop = [
+      notify.stop
+      agents.sessions.waiter
+    ];
     PreToolUse = [
       (
         notify.ask ''if .tool_name == "ExitPlanMode" then "plan ready" else .tool_input.questions[0].question end''
