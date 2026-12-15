@@ -1,11 +1,13 @@
 # the sandboxed agent sessions on a host (see ../sandbox.nix), for the fleet
 # monitor and for the agents themselves, through a relay (see ../relay):
-# - `agent-sessions` prints the other sessions on the caller's host, a JSON
+# - `agent-sessions` prints the other sessions started in the caller's
+#   directory, and `agent-sessions --global` the ones on its host, a JSON
 #   object per line: `id`, `agent` (the wrapper), `cwd` (where it was
 #   started), and, for a session that reports its status to its zellij pane,
 #   `state` and `reported_ago_s`, the seconds since that report
 # - `agent-send ID` sends the message on its stdin to the session with that
-#   id, if it's running
+#   id started in the caller's directory, if it's running, and `agent-send
+#   --project=NAME ID` to the one started in a directory with that name
 # - the sessions started in the same directory share a lock on it, for the
 #   one that changes its working tree, as each works in a git worktree of its
 #   own by default (see ../instructions.nix): `agent-lock` takes it for the
@@ -13,9 +15,10 @@
 #   idle, until the end of its turn
 # - Alt s in zellij opens a picker of the sessions, with a live preview of
 #   the pane of each, and focuses the pane of the chosen one
-# a session's id is PROJECT-HASH: the name of its `cwd` and the start of the
-# sha256 of the agent's own session id, so it survives a restart that resumes
-# the conversation; the agent's hooks (`withHooks`) report that id, tell the
+# a session's id is the start of the sha256 of the agent's own session id, so
+# it survives a restart that resumes the conversation, and it only tells apart
+# the sessions started in a directory; the agent's hooks (`withHooks`) report
+# the agent's id, tell the
 # agent the session's, which it names its worktrees after, and deliver the
 # messages: after a tool call, at the end of a turn, which then
 # goes on, and with the user's prompt; claude's `waiter` hook also wakes an
@@ -37,8 +40,8 @@
 let
   # prints the current user's sandboxed agent sessions and live zellij
   # sessions as
-  # `session<TAB>PID<TAB>HASH<TAB>WRAPPER<TAB>CWD<TAB>SESSION<TAB>PANE<TAB>LOCK<TAB>JSON`
-  # (the hash of its id, empty until the agent reports its own, the zellij
+  # `session<TAB>PID<TAB>ID<TAB>WRAPPER<TAB>CWD<TAB>SESSION<TAB>PANE<TAB>LOCK<TAB>JSON`
+  # (its id, empty until the agent reports its own, the zellij
   # session and pane it was started in, empty outside zellij, `lock` if it
   # holds the lock of its directory, and the last input of claude's status line,
   # see ../frontends/claude.nix, empty without one),
@@ -91,7 +94,7 @@ let
 
   # for a zellij keybind that runs it in the background: an fzf picker, in a
   # floating pane of its own, of the sessions in zellij panes, each with its
-  # id (its project, without one), wrapper, state and title, and a live
+  # project, id, wrapper, state and title, and a live
   # preview of its pane; the pane of the chosen one gets the focus
   picker = pkgs.writeShellApplication {
     name = "agent-pick";
@@ -107,7 +110,7 @@ let
       # the last field, which `column` doesn't pad, is the pane: SESSION:PANE
       choice=$(${lib.getExe list} |
         jq -r '.[] | select(.pane | test(":[0-9]+$"))
-          | [.id // .project, .name, (.status.state // "" | ascii_downcase), .line.session_name // "", .pane] | @tsv' |
+          | [.project, .id // "", .name, (.status.state // "" | ascii_downcase), .line.session_name // "", .pane] | @tsv' |
         column -t -s $'\t' |
         fzf --popup center,90%,90% --no-multi --with-nth ..-2 --preview-window down,80%,follow --preview 'p={-1}
           while :; do
@@ -134,7 +137,8 @@ let
       runtimeInputs = [ config.lib.agents.relayClient ];
       text = "exec relay-client agent-sessions ${args}";
     };
-  # without arguments, lists the sessions; `send ID` sends the message on
+  # `list` prints the sessions started in the caller's directory, and `list
+  # --global` all of them; `send [--project=NAME] ID` sends the message on
   # stdin; `id` prints the id of the caller, a session; `lock` takes the lock
   # of the caller's directory for the caller, a session, once it's free, and
   # prints what it has to hear about that
@@ -152,21 +156,33 @@ let
       }
       sessions=$(${lib.getExe list})
       # jq over the sessions, with the caller's pid in $self
-      query() { jq -r --arg self "$RELAY_PID" "$@" <<<"$sessions"; }
-      case ''${1-} in
-      "")
-        query -c '.[] | select(.pid != $self) | {id, agent: .name, cwd}
+      query() { jq -r --arg self "$RELAY_PID" --arg cwd "$cwd" "$@" <<<"$sessions"; }
+      # the directory that the caller, a session, was started in, or else
+      # the one that it's in
+      cwd=$RELAY_CWD
+      cwd=$(query 'map(select(.pid == $self))[0].cwd // $cwd')
+      case $1 in
+      list)
+        query -c --arg scope "''${2-}" '.[] | select(.pid != $self and ($scope == "--global" or .cwd == $cwd))
+          | {id, agent: .name, cwd}
           + (.status | if . then {state: (.state | ascii_downcase), reported_ago_s: (now - .updated_ms / 1000 | floor)} else {} end)'
         ;;
       send)
         message=$(head -c 4097)
+        project=
+        [[ ''${2-} != --project=* ]] || {
+          project=''${2#*=}
+          shift
+        }
         { [ $# = 2 ] && [ -n "$message" ] && [ ''${#message} -le 4096 ]; } ||
-          die 'usage: echo MESSAGE | agent-send ID, with at most 4096 characters of MESSAGE'
-        read -r to agent < <(query --arg id "$2" 'map(select(.pid != $self and .id == $id)) | select(length == 1)[0]
-          | "\(.pid) \(.name)"') || :
-        [ -n "''${to-}" ] || die "no running session has the id $2, or more than one does"
+          die 'usage: echo MESSAGE | agent-send [--project=NAME] ID, with at most 4096 characters of MESSAGE'
+        read -r to agent < <(query --arg id "$2" --arg project "$project" '
+          map(select(.pid != $self and .id == $id and (if $project == "" then .cwd == $cwd else .project == $project end)))
+          | select(length == 1)[0] | "\(.pid) \(.name)"') || :
+        [ -n "''${to-}" ] ||
+          die "no running session in ''${project:-this directory} has the id $2, or more than one does"
         # an unsandboxed caller isn't a session
-        from=$(query --arg caller "$RELAY_CALLER" --arg cwd "$RELAY_CWD" '
+        from=$(query --arg caller "$RELAY_CALLER" '
           map(select(.pid == $self))[0] // {name: $caller, cwd: $cwd}
           | [(.id | select(.) | "from=\"\(.)\""), "agent=\"\(.name)\"", "cwd=\"\(.cwd)\""] | join(" ")')
         dir=$XDG_RUNTIME_DIR/agent-sessions/$to
@@ -212,7 +228,7 @@ let
               rm "$lock"
               from=$id
             fi
-          done < <(query '(.[] | select(.pid == $self).cwd) as $cwd | .[] | select(.pid != $self and .cwd == $cwd)
+          done < <(query '.[] | select(.pid != $self and .cwd == $cwd)
             | "\(.pid) \(.id) \(.status | if . and (.state | IN("Working", "Blocked") | not) then .updated_ms else 0 end)"')
           [ -n "$holder" ]
         do
@@ -366,7 +382,7 @@ in
     };
 
     home.packages = [
-      (client "agent-sessions" "30")
+      (client "agent-sessions" ''30 list "$@"'')
       (client "agent-send" ''30 send "$@"'')
       # without a bound, as it waits for the lock
       (client "agent-lock" "0 lock")
