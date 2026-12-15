@@ -8,9 +8,8 @@
 }:
 {
   config = {
-    home.packages = lib.mkIf (osConfig != null) [
-      (config.lib.ntfy.send "notify" "desktop-${osConfig.networking.hostName}")
-    ];
+    lib.agents.notify = config.lib.ntfy.send "notify" "desktop-${osConfig.networking.hostName}";
+    home.packages = lib.mkIf (osConfig != null) [ config.lib.agents.notify ];
     # `notifyHook AGENT { dir, name } JQ`: a hook matcher group, shared by
     # claude and codex, that notifies with the title "AGENT(HOST:DIR): NAME"
     # and the body JQ applied to the hook's input, cut to stay under ntfy's

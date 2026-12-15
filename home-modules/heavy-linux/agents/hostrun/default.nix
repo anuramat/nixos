@@ -1,15 +1,13 @@
 # a relay (see ../relay) that lets sandboxed agents ask to run a command
-# outside the sandbox: the request's description pops up as a notification
-# on every physical machine, whose [Review] opens a terminal with the full
-# request; an agent started in a zellij pane also gets the review in a
-# floating pane in that pane's tab; `hostrun-review` answers the host's
-# pending requests from any terminal instead, e.g. over ssh;
-# hosts that can't show one yet (asleep, offline) get retried; the first
-# answer counts and withdraws the other prompts; once approved, the command
+# outside the sandbox: the request's description is sent as a notification,
+# wherever the user is (`notify`); it's answered in a review of the full
+# request, which an agent started in a zellij pane gets in a floating pane in
+# that pane's tab; `hostrun-review` answers the host's pending requests from
+# any terminal instead, e.g. over ssh; once approved, the command
 # runs as the user on the agent's host, in the agent's cwd, or with -h, over
 # ssh on another host, in the user's home there, straight on the agent's
 # stdout and stderr, and its exit status is passed back; an agent
-# that hangs up withdraws the prompts, or stops the command; requests and
+# that hangs up withdraws the request, or stops the command; requests and
 # outcomes are logged on the agent's host: `journalctl --user -u 'hostrun@*'`;
 # with -r, the command runs as root, through sudo, with the password typed in
 # the review, which travels with the answer and is never stored;
@@ -20,12 +18,11 @@
   config,
   inputs,
   lib,
+  osConfig ? null,
   pkgs,
   ...
 }:
 let
-  promptHosts = inputs.self.hosts |> lib.filterAttrs (_: h: h.local) |> lib.attrNames;
-  appId = "sn.ctrl.hostrun";
   inherit (inputs.self.consts.llama) host decisionPort;
 
   client = pkgs.writeShellApplication {
@@ -95,74 +92,43 @@ let
     };
   review = mkReview 0;
 
-  # reads the description, the request and whether it's for root on stdin,
-  # takes the requester's host as the argument, prints the answer line (deny,
-  # allow, or allow and sudo's password); withdraws the prompt once stdin ends
-  # or goes quiet; the request stays open to hostrun-review, even while the
-  # notification can't be shown
+  # takes the description, the request and whether it's for root (non-empty
+  # if so), prints the answer line (deny, allow, or allow and sudo's
+  # password); SIGTERM withdraws the request
   prompt = pkgs.writeShellApplication {
     name = "hostrun-prompt";
-    runtimeInputs = with pkgs; [
-      config.programs.zellij.package
-      coreutils
-      gnused
-      jq
-      procps # pkill
-      # upstream notify-send --wait hangs when it can't show the notification,
-      # e.g. without a desktop session
-      (libnotify.overrideAttrs (old: {
-        patches = (old.patches or [ ]) ++ [ ./notify-send-wait.patch ];
-      }))
-      systemd
-    ];
+    runtimeInputs =
+      (with pkgs; [
+        config.programs.zellij.package
+        coreutils
+        gnused
+        jq
+      ])
+      # standalone Home Manager has no notify
+      ++ lib.optional (osConfig != null) config.lib.agents.notify;
     text = ''
-      origin=$1
+      desc=$1 request=$2 root=$3
       # where hostrun-review finds it, and the sandboxes can't
       mkdir -p "$XDG_RUNTIME_DIR/hostrun"
       dir=$(mktemp -d -p "$XDG_RUNTIME_DIR/hostrun")
-      trap 'rm -rf "$dir"' EXIT
+      reviewPane=""
+      cleanup() {
+        set +e
+        [ -z "$reviewPane" ] || timeout 5 zellij -s "$session" action close-pane -p "$reviewPane"
+        rm -rf "$dir"
+      } >/dev/null 2>&1
+      trap cleanup EXIT
       trap exit HUP PIPE TERM # so that the EXIT trap runs
-      # the description, the request and the root flag each end with a NUL;
-      # stdin then stays open until any host has an answer, or the requester
-      # is gone
-      IFS= read -r -d "" desc
-      IFS= read -r -d "" request
-      IFS= read -r -d "" root
       printf '%s' "$request" >"$dir/request"
       [ -z "$root" ] || touch "$dir/root" # for hostrun-review
-      unit=hostrun-review-''${dir##*.}
-      # ssh sessions don't get the address, but the session bus is still there
-      export DBUS_SESSION_BUS_ADDRESS=''${DBUS_SESSION_BUS_ADDRESS:-unix:path=$XDG_RUNTIME_DIR/bus}
       # the first line written here is the answer; read-write, so that opening
       # it doesn't wait for a writer
       mkfifo "$dir/answer"
       exec 3<>"$dir/answer"
-      (
-        # just the description: the whole request can push the buttons out of a
-        # long notification; notify-send expands backslash escapes in the body;
-        # it fails without a desktop session, which may still appear; every
-        # prompt host shows its own, so notify-forward only sends the origin's
-        # to the phone
-        until notify-send --wait --urgency=critical --expire-time=0 --app-name=hostrun \
-          --hint="string:x-fanout:$origin" \
-          --action=review=Review --action=deny=Deny \
-          "hostrun: $(head -1 "$dir/request")" "''${desc//\\/\\\\}" >"$dir/action"; do
-          # outlives this subshell, and ssh would wait for it on the outputs
-          sleep 30 >/dev/null 2>&1
-        done
-        if [ "$(<"$dir/action")" = review ]; then
-          # systemd-run: the graphical session's environment, which ssh sessions
-          # lack; a separate instance, so that --wait waits for this very window
-          systemd-run --user --wait --collect --quiet --unit="$unit" -- \
-            ${lib.getExe config.programs.ghostty.package} --class=${appId} \
-            --gtk-single-instance=false --title=hostrun -e ${lib.getExe review} "$dir" || true
-        fi
-        echo deny >&3
-      ) &
-      offer=$!
+      # just the description: it's only an alert, the answer takes a review
+      notify -t "hostrun: $(head -1 "$dir/request")" <<<"$desc" &
       # the review, in a floating pane in the tab of the zellij pane that the
-      # agent was started in; RELAY_PID, its sandbox, is only set on its own
-      # host; a hung session would block zellij
+      # agent was started in, if any; a hung session would block zellij
       sandboxEnv() { tr '\0' '\n' <"/proc/$RELAY_PID/environ" | sed -n "s/^$1=//p"; }
       float() {
         session=$(sandboxEnv ZELLIJ_SESSION_NAME)
@@ -173,25 +139,7 @@ let
         reviewPane=$(timeout 5 zellij -s "$session" run --floating --tab-id "$tab" \
           --close-on-exit --name hostrun -- ${lib.getExe (mkReview 1)} "$dir")
       }
-      reviewPane=""
-      [ -z "''${RELAY_PID-}" ] || float || true
-      # withdraw once the broker hangs up or misses 3 heartbeats (one every 30s);
-      # the explicit stdin, since background jobs get /dev/null otherwise
-      {
-        while read -r -t 90; do :; done
-        echo deny >&3
-      } <&0 >/dev/null 2>&1 &
-      watcher=$!
-      # notify-send closes its notification on SIGINT
-      cleanup() {
-        set +e
-        pkill -INT -P "$offer"
-        kill "$offer" "$watcher"
-        systemctl --user stop "$unit"
-        [ -z "$reviewPane" ] || timeout 5 zellij -s "$session" action close-pane -p "$reviewPane"
-        rm -rf "$dir"
-      } >/dev/null 2>&1
-      trap cleanup EXIT
+      float || true
       IFS= read -r answer <&3
       echo "$answer"
     '';
@@ -207,24 +155,13 @@ in
 {
   # the hostrun skill runs the client by its store path
   lib.agents.hostrun = client;
-  home.packages = [
-    prompt # found in PATH over ssh
-    review
-  ];
+  home.packages = [ review ];
 
   agents.relays.hostrun = lib.concatStringsSep " " [
     (lib.getExe handler)
     (lib.getExe prompt)
-    (lib.concatStringsSep "," promptHosts)
     "http://${host}:${toString decisionPort}/v1/systemone"
     "${./questions.json}"
   ];
   systemd.user.services."hostrun@".Service.Environment = "BASH_ENV=${bashEnv}";
-
-  programs.niri.settings.window-rules = [
-    {
-      matches = [ { app-id = "^${lib.escapeRegex appId}$"; } ];
-      open-floating = true;
-    }
-  ];
 }

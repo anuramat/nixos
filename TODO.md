@@ -221,14 +221,6 @@ Nontrivial:
 
 Recorded so they don't get re-proposed.
 
-### I1. Rename `cmd` in the hostrun handler's `ask()`
-
-**Where:** `home-modules/heavy-linux/agents/hostrun/handler.py:15`, `:28`, `:45`
-
-**Proposal:** rename the function-local `cmd` in `ask()` to `argv`, since it shadows the module-level `cmd`.
-
-**Why rejected:** it is a local in a 27-line function that never refers to the module-level command, so nothing can go wrong, and flake8 (which `writePython3Bin` runs) does not flag it. Readability-only churn.
-
 ### I2. Pass uc3-askpass to `uc3-master` via a shared `lib.uc3.askpassEnv`
 
 **Where:** `home-modules/heavy-linux/agents/uc3/default.nix:76`, `home-modules/base/default.nix:9`, `:22`
