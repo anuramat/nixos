@@ -64,7 +64,6 @@ let
 
     features = {
       terminal_resize_reflow = true;
-      multi_agent = true;
       prevent_idle_sleep = false;
       personality = true;
       apps = false; # chatgpt apps
