@@ -234,6 +234,17 @@ let
     disableAutoMode = "disable";
     disableAgentView = true;
     enableArtifact = false;
+    # keyed by the name of a skill, not by its alias: /ship is `ship-local`
+    skillOverrides = lib.genAttrs [
+      "claude-api"
+      "claude-approvals"
+      "dataviz"
+      "fewer-permission-prompts"
+      "schedule"
+      "ship-local"
+      "steward"
+    ] (_: "off");
+    syncClaudeAiSkills = false;
     voice = {
       enabled = false;
       mode = "tap";
