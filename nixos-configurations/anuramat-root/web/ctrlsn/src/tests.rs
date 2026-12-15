@@ -28,7 +28,11 @@ struct Site {
 fn site() -> Site {
     let dir = TempDir::new().unwrap();
     for (album, files) in [
-        ("misc", &["b.jpg", "a.jpg", "\u{fc}.jpg"][..]),
+        // with what an interrupted upload leaves behind, and a stray file
+        (
+            "misc",
+            &["b.jpg", "a.jpg", "\u{fc}.jpg", ".c.jpg.AbC123", "notes.txt"][..],
+        ),
         ("2024-05-01_berlin", &["x.jpg"]),
         ("2024-05-01_berlin/_2", &["z.jpg"]),
         ("2024-05-01_berlin/_1", &["y.jpg", "w.jpg"]),
@@ -673,6 +677,110 @@ async fn images() {
             (StatusCode::OK, "preview w.jpg".into())
         ]
     );
+}
+
+// whatever else is in the directories, only photos are served
+#[tokio::test]
+async fn non_images() {
+    let s = site();
+    let c = session(&s).await;
+    let uris = [
+        "/photo/fullsize/misc/notes.txt",
+        "/photo/fullsize/misc/.c.jpg.AbC123",
+        "/photo/medium/misc/notes.txt",
+        "/photo/medium/misc/.c.jpg.AbC123",
+        "/photo/preview/misc/notes.txt",
+        "/photo/preview/misc/.c.jpg.AbC123",
+        "/photo/fullsize/.gitkeep",
+        "/photo/fullsize/misc",
+        "/photo/fullsize/misc/notes.txt?a.jpg",
+        "/photo/fullsize/misc/notes.txt%3F.jpg",
+        "/photo/fullsize/misc/notes.txt%00.jpg",
+        "/photo/fullsize/misc/notes.txt/.jpg",
+        "/photo/fullsize/misc/a.jpg%2F..%2Fnotes.txt",
+    ];
+    let mut got = vec![];
+    for uri in uris {
+        got.push((uri, get(&s, uri, Some(&c)).await.status));
+    }
+    assert_eq!(got, uris.map(|u| (u, StatusCode::NOT_FOUND)));
+}
+
+// photos have the extensions that previews.mk makes smaller sizes of, in any
+// case: per file, the statuses of the three sizes, then the files on the
+// album page and in the zip
+#[tokio::test]
+async fn image_extensions() {
+    let s = site();
+    let c = session(&s).await;
+    let album = "2025-01-02_paris";
+    let names = [
+        "A.JPG",
+        "b.Png",
+        "c.jxl",
+        "d.jpeg",
+        "e.gif",
+        "f.jpg.part",
+        "g",
+        "jpg",
+    ];
+    let mut served = BTreeMap::new();
+    for kind in ["fullsize", "medium", "preview"] {
+        for n in names {
+            fs::write(s.dir.path().join(kind).join(album).join(n), n).unwrap();
+            let r = get(&s, &format!("/photo/{kind}/{album}/{n}"), Some(&c)).await;
+            served
+                .entry(n)
+                .or_insert_with(Vec::new)
+                .push(r.status.as_u16());
+        }
+    }
+    let page = get(&s, &format!("/photo/{album}"), Some(&c)).await.text();
+    let listed: Vec<_> = names
+        .into_iter()
+        .filter(|n| page.contains(&format!("\"/photo/fullsize/{album}/{n}\"")))
+        .collect();
+    let zipped = unzip(&s, &format!("/photo/{album}/zip")).await.2;
+    insta::assert_yaml_snapshot!((served, listed, zipped), @"
+    - A.JPG:
+        - 200
+        - 200
+        - 200
+      b.Png:
+        - 200
+        - 200
+        - 200
+      c.jxl:
+        - 200
+        - 200
+        - 200
+      d.jpeg:
+        - 404
+        - 404
+        - 404
+      e.gif:
+        - 404
+        - 404
+        - 404
+      f.jpg.part:
+        - 404
+        - 404
+        - 404
+      g:
+        - 404
+        - 404
+        - 404
+      jpg:
+        - 404
+        - 404
+        - 404
+    - - A.JPG
+      - b.Png
+      - c.jxl
+    - A.JPG: A.JPG
+      b.Png: b.Png
+      c.jxl: c.jxl
+    ");
 }
 
 // status, headers and files of the zip at uri

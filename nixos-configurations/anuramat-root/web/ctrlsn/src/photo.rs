@@ -27,9 +27,19 @@ fn ls(dir: &FsPath, dirs: bool) -> Vec<String> {
     names
 }
 
-// files of the album (path[0]) or its subalbum (path[1]), if it exists; also
+// whether previews.mk makes smaller sizes of the file: nothing else is listed
+// or served, e.g. what an interrupted upload leaves behind
+pub fn is_image(path: &str) -> bool {
+    FsPath::new(path).extension().is_some_and(|e| {
+        ["jpg", "png", "jxl"]
+            .iter()
+            .any(|i| e.eq_ignore_ascii_case(i))
+    })
+}
+
+// photos of the album (path[0]) or its subalbum (path[1]), if it exists; also
 // validates the names
-fn album_files(s: &AppState, path: &[String]) -> Result<Vec<String>, StatusCode> {
+fn album_photos(s: &AppState, path: &[String]) -> Result<Vec<String>, StatusCode> {
     let mut dir = s.photos.join("fullsize");
     for name in path {
         if !ls(&dir, true).contains(name) {
@@ -37,7 +47,9 @@ fn album_files(s: &AppState, path: &[String]) -> Result<Vec<String>, StatusCode>
         }
         dir.push(name);
     }
-    Ok(ls(&dir, false))
+    let mut photos = ls(&dir, false);
+    photos.retain(|p| is_image(p));
+    Ok(photos)
 }
 
 // `album{sub,...}`: the album and its subalbums, each a link to its page,
@@ -83,7 +95,7 @@ pub async fn album(
     State(s): State<AppState>,
     Path(path): Path<Vec<String>>,
 ) -> Result<Markup, StatusCode> {
-    let photos = album_files(&s, &path)?;
+    let photos = album_photos(&s, &path)?;
     // album or album/subalbum
     let album = path.join("/");
     let dir = s.photos.join("medium").join(&album);
@@ -139,7 +151,7 @@ pub async fn zip(
     Path(path): Path<Vec<String>>,
 ) -> Result<impl IntoResponse, StatusCode> {
     let dir = s.photos.join("fullsize").join(path.join("/"));
-    let files = album_files(&s, &path)?
+    let files = album_photos(&s, &path)?
         .into_iter()
         .map(|p| fs::metadata(dir.join(&p)).map(|m| (p, m.len())))
         .collect::<io::Result<Vec<_>>>()

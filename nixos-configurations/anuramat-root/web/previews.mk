@@ -5,6 +5,7 @@ INPUT_DIR := ./photo/fullsize
 PREVIEW_DIR := ./photo/preview
 MEDIUM_DIR := ./photo/medium
 
+# the site serves these extensions only: is_image in ctrlsn/src/photo.rs
 INPUT_FILES := $(shell @fd@ . $(INPUT_DIR) -e jpg -e png -e jxl)
 PREVIEW_FILES := $(patsubst $(INPUT_DIR)/%, $(PREVIEW_DIR)/%, $(INPUT_FILES))
 MEDIUM_FILES := $(patsubst $(INPUT_DIR)/%, $(MEDIUM_DIR)/%, $(INPUT_FILES))

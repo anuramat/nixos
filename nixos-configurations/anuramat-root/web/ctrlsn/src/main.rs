@@ -5,12 +5,12 @@ mod tests;
 
 use axum::{
     Router,
-    extract::{FromRef, Path},
+    extract::{FromRef, Path, Request},
     http::{
         HeaderMap, HeaderValue, StatusCode, Uri,
         header::{CACHE_CONTROL, CONTENT_TYPE, ETAG, IF_NONE_MATCH},
     },
-    middleware,
+    middleware::{self, Next},
     response::{IntoResponse, Redirect, Response},
     routing::{get, post},
 };
@@ -98,13 +98,17 @@ async fn cache_control(mut r: Response) -> Response {
     r
 }
 
+// the photo directories are served as they are, and can hold other files
+async fn images_only(req: Request, next: Next) -> Response {
+    if photo::is_image(req.uri().path()) {
+        next.run(req).await
+    } else {
+        StatusCode::NOT_FOUND.into_response()
+    }
+}
+
 fn app(state: AppState) -> Router {
     Router::new()
-        .route("/photo", get(photo::albums))
-        .route("/photo/{album}", get(photo::album))
-        .route("/photo/{album}/{sub}", get(photo::album))
-        .route("/photo/{album}/zip", get(photo::zip))
-        .route("/photo/{album}/{sub}/zip", get(photo::zip))
         .nest_service(
             "/photo/fullsize",
             ServeDir::new(state.photos.join("fullsize")),
@@ -114,6 +118,13 @@ fn app(state: AppState) -> Router {
             "/photo/preview",
             ServeDir::new(state.photos.join("preview")),
         )
+        // only applies to the directories above
+        .route_layer(middleware::from_fn(images_only))
+        .route("/photo", get(photo::albums))
+        .route("/photo/{album}", get(photo::album))
+        .route("/photo/{album}/{sub}", get(photo::album))
+        .route("/photo/{album}/zip", get(photo::zip))
+        .route("/photo/{album}/{sub}/zip", get(photo::zip))
         // only applies to the routes above
         .route_layer(middleware::from_fn_with_state(state.clone(), auth::require))
         .route_layer(middleware::map_response(cache_control))

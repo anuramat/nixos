@@ -51,6 +51,10 @@ static/        css, images
   request, in reverse alphabetical order: names start with `YYYY-MM-DD_`,
   so the newest album comes first. Previews (256px high) and medium sizes (1600px long edge, for the lightbox)
   live under the same paths in `$PHOTO_DIR/preview` and `$PHOTO_DIR/medium`.
+- Photos are the files with a `jpg`, `png` or `jxl` extension, in any case:
+  the ones `previews.mk` makes smaller sizes of. Nothing else in the three
+  directories is listed, zipped or served (404), e.g. what an interrupted
+  upload leaves behind.
 - An album's subdirectories are its subalbums (one level only), with pages
   and zips of their own; the album's page and zip have only its own photos.
   The album list and the breadcrumbs of these pages show them as
