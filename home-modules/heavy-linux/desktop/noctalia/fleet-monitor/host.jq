@@ -6,10 +6,12 @@
 # with the time since the report, the state (what it waits for, if it says;
 # with the progress, if reported), the model with its effort, the tokens in
 # the context window out of its size, and the report's message, its project in
-# the title color while it's working or blocked, and the tasks it reports
-# (subagents, background commands) as its children, each with the time since
-# the report, its state and description, then the rest, grouped by project dir
-# basename
+# the title color while it's working or blocked, its wrapper followed, if
+# other sessions were started in its directory, by `lock` if it holds that
+# directory's lock, or by `busy` if it was told that the directory is busy,
+# and the tasks it reports (subagents, background commands) as its children,
+# each with the time since the report, its state and description, then the
+# rest, grouped by project dir basename
 
 include "etime";
 include "sessions";
@@ -27,6 +29,8 @@ def state: {
 | [kind("zellij")] as $z
 | ($z | map(select(.[1] == "0")) | length) as $detached
 | sessions as $sessions
+# the directories that several sessions were started in
+| ($sessions | group_by(.cwd) | map(select(length > 1)[0].cwd)) as $shared
 | {
     offline: false,
     cells: [
@@ -57,7 +61,7 @@ def state: {
             text: .project,
             style: (if .status.state | IN("Working", "Blocked") then "primary" else "outline" end)
           },
-          text: "(\(.name))",
+          text: "(\(.name)\(if .lock != "" and IN(.cwd; $shared[]) then ", \(.lock)" else "" end))",
           style: "outline"
         },
         # empty without a report, to keep the status line's cells in their columns

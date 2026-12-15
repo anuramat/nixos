@@ -30,11 +30,13 @@
 let
   # prints the current user's sandboxed agent sessions and live zellij
   # sessions as
-  # `session<TAB>PID<TAB>HASH<TAB>WRAPPER<TAB>CWD<TAB>SESSION<TAB>PANE<TAB>JSON`
+  # `session<TAB>PID<TAB>HASH<TAB>WRAPPER<TAB>CWD<TAB>SESSION<TAB>PANE<TAB>LOCK<TAB>JSON`
   # (the hash of its id, empty until the agent reports its own, the zellij
-  # session and pane it was started in, empty outside zellij, and the
-  # last input of claude's status line, see ../frontends/claude.nix, empty
-  # without one), `zellij<TAB>SESSION<TAB>CLIENTS` and
+  # session and pane it was started in, empty outside zellij, `lock` if it
+  # holds the lock of its directory, `busy` if it was told that the directory
+  # is busy, and empty otherwise, and the last input of claude's status line,
+  # see ../frontends/claude.nix, empty without one),
+  # `zellij<TAB>SESSION<TAB>CLIENTS` and
   # `panes<TAB>SESSION<TAB>JSON` (the output of `zellij action list-panes
   # -j`), which sessions.jq parses; plain bash, without store paths, since the
   # fleet monitor also runs it on other hosts, over ssh
@@ -51,11 +53,12 @@ let
     # so only processes in our pid namespace count, and that copy, its only
     # child, has the sandbox's filesystem as its root
     pgrep --ns $$ --nslist pid -u "$UID" -af '^agent-sandbox:' | while read -r pid name _; do
-      id=''${XDG_RUNTIME_DIR:-/run/user/$UID}/agent-sessions/$pid/id
-      printf 'session\t%s\t%s\t%s\t%s\t%s\t%s\n' "$pid" "$([ ! -s "$id" ] || sha256sum <"$id" | cut -c1-4)" \
+      dir=''${XDG_RUNTIME_DIR:-/run/user/$UID}/agent-sessions/$pid
+      printf 'session\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$pid" "$([ ! -s "$dir/id" ] || sha256sum <"$dir/id" | cut -c1-4)" \
         "''${name#agent-sandbox:}" "$(readlink "/proc/$pid/cwd")" \
         "$(awk -v RS='\0' -F= '$1 == "ZELLIJ_SESSION_NAME" { s = $2 } $1 == "ZELLIJ_PANE_ID" { p = $2 }
           END { print s "\t" p }' "/proc/$pid/environ")" \
+        "$(ls "$dir" | grep -xm1 -e lock -e busy)" \
         "$(cat "/proc/$(pgrep -P "$pid" | head -1)/root${config.lib.agents.claudeStatusLine}" 2>/dev/null | tr -d '\n')"
     done
   '';
