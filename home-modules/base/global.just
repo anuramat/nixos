@@ -23,13 +23,3 @@ check:
     [ -z "$found" ] && { echo "all clean!" >&2; exit; }
     echo "$found" >&2
     exit 1
-
-# delete ghq repos
-[group('git')]
-grm query="":
-    #!/usr/bin/env bash
-    repos=$(ghq list | fzf -1 -q {{ quote(query) }}) || exit 0
-    echo $'\t'"${repos//$'\n'/$'\n\t'}"
-    read -rsn1 -p $'delete? (y/*):\n' choice
-    [ "$choice" = y ] || exit 0
-    xargs -I{} bash -c 'yes | ghq rm {} 2>/dev/null' <<<"$repos"
