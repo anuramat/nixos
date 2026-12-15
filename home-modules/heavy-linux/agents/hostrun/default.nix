@@ -59,34 +59,41 @@ let
     flakeIgnore = [ "E501" ];
   } (builtins.readFile ./handler.py);
 
-  # answers the given request, or, from a terminal, every pending one
-  review = pkgs.writeShellApplication {
-    name = "hostrun-review";
-    text = ''
-      shopt -s nullglob
-      [ "$#" -gt 0 ] || set -- "$XDG_RUNTIME_DIR"/hostrun/*
-      [ "$#" -gt 0 ] || echo 'nothing pending'
-      for dir; do
-        # control characters are shown instead of interpreted, so that the
-        # command can't hide parts of itself
-        cat -v "$dir/request"
-        echo
-        read -rp 'run it? [y/N] ' answer
-        if [ "$answer" != y ]; then
-          answer=deny
-        elif [ -e "$dir/root" ]; then
-          # the rest of the line, verbatim, is sudo's password
-          IFS= read -rsp 'sudo password: ' password
+  # answers the given request, or, from a terminal, every pending one; one
+  # that pops up on its own drops the input of its first DELAY seconds, which
+  # was meant for whatever had the focus
+  mkReview =
+    delay:
+    pkgs.writeShellApplication {
+      name = "hostrun-review";
+      text = ''
+        shopt -s nullglob
+        [ "$#" -gt 0 ] || set -- "$XDG_RUNTIME_DIR"/hostrun/*
+        [ "$#" -gt 0 ] || echo 'nothing pending'
+        for dir; do
+          # control characters are shown instead of interpreted, so that the
+          # command can't hide parts of itself
+          cat -v "$dir/request"
           echo
-          answer="allow $password"
-        else
-          answer=allow
-        fi
-        # read-write, so that a fifo left without its prompt can't block this
-        { echo "$answer" 1<>"$dir/answer"; } 2>/dev/null || echo 'already withdrawn'
-      done
-    '';
-  };
+          # unlike sleep, takes in what's typed meanwhile
+          read -rs -t ${toString delay} -N 4096 || true
+          read -rp 'run it? [y/N] ' answer
+          if [ "$answer" != y ]; then
+            answer=deny
+          elif [ -e "$dir/root" ]; then
+            # the rest of the line, verbatim, is sudo's password
+            IFS= read -rsp 'sudo password: ' password
+            echo
+            answer="allow $password"
+          else
+            answer=allow
+          fi
+          # read-write, so that a fifo left without its prompt can't block this
+          { echo "$answer" 1<>"$dir/answer"; } 2>/dev/null || echo 'already withdrawn'
+        done
+      '';
+    };
+  review = mkReview 0;
 
   # reads the description, the request and whether it's for root on stdin,
   # takes the requester's host as the argument, prints the answer line (deny,
@@ -164,7 +171,7 @@ let
           jq --arg pane "$(sandboxEnv ZELLIJ_PANE_ID)" \
             '.[] | select(.is_plugin | not) | select(.id == ($pane | tonumber)) | .tab_id')
         reviewPane=$(timeout 5 zellij -s "$session" run --floating --tab-id "$tab" \
-          --close-on-exit --name hostrun -- ${lib.getExe review} "$dir")
+          --close-on-exit --name hostrun -- ${lib.getExe (mkReview 1)} "$dir")
       }
       reviewPane=""
       [ -z "''${RELAY_PID-}" ] || float || true
