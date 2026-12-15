@@ -227,14 +227,17 @@ in
                 runtimeBinds+=(--bind-try "$runtimeDir/$i" "$runtimeDir/$i")
               done
               # the session's directory, see sessions/, named after bwrap's
-              # pid, which is ours; the ones of dead sessions are removed
+              # pid, which is ours; the ones of dead sessions are removed; it's
+              # bound at a path of its own, as a sandbox started in this one
+              # keeps its sessions under the same name, by pids of its own
               for i in "$runtimeDir"/agent-sessions/*; do
                 [ -e "/proc/''${i##*/}" ] || rm -rf "$i"
               done
-              export AGENT_SESSION_DIR=$runtimeDir/agent-sessions/$$
-              rm -rf "$AGENT_SESSION_DIR"
-              mkdir -p "$AGENT_SESSION_DIR/inbox"
-              runtimeBinds+=(--bind "$AGENT_SESSION_DIR" "$AGENT_SESSION_DIR")
+              sessionDir=$runtimeDir/agent-sessions/$$
+              rm -rf "$sessionDir"
+              mkdir -p "$sessionDir/inbox"
+              export AGENT_SESSION_DIR=$runtimeDir/agent-session
+              runtimeBinds+=(--bind "$sessionDir" "$AGENT_SESSION_DIR")
               # --unshare-pid: when the agent exits, the kernel kills everything
               # it started, including detached (setsid/nohup) processes;
               # argv0 marks the session, see sessions/
