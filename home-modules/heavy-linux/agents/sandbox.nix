@@ -117,6 +117,7 @@ in
       wrapperName ? package.meta.mainProgram,
       args ? [ ],
       extraRwDirs ? [ ],
+      extraTmpDirs ? [ ], # empty in every sandbox, even under the read-write dirs
       agentDir ? null, # name of subdir in xdg dirs
       env ? { },
       tokens ? (_: { }),
@@ -177,6 +178,12 @@ in
               config.xdg.dataHome
               config.xdg.stateHome
             ];
+          };
+
+          extraTmp = mkArgs {
+            flag = "--tmpfs";
+            doublePath = false;
+            paths = extraTmpDirs;
           };
 
           roDirs = mkArgs {
@@ -249,6 +256,7 @@ in
                 --ro-bind ${sshConfig} /etc/ssh/ssh_config \
                 --ro-bind ${pkgs.emptyFile} ${config.lib.git.githubSsh} \
                 ${rwDirs} \
+                ${extraTmp} \
                 "''${workspaceDirs[@]}" \
                 \
                 ${cmd} "$@"
