@@ -131,6 +131,10 @@ only meaningful on top of `base`.
   relays: `agents.relays.NAME = HANDLER` (`agents/relay/`) creates a
   socket-activated `$XDG_RUNTIME_DIR/NAME.sock`, binds it into every sandbox,
   and logs each call to `journalctl --user -u 'NAME@*'`.
+- The agent sessions started in the same directory share a lock on it
+  (`agents/sessions/`), which is taken away only from a holder that reports
+  being idle to its zellij pane; hence the sandbox wrappers refuse to start in
+  a terminal outside zellij.
 - The Codex wrappers intentionally pass dangerous approval/sandbox flags to the
   wrapped tool, while the wrapper itself uses bubblewrap. Distinguish Codex's
   own sandbox from this outer wrapper.

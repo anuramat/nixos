@@ -150,6 +150,15 @@ let
             changes, and not at all if the user says that the repo is
             read-only, e.g. "repo is busy, read only".
 
+            The agent sessions started in the same directory share a lock
+            on it, which yours takes whenever your turn starts, unless
+            another session holds it and isn't idle: that's when a hook says
+            that the repo is busy. It stays busy for you until a hook says
+            that you hold the lock, which makes its working tree yours
+            again; if you took the lock from an idle session, you MUST NOT
+            commit, revert, or overwrite the uncommitted changes that aren't
+            yours. What the user says about the repo outranks the hooks.
+
             To read a consistent state, you MAY extract the last commit into
             a scratch directory and read from there: `mkdir "$TMPDIR/snapshot"
             && git archive HEAD | tar -x -C "$TMPDIR/snapshot"`.

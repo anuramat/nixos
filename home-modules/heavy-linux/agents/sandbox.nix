@@ -191,6 +191,12 @@ in
             +
             # bash
             ''
+              # in a terminal, the agent reports its state to its zellij
+              # pane, which the lock of its directory depends on, see sessions/
+              [ -n "''${ZELLIJ_PANE_ID-}" ] || [ ! -t 1 ] || {
+                echo "${wrapperName}: not in a zellij pane" >&2
+                exit 1
+              }
               PROJECT_DIRS=("$PWD")
               if gitroot=$(git rev-parse --show-toplevel 2>/dev/null) && [ -d "$gitroot" ]; then
                 # root of the current worktree, if it's not CWD already

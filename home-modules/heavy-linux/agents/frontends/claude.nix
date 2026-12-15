@@ -47,7 +47,6 @@ let
   };
 
   hooks = agents.sessions.withHooks {
-    UserPromptSubmit = [ (agents.busyHook dir) ];
     SessionStart = [ agents.sessions.waiter ];
     Stop = [
       notify.stop

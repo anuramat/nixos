@@ -6,6 +6,10 @@
 #   `state` and `reported_ago_s`, the seconds since that report
 # - `agent-send ID` sends the message on its stdin to the session with that
 #   id, if it's running
+# - the sessions started in the same directory share a lock on it, so that
+#   one of them can work in it while the others are told that it's busy: a
+#   session takes it with every prompt of its user, and whenever a message
+#   wakes it, unless another one holds it and isn't known to be idle
 # a session's id is PROJECT-HASH: the name of its `cwd` and the start of the
 # sha256 of the agent's own session id, so it survives a restart that resumes
 # the conversation; the agent's hooks (`withHooks`) report that id, and
@@ -13,8 +17,10 @@
 # goes on, and with the user's prompt; claude's `waiter` hook also wakes an
 # idle session with them; both go through the session's
 # directory, `$XDG_RUNTIME_DIR/agent-sessions/PID`, bound into its sandbox as
-# AGENT_SESSION_DIR: `id`, the agent's session id, and `inbox`, a file per
-# message
+# AGENT_SESSION_DIR: `id`, the agent's session id, `inbox`, a file per
+# message, `lock`, which the holder of its directory's lock has, last touched
+# when it last took it, and `busy`, of a session that was told that the
+# directory is busy
 {
   config,
   lib,
@@ -61,7 +67,9 @@ let
       runtimeInputs = [ config.lib.agents.relayClient ];
       text = "exec relay-client agent-sessions 30 ${args}";
     };
-  # without arguments, lists the sessions; `send ID` sends the message on stdin
+  # without arguments, lists the sessions; `send ID` sends the message on
+  # stdin; `lock` takes the lock of the caller's directory for the caller, a
+  # session, and prints what it has to hear about that
   handler = pkgs.writeShellApplication {
     name = "agent-sessions-handler";
     inherit (config.lib.shellcheck) excludeShellChecks;
@@ -106,6 +114,37 @@ let
         printf '<agent-message %s>\n%s\n</agent-message>\n' "$from" "$message" >"$file"
         mv "$file" "$dir/inbox"
         ;;
+      lock)
+        runtime=$XDG_RUNTIME_DIR/agent-sessions
+        self=$runtime/$RELAY_PID
+        # prompts can come at once
+        exec 9<"$runtime"
+        flock 9
+        from=
+        # the other sessions started in the caller's directory, each with the
+        # time of its last report, if that's of a state other than working or
+        # blocked
+        while read -r pid id idle_ms; do
+          lock=$runtime/$pid/lock
+          [ -e "$lock" ] || continue
+          # the holder keeps it unless it has reported such a state since it
+          # last took it: an older report is from before the turn that it
+          # took it for
+          if ((idle_ms < $(date -r "$lock" +%s%3N))); then
+            touch "$self/busy"
+            echo "The repo is busy: the session $id, started in the same directory, holds its lock."
+            exit
+          fi
+          rm "$lock"
+          from=$id
+        done < <(query '(.[] | select(.pid == $self).cwd) as $cwd | .[] | select(.pid != $self and .cwd == $cwd)
+          | "\(.pid) \(.id) \(.status | if . and (.state | IN("Working", "Blocked") | not) then .updated_ms else 0 end)"')
+        touch "$self/lock"
+        # news only after a takeover, or to a session that was told that the
+        # repo is busy
+        rm "$self/busy" 2>/dev/null || [ -n "$from" ] || exit 0
+        echo "The repo isn't busy: you hold its lock now''${from:+, taken from the idle session $from, whose uncommitted changes may still be in the working tree}."
+        ;;
       esac
     '';
   };
@@ -118,10 +157,12 @@ let
 
   # `agent-session-hook EVENT`, run by the agent's hooks with their input on
   # stdin; `agent-session-hook wait` is the waiter: it exits with 2 and the
-  # messages on stderr once there are some
+  # messages on stderr once there are some; whatever starts a turn also takes
+  # the lock
   hook = pkgs.writeShellApplication {
     name = "agent-session-hook";
     runtimeInputs = with pkgs; [
+      config.lib.agents.relayClient
       coreutils
       inotify-tools
       jq
@@ -142,6 +183,9 @@ let
         cat "''${files[@]}"
         rm "''${files[@]}"
       )
+      # prints what the session has to hear about the lock, see the handler,
+      # which gets the caller's stdin, here the hook's input
+      lock() { relay-client agent-sessions 30 lock </dev/null; }
       case $1 in
       SessionStart)
         jq -r .session_id >"$dir/id"
@@ -157,13 +201,17 @@ let
           inotifywait -qq -t 60 -e moved_to "$dir/inbox" || :
         done
         echo "$messages" >&2
+        # without a prompt; a failure would lose the messages
+        lock >&2 || :
         exit 2
         ;;
       *)
-        [ -n "$(ls "$dir/inbox")" ] || exit 0
+        # a prompt starts a turn
+        verdict=$([ "$1" != UserPromptSubmit ] || lock)
+        [ -n "$verdict$(ls "$dir/inbox")" ] || exit 0
         # a subagent leaves them to the main thread
         jq -e '.agent_id | not' >/dev/null || exit 0
-        messages=$(take)
+        messages=$(take && echo "$verdict")
         [ -n "$messages" ] || exit 0
         jq -n --arg event "$1" --arg messages "$messages" '$messages | if $event == "Stop"
           then {decision: "block", reason: .}
@@ -233,26 +281,6 @@ in
           agentHooks
           hooks
         ];
-    };
-
-    # `busyHook DIR`: a matcher group for the UserPromptSubmit hook, shared by
-    # claude and codex, which add its message to the prompt: says that the repo
-    # is busy if another session started in DIR is in the middle of a turn; DIR
-    # is a shell word, with the hook's input in $hook
-    lib.agents.busyHook = dir: {
-      hooks = [
-        {
-          command = # bash
-            ''
-              hook=$(cat)
-              agent-sessions | jq -n --arg dir ${dir} '
-                select(any(inputs; .cwd == $dir and (.state | IN("working", "blocked"))))
-                | "The repo is busy: another agent session, started in the same directory, is in the middle of a turn."
-                | ${context ''"UserPromptSubmit"''}'
-            '';
-          type = "command";
-        }
-      ];
     };
 
     home.packages = [

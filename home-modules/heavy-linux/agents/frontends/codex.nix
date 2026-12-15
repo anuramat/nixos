@@ -16,7 +16,6 @@ let
   # hooks' trust in hooks.state
   codexCfg = {
     hooks = agents.sessions.withHooks {
-      UserPromptSubmit = [ (agents.busyHook dir) ];
       # also runs before the plan mode prompt
       Stop = [ notify.stop ];
       PreToolUse = [
