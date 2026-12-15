@@ -33,10 +33,13 @@ let
     padding = 0;
   };
 
-  # the directory claude started in, and the session's title, as in /resume:
-  # the last one set with /rename, or else the last generated one
+  # the directory claude started in
+  dir = ''"$CLAUDE_PROJECT_DIR"'';
+
+  # the session's title, as in /resume: the last one set with /rename, or
+  # else the last generated one
   notify = agents.notifyHooks "claude" {
-    dir = ''"$CLAUDE_PROJECT_DIR"'';
+    inherit dir;
     name = ''
       grep -hE '"type":"(custom|ai)-title"' "$(printf '%s' "$hook" | jq -r .transcript_path)" |
         jq -rs '(map(.customTitle // empty) | last) // (map(.aiTitle // empty) | last) // empty'
@@ -44,6 +47,7 @@ let
   };
 
   hooks = agents.sessions.withHooks {
+    UserPromptSubmit = [ (agents.busyHook dir) ];
     Stop = [ notify.stop ];
     PreToolUse = [
       (

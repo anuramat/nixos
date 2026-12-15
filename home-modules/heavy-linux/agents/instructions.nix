@@ -142,8 +142,8 @@ let
 
             ### Busy repo
 
-            If the user says that the repo is busy, another agent is editing
-            it right now: you MUST NOT edit or commit anything in its working
+            If the user or a hook says that the repo is busy, another agent
+            is editing it right now: you MUST NOT edit or commit anything in its working
             tree, and files might change while you're reading them. You
             SHOULD treat the repo as read-only by default: you MAY work in a
             separate git worktree, on a new branch, only if the user asks for

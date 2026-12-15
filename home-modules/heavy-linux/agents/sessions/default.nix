@@ -174,6 +174,25 @@ in
       ];
   };
 
+  # `busyHook DIR`: a matcher group for the UserPromptSubmit hook, shared by
+  # claude and codex, which add its output to the prompt: says that the repo
+  # is busy if another session started in DIR is in the middle of a turn; DIR
+  # is a shell word, with the hook's input in $hook
+  lib.agents.busyHook = dir: {
+    hooks = [
+      {
+        command = # bash
+          ''
+            hook=$(cat)
+            agent-sessions | jq -rn --arg dir ${dir} '
+              select(any(inputs; .cwd == $dir and (.state | IN("working", "blocked"))))
+              | "The repo is busy: another agent session, started in the same directory, is in the middle of a turn."'
+          '';
+        type = "command";
+      }
+    ];
+  };
+
   home.packages = [
     (client "agent-sessions" "")
     (client "agent-send" ''send "$@"'')

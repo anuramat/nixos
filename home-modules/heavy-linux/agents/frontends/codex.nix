@@ -9,14 +9,14 @@ let
   codexHome = config.xdg.configHome + "/codex";
   codexCfgPath = codexHome + "/config.toml";
 
-  notify = agents.notifyHooks "codex" {
-    dir = ''"$(printf '%s' "$hook" | jq -r .cwd)"'';
-  };
+  dir = ''"$(printf '%s' "$hook" | jq -r .cwd)"'';
+  notify = agents.notifyHooks "codex" { inherit dir; };
 
   # merged into config.toml, which keeps what codex writes there, e.g. the
   # hooks' trust in hooks.state
   codexCfg = {
     hooks = agents.sessions.withHooks {
+      UserPromptSubmit = [ (agents.busyHook dir) ];
       # also runs before the plan mode prompt
       Stop = [ notify.stop ];
       PreToolUse = [
