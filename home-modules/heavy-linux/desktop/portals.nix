@@ -41,7 +41,8 @@ in
                 gnused
                 bash
               ];
-              text = builtins.readFile "${chooser}/share/xdg-desktop-portal-termfilechooser/yazi-wrapper.sh";
+              # run, not read: reading it would build the package to evaluate a host
+              text = ''exec ${chooser}/share/xdg-desktop-portal-termfilechooser/yazi-wrapper.sh "$@"'';
             };
             # no single instance: the wrapper blocks until the terminal exits
             term = "${config.home.sessionVariables.TERMCMD} --gtk-single-instance=false -e";
