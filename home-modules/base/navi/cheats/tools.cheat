@@ -3,6 +3,9 @@
 # view the desktop of a host
 vnc <host>
 
+# open a GUI app on the desktop of a host
+ssh <local_host> 'systemd-run --user <app>'
+
 # brightness of the external monitor, 0-100
 ddcutil --display 1 setvcp 10 <brightness>
 
@@ -34,6 +37,10 @@ battery-graph
 win11-install && journalctl -fu win11-install
 
 $ host: ls /etc/nixos/nixos-configurations
+; the physical machines, i.e. the hosts with a desktop
+$ local_host: nix eval --json /etc/nixos#hosts | jq -r 'map_values(select(.local)) | keys[]'
+; the commands of the desktop entries that a launcher shows, without the field codes
+$ app: ssh <local_host> 'grep -LE "^(Terminal|NoDisplay)=true" {/etc/profiles/per-user/$USER,/run/current-system/sw}/share/applications/*.desktop | xargs sed -n "s/^Exec=//p"' | sed 's/ %.//g' | sort -u
 $ link: find . -maxdepth 1 -type l -printf '%f\n'
 $ typ: find . -maxdepth 3 -name '*.typ'
 $ key: echo 'stat -c %s "$1"'
