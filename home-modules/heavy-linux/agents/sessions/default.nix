@@ -6,16 +6,18 @@
 #   `state` and `reported_ago_s`, the seconds since that report
 # - `agent-send ID` sends the message on its stdin to the session with that
 #   id, if it's running
-# - the sessions started in the same directory share a lock on it, so that
-#   one of them can work in it while the others are told that it's busy: a
-#   session takes it with every prompt of its user, and whenever a message
-#   wakes it, unless another one holds it and isn't known to be idle
+# - the sessions started in the same directory share a lock on it, for the
+#   one that changes its working tree, as each works in a git worktree of its
+#   own by default (see ../instructions.nix): `agent-lock` takes it for the
+#   caller's session, once no other one holds it without being known to be
+#   idle, until the end of its turn
 # - Alt s in zellij opens a picker of the sessions, with a live preview of
 #   the pane of each, and focuses the pane of the chosen one
 # a session's id is PROJECT-HASH: the name of its `cwd` and the start of the
 # sha256 of the agent's own session id, so it survives a restart that resumes
-# the conversation; the agent's hooks (`withHooks`) report that id, and
-# deliver the messages: after a tool call, at the end of a turn, which then
+# the conversation; the agent's hooks (`withHooks`) report that id, tell the
+# agent the session's, which it names its worktrees after, and deliver the
+# messages: after a tool call, at the end of a turn, which then
 # goes on, and with the user's prompt; claude's `waiter` hook also wakes an
 # idle session with them, and a codex that isn't in the middle of a turn
 # gets them queued instead (`codex queue`), which wakes it with them as a
@@ -23,8 +25,7 @@
 # directory, `$XDG_RUNTIME_DIR/agent-sessions/PID`, bound into its sandbox as
 # AGENT_SESSION_DIR: `id`, the agent's session id, `inbox`, a file per
 # message, `lock`, which the holder of its directory's lock has, last touched
-# when it last took it, `busy`, of a session that was told that the
-# directory is busy, and `idle`, of a session between the end of a turn and
+# when it last took it, and `idle`, of a session between the end of a turn and
 # its next prompt; an interrupted turn doesn't count: codex holds what's
 # queued after one until that prompt
 {
@@ -39,8 +40,7 @@ let
   # `session<TAB>PID<TAB>HASH<TAB>WRAPPER<TAB>CWD<TAB>SESSION<TAB>PANE<TAB>LOCK<TAB>JSON`
   # (the hash of its id, empty until the agent reports its own, the zellij
   # session and pane it was started in, empty outside zellij, `lock` if it
-  # holds the lock of its directory, `busy` if it was told that the directory
-  # is busy, and empty otherwise, and the last input of claude's status line,
+  # holds the lock of its directory, and the last input of claude's status line,
   # see ../frontends/claude.nix, empty without one),
   # `zellij<TAB>SESSION<TAB>CLIENTS` and
   # `panes<TAB>SESSION<TAB>JSON` (the output of `zellij action list-panes
@@ -64,7 +64,7 @@ let
         "''${name#agent-sandbox:}" "$(readlink "/proc/$pid/cwd")" \
         "$(awk -v RS='\0' -F= '$1 == "ZELLIJ_SESSION_NAME" { s = $2 } $1 == "ZELLIJ_PANE_ID" { p = $2 }
           END { print s "\t" p }' "/proc/$pid/environ")" \
-        "$(ls "$dir" | grep -xm1 -e lock -e busy)" \
+        "$(ls "$dir" | grep -x lock)" \
         "$(cat "/proc/$(pgrep -P "$pid" | head -1)/root${config.lib.agents.claudeStatusLine}" 2>/dev/null | tr -d '\n')"
     done
   '';
@@ -126,16 +126,18 @@ let
     '';
   };
 
+  # ARGS: the seconds that bound the wait for the handler, and its arguments
   client =
     name: args:
     pkgs.writeShellApplication {
       inherit name;
       runtimeInputs = [ config.lib.agents.relayClient ];
-      text = "exec relay-client agent-sessions 30 ${args}";
+      text = "exec relay-client agent-sessions ${args}";
     };
   # without arguments, lists the sessions; `send ID` sends the message on
-  # stdin; `lock` takes the lock of the caller's directory for the caller, a
-  # session, and prints what it has to hear about that
+  # stdin; `id` prints the id of the caller, a session; `lock` takes the lock
+  # of the caller's directory for the caller, a session, once it's free, and
+  # prints what it has to hear about that
   handler = pkgs.writeShellApplication {
     name = "agent-sessions-handler";
     inherit (config.lib.shellcheck) excludeShellChecks;
@@ -184,36 +186,44 @@ let
           mv "$file" "$dir/inbox"
         fi
         ;;
+      id)
+        query '.[] | select(.pid == $self).id'
+        ;;
       lock)
         runtime=$XDG_RUNTIME_DIR/agent-sessions
-        self=$runtime/$RELAY_PID
-        # prompts can come at once
         exec 9<"$runtime"
-        flock 9
         from=
-        # the other sessions started in the caller's directory, each with the
-        # time of its last report, if that's of a state other than working or
-        # blocked
-        while read -r pid id idle_ms; do
-          lock=$runtime/$pid/lock
-          [ -e "$lock" ] || continue
-          # the holder keeps it unless it has reported such a state since it
-          # last took it: an older report is from before the turn that it
-          # took it for
-          if ((idle_ms < $(date -r "$lock" +%s%3N))); then
-            touch "$self/busy"
-            echo "The repo is busy: the session $id, started in the same directory, holds its lock. Your session is $(query '.[] | select(.pid == $self).id')."
-            exit
-          fi
-          rm "$lock"
-          from=$id
-        done < <(query '(.[] | select(.pid == $self).cwd) as $cwd | .[] | select(.pid != $self and .cwd == $cwd)
-          | "\(.pid) \(.id) \(.status | if . and (.state | IN("Working", "Blocked") | not) then .updated_ms else 0 end)"')
-        touch "$self/lock"
-        # news only after a takeover, or to a session that was told that the
-        # repo is busy
-        rm "$self/busy" 2>/dev/null || [ -n "$from" ] || exit 0
-        echo "The repo isn't busy: you hold its lock now''${from:+, taken from the idle session $from, whose uncommitted changes may still be in the working tree}."
+        while
+          # calls can come at once
+          flock 9
+          holder=
+          # the other sessions started in the caller's directory, each with the
+          # time of its last report, if that's of a state other than working or
+          # blocked
+          while read -r pid id idle_ms; do
+            lock=$runtime/$pid/lock
+            [ -e "$lock" ] || continue
+            # the holder keeps it unless it has reported such a state since it
+            # last took it: an older report is from before the turn that it
+            # took it for
+            if ((idle_ms < $(date -r "$lock" +%s%3N))); then
+              holder=$id
+            else
+              rm "$lock"
+              from=$id
+            fi
+          done < <(query '(.[] | select(.pid == $self).cwd) as $cwd | .[] | select(.pid != $self and .cwd == $cwd)
+            | "\(.pid) \(.id) \(.status | if . and (.state | IN("Working", "Blocked") | not) then .updated_ms else 0 end)"')
+          [ -n "$holder" ]
+        do
+          flock -u 9
+          [ -n "''${waiting-}" ] || echo "The repo is busy: the session $holder holds its lock. Waiting for it." >&2
+          waiting=1
+          sleep 5
+          sessions=$(${lib.getExe list})
+        done
+        touch "$runtime/$RELAY_PID/lock"
+        echo "You hold the lock of the repo until the end of your turn''${from:+; it was taken from the idle session $from, whose uncommitted changes may still be in the working tree}."
         ;;
       esac
     '';
@@ -227,8 +237,7 @@ let
 
   # `agent-session-hook EVENT`, run by the agent's hooks with their input on
   # stdin; `agent-session-hook wait` is the waiter: it exits with 2 and the
-  # messages on stderr once there are some; whatever starts a turn also takes
-  # the lock
+  # messages on stderr once there are some
   hook = pkgs.writeShellApplication {
     name = "agent-session-hook";
     runtimeInputs = with pkgs; [
@@ -243,8 +252,8 @@ let
       # unsandboxed
       [ -n "$dir" ] || exit 0
       # prints the messages, and removes them, or, without any at the end of
-      # a turn, marks the session idle, see the handler; tool calls can run
-      # in parallel, and so do their hooks
+      # a turn, marks the session idle, see the handler, and releases its
+      # lock; tool calls can run in parallel, and so do their hooks
       take() (
         exec 9<"$dir/inbox"
         flock 9
@@ -255,14 +264,14 @@ let
           rm "''${files[@]}"
         elif [ "''${1-}" = Stop ]; then
           touch "$dir/idle"
+          rm -f "$dir/lock"
         fi
       )
-      # prints what the session has to hear about the lock, see the handler,
-      # which gets the caller's stdin, here the hook's input
-      lock() { relay-client agent-sessions 30 lock </dev/null; }
       case $1 in
       SessionStart)
         jq -r .session_id >"$dir/id"
+        relay-client agent-sessions 30 id |
+          jq -R '"Your session is \(.)." | ${context ''"SessionStart"''}'
         ;;
       wait)
         # `claude -p` would wait for it instead of exiting
@@ -275,21 +284,15 @@ let
           inotifywait -qq -t 60 -e moved_to "$dir/inbox" || :
         done
         echo "$messages" >&2
-        # without a prompt; a failure would lose the messages
-        lock >&2 || :
         exit 2
         ;;
       *)
-        verdict=
         # a prompt starts a turn
-        if [ "$1" = UserPromptSubmit ]; then
-          rm -f "$dir/idle"
-          verdict=$(lock)
-        fi
-        [ -n "$verdict$(ls "$dir/inbox")" ] || [ "$1" = Stop ] || exit 0
+        [ "$1" != UserPromptSubmit ] || rm -f "$dir/idle"
+        [ -n "$(ls "$dir/inbox")" ] || [ "$1" = Stop ] || exit 0
         # a subagent leaves them to the main thread
         jq -e '.agent_id | not' >/dev/null || exit 0
-        messages=$(take "$1" && echo "$verdict")
+        messages=$(take "$1")
         [ -n "$messages" ] || exit 0
         jq -n --arg event "$1" --arg messages "$messages" '$messages | if $event == "Stop"
           then {decision: "block", reason: .}
@@ -322,8 +325,8 @@ in
     type = lib.types.bool;
     default = true;
     description = ''
-      whether the messages that the hooks add to an agent's context (that the
-      repo is busy, the ones from other sessions) are also shown to the user,
+      whether the messages that the hooks add to an agent's context (its
+      session's id, the ones from other sessions) are also shown to the user,
       as warnings in the agent's interface; the agents show the ones that come
       at the end of a turn either way
     '';
@@ -362,8 +365,10 @@ in
     };
 
     home.packages = [
-      (client "agent-sessions" "")
-      (client "agent-send" ''send "$@"'')
+      (client "agent-sessions" "30")
+      (client "agent-send" ''30 send "$@"'')
+      # without a bound, as it waits for the lock
+      (client "agent-lock" "0 lock")
     ];
     agents.relays.agent-sessions = lib.getExe handler;
     zellij.lockedBinds."Alt s" = ''Run "${lib.getExe picker}" { background true; }'';

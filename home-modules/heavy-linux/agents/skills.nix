@@ -136,6 +136,9 @@ let
             a `shell.nix`; a crate inside a bigger project may have a shell of
             its own (`nix develop FLAKE#NAME`), named in the project's
             instructions
+          - you SHOULD work in the repo directly, holding its lock, rather
+            than in a git worktree of your own, which would build everything
+            from scratch (see "Shared repo" in the global instructions)
 
           ## new projects
 

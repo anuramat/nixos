@@ -127,14 +127,16 @@ only meaningful on top of `base`.
   the merged value.
 - Agent commands, instruction files, configs and bubblewrap wrappers are
   generated from Nix in `home-modules/heavy-linux/agents`. Commands that reach
-  out of the sandbox (`hostrun`, `uc3ctl`, `agent-sessions`, `agent-send`) are
-  relays: `agents.relays.NAME = HANDLER` (`agents/relay/`) creates a
-  socket-activated `$XDG_RUNTIME_DIR/NAME.sock`, binds it into every sandbox,
-  and logs each call to `journalctl --user -u 'NAME@*'`.
-- The agent sessions started in the same directory share a lock on it
-  (`agents/sessions/`), which is taken away only from a holder that reports
-  being idle to its zellij pane; hence the sandbox wrappers refuse to start in
-  a terminal outside zellij.
+  out of the sandbox (`hostrun`, `uc3ctl`, `agent-sessions`, `agent-send`,
+  `agent-lock`) are relays: `agents.relays.NAME = HANDLER` (`agents/relay/`)
+  creates a socket-activated `$XDG_RUNTIME_DIR/NAME.sock`, binds it into every
+  sandbox, and logs each call to `journalctl --user -u 'NAME@*'`.
+- Agents work in git worktrees of their own, and take the lock that the
+  sessions started in the same directory share on it (`agents/sessions/`) only
+  to land a branch, or to work in the repo directly. `agent-lock` waits for
+  it; it is released at the end of the holder's turn, and taken away only from
+  a holder that reports being idle to its zellij pane; hence the sandbox
+  wrappers refuse to start in a terminal outside zellij.
 - Claude titles a session once, so a `UserPromptSubmit` hook
   (`agents/frontends/claude.nix`) has haiku title it again with every prompt,
   in the background: the title is a prompt behind, and a `/rename` stops it.

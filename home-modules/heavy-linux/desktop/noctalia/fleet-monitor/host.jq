@@ -8,10 +8,9 @@
 # the context window out of its size, its title, and the report's message,
 # its project in the title color while it's working or blocked, its wrapper
 # followed, if other sessions were started in its directory, by `lock` if it
-# holds that directory's lock, or by `busy` if it was told that the directory
-# is busy, and the tasks it reports (subagents, background commands) as its
-# children, each with the time since the report, its state and description,
-# then the rest, grouped by project dir basename
+# holds that directory's lock, and the tasks it reports (subagents, background
+# commands) as its children, each with the time since the report, its state
+# and description, then the rest, grouped by project dir basename
 
 include "etime";
 include "sessions";

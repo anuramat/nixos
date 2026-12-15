@@ -45,8 +45,8 @@ let
             $SHORT_DESCRIPTION` as in conventional commits -- you MUST omit the
             type. WIP commits get an additional "WIP: " prefix.
 
-            Unless the user asks for a new branch, you MUST commit on the
-            current branch, even if it's the default one.
+            Unless the user asks for a new branch, your commits MUST end up on
+            the current branch, even if it's the default one.
 
             Backward compatibility is not a goal, unless explicitly specified.
             You MUST NOT add fallbacks, shims, wrappers, aliases, or dual
@@ -140,38 +140,40 @@ let
               </acceptance_criteria>
             </example>
 
-            ### Busy repo
+            ### Shared repo
 
-            If the user or a hook says that the repo is busy, another agent
-            is editing it right now: you MUST NOT edit or commit anything in its working
-            tree, and files might change while you're reading them. You
-            SHOULD treat the repo as read-only by default: you MAY work in a
-            separate git worktree, on a new branch, only if the user asks for
-            changes, and not at all if the user says that the repo is
-            read-only, e.g. "repo is busy, read only".
+            Other agents may be working in the same git repo, so its working
+            tree isn't yours by default: you MUST NOT edit or commit anything
+            in it, and files there might change while you're reading them.
+            You do your work in a git worktree of your own, and land it once
+            it's done.
 
-            A worktree for a busy repo MUST be `.worktrees/ID/TOPIC` in the
-            root of the repo, on a new branch `agent/ID/TOPIC` off `HEAD`: ID
-            is your session id, which the hook that says the repo is busy
-            tells you, and TOPIC is a short kebab-case name of the task. This
-            is the only path in the busy working tree that you MAY write to.
-            You commit there as usual, and MUST name the branch in your final
-            message; you MUST NOT merge it while the repo is busy. Once it is
-            merged, you SHOULD remove both the worktree and the branch; you
-            MUST NOT remove the ones of other sessions.
+            The worktree MUST be `.worktrees/ID/TOPIC` in the root of the
+            repo, on a new branch `agent/ID/TOPIC` off `HEAD`: ID is your
+            session id, which a hook tells you when the session starts, and
+            TOPIC is a short kebab-case name of the task. You commit there as
+            usual. You MUST NOT remove the worktrees and the branches of
+            other sessions.
 
-            The agent sessions started in the same directory share a lock
-            on it, which yours takes whenever your turn starts, unless
-            another session holds it and isn't idle: that's when a hook says
-            that the repo is busy. It stays busy for you until a hook says
-            that you hold the lock, which makes its working tree yours
-            again; if you took the lock from an idle session, you MUST NOT
-            commit, revert, or overwrite the uncommitted changes that aren't
-            yours. What the user says about the repo outranks the hooks.
+            The agent sessions started in the same directory share a lock on
+            it: `agent-lock` waits until no other session holds it -- if it
+            times out, you run it again -- and then the lock is yours until
+            the end of your turn. To land your branch, you take the lock,
+            rebase the branch onto the one that the repo has checked out,
+            fast-forward that one to it (`git merge --ff-only` in the repo's
+            working tree), and remove the worktree and the branch. If you
+            amended a commit that has already landed, you move the repo's
+            branch to yours with `git reset --keep` instead, as long as that
+            commit is still its tip; otherwise you land the change as a new
+            commit. Either way, you MUST NOT commit, revert, or overwrite the
+            uncommitted changes in the repo's working tree that aren't yours.
+            A branch that you don't land MUST be named in your final message.
 
-            To read a consistent state, you MAY extract the last commit into
-            a scratch directory and read from there: `mkdir "$TMPDIR/snapshot"
-            && git archive HEAD | tar -x -C "$TMPDIR/snapshot"`.
+            If the project's instructions or the user tell you to work in the
+            repo directly, e.g. because a worktree would lose its build
+            cache, you don't use a worktree: instead, you MUST take the lock
+            before you touch the repo's working tree, in every turn that you
+            do so.
           '';
         }
         {

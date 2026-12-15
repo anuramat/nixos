@@ -6,10 +6,10 @@ def kind($k): .[] | select(.[0] == $k) | .[1:];
 # the sandboxed sessions: `pid` (of its bwrap, a relay's RELAY_PID), `id`
 # (PROJECT-HASH, null without the hash), `name` (the wrapper), `cwd`,
 # `project` (its name), `pane` (its zellij SESSION:PANE), `lock` (`lock` if it
-# holds the lock of its directory, `busy` if it was told that the directory is
-# busy, and empty otherwise), `status` and `tasks`, the reports of the program
-# in that pane on itself and on its tasks (subagents, background commands),
-# and `line`, the last input of claude's status line
+# holds the lock of its directory, and empty otherwise), `status` and `tasks`,
+# the reports of the program in that pane on itself and on its tasks
+# (subagents, background commands), and `line`, the last input of claude's
+# status line
 def sessions:
   # zellij session -> terminal pane id -> the reports of the program in it
   ([kind("panes") | {
