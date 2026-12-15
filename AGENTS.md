@@ -135,6 +135,9 @@ only meaningful on top of `base`.
   (`agents/sessions/`), which is taken away only from a holder that reports
   being idle to its zellij pane; hence the sandbox wrappers refuse to start in
   a terminal outside zellij.
+- Claude titles a session once, so a `UserPromptSubmit` hook
+  (`agents/frontends/claude.nix`) has haiku title it again with every prompt,
+  in the background: the title is a prompt behind, and a `/rename` stops it.
 - The Codex wrappers intentionally pass dangerous approval/sandbox flags to the
   wrapped tool, while the wrapper itself uses bubblewrap. Distinguish Codex's
   own sandbox from this outer wrapper.
