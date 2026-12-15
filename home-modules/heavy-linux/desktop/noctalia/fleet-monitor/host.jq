@@ -5,13 +5,13 @@
 # that reports its status to its zellij pane (OSC 7501) or has a status line,
 # with the time since the report, the state (what it waits for, if it says;
 # with the progress, if reported), the model with its effort, the tokens in
-# the context window out of its size, and the report's message, its project in
-# the title color while it's working or blocked, its wrapper followed, if
-# other sessions were started in its directory, by `lock` if it holds that
-# directory's lock, or by `busy` if it was told that the directory is busy,
-# and the tasks it reports (subagents, background commands) as its children,
-# each with the time since the report, its state and description, then the
-# rest, grouped by project dir basename
+# the context window out of its size, its title, and the report's message,
+# its project in the title color while it's working or blocked, its wrapper
+# followed, if other sessions were started in its directory, by `lock` if it
+# holds that directory's lock, or by `busy` if it was told that the directory
+# is busy, and the tasks it reports (subagents, background commands) as its
+# children, each with the time since the report, its state and description,
+# then the rest, grouped by project dir basename
 
 include "etime";
 include "sessions";
@@ -71,7 +71,8 @@ def state: {
             {
               text: (.context_window | "\(.total_input_tokens / 1000 | round)/\(.context_window_size / 1000 | round) kT"),
               style: "outline"
-            }),
+            },
+            (.session_name | select(.) | {text: .})),
         (.status.msg | select(.) | {text: ., style: "on_surface_variant"})
       ], children: (.tasks | map({cells: [since, state, {text: (.title // .id), style: "on_surface_variant"}]}))}))
       + ($sessions | map(select(.status or .line | not))
