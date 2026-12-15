@@ -52,9 +52,10 @@ let
   # the background, and set with the next prompt; the titles made so far are
   # kept in the session's directory next to its transcript, in `titles`,
   # where the last one is yet to be set; a title that isn't one of them was
-  # set with /rename, and stays, until /clear: that starts a session with the
-  # title of the one that it cleared, which this hook, for SessionStart too,
-  # puts in `titles`
+  # set with /rename, and stays, until /clear or /branch: a session that
+  # these start has a title already, the one of the session that /clear
+  # cleared, or the one that claude gives a fork, which this hook, for
+  # SessionStart too, puts in `titles`
   title = pkgs.writeShellApplication {
     name = "claude-title";
     runtimeInputs = with pkgs; [
@@ -110,7 +111,7 @@ let
   hooks = agents.sessions.withHooks {
     SessionStart = [
       agents.sessions.waiter
-      (titleHook // { matcher = "clear"; })
+      (titleHook // { matcher = "clear|fork"; })
     ];
     UserPromptSubmit = [ titleHook ];
     Stop = [

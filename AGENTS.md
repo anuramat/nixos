@@ -140,7 +140,7 @@ only meaningful on top of `base`.
 - Claude titles a session once, so a `UserPromptSubmit` hook
   (`agents/frontends/claude.nix`) has haiku title it again with every prompt,
   in the background: the title is a prompt behind, and a `/rename` stops it
-  until the next `/clear`.
+  until the next `/clear` or `/branch`.
 - The Codex wrappers intentionally pass dangerous approval/sandbox flags to the
   wrapped tool, while the wrapper itself uses bubblewrap. Distinguish Codex's
   own sandbox from this outer wrapper.
