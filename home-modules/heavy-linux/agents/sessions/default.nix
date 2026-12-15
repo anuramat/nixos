@@ -15,12 +15,16 @@
 # the conversation; the agent's hooks (`withHooks`) report that id, and
 # deliver the messages: after a tool call, at the end of a turn, which then
 # goes on, and with the user's prompt; claude's `waiter` hook also wakes an
-# idle session with them; both go through the session's
+# idle session with them, and a codex that isn't in the middle of a turn
+# gets them queued instead (`codex queue`), which wakes it with them as a
+# prompt; the rest goes through the session's
 # directory, `$XDG_RUNTIME_DIR/agent-sessions/PID`, bound into its sandbox as
 # AGENT_SESSION_DIR: `id`, the agent's session id, `inbox`, a file per
 # message, `lock`, which the holder of its directory's lock has, last touched
-# when it last took it, and `busy`, of a session that was told that the
-# directory is busy
+# when it last took it, `busy`, of a session that was told that the
+# directory is busy, and `idle`, of a session between the end of a turn and
+# its next prompt; an interrupted turn doesn't count: codex holds what's
+# queued after one until that prompt
 {
   config,
   lib,
@@ -105,17 +109,29 @@ let
         message=$(head -c 4097)
         { [ $# = 2 ] && [ -n "$message" ] && [ ''${#message} -le 4096 ]; } ||
           die 'usage: echo MESSAGE | agent-send ID, with at most 4096 characters of MESSAGE'
-        to=$(query --arg id "$2" 'map(select(.pid != $self and .id == $id).pid) | select(length == 1)[0]')
-        [ -n "$to" ] || die "no running session has the id $2, or more than one does"
+        read -r to agent < <(query --arg id "$2" 'map(select(.pid != $self and .id == $id)) | select(length == 1)[0]
+          | "\(.pid) \(.name)"') || :
+        [ -n "''${to-}" ] || die "no running session has the id $2, or more than one does"
         # an unsandboxed caller isn't a session
         from=$(query --arg caller "$RELAY_CALLER" --arg cwd "$RELAY_CWD" '
           map(select(.pid == $self))[0] // {name: $caller, cwd: $cwd}
           | [(.id | select(.) | "from=\"\(.)\""), "agent=\"\(.name)\"", "cwd=\"\(.cwd)\""] | join(" ")')
         dir=$XDG_RUNTIME_DIR/agent-sessions/$to
-        # moved into the inbox whole; the names sort by time
-        file=$(mktemp -p "$dir" "$(date +%s%N).XXXX")
-        printf '<agent-message %s>\n%s\n</agent-message>\n' "$from" "$message" >"$file"
-        mv "$file" "$dir/inbox"
+        message=$(printf '<agent-message %s>\n%s\n</agent-message>' "$from" "$message")
+        # the hook at the end of a turn takes the messages or marks the
+        # session idle under the same lock, so that none is left behind; no
+        # hook wakes a codex
+        exec 9<"$dir/inbox"
+        flock 9
+        if [ "$agent" = codex ] && [ -e "$dir/idle" ]; then
+          CODEX_HOME=${config.home.sessionVariables.CODEX_HOME} ${lib.getExe pkgs.codex} queue \
+            --thread "$(<"$dir/id")" --message "$message" >/dev/null
+        else
+          # moved into the inbox whole; the names sort by time
+          file=$(mktemp -p "$dir" "$(date +%s%N).XXXX")
+          echo "$message" >"$file"
+          mv "$file" "$dir/inbox"
+        fi
         ;;
       lock)
         runtime=$XDG_RUNTIME_DIR/agent-sessions
@@ -175,16 +191,20 @@ let
       dir=''${AGENT_SESSION_DIR-}
       # unsandboxed
       [ -n "$dir" ] || exit 0
-      # prints the messages, and removes them; tool calls can run in
-      # parallel, and so do their hooks
+      # prints the messages, and removes them, or, without any at the end of
+      # a turn, marks the session idle, see the handler; tool calls can run
+      # in parallel, and so do their hooks
       take() (
         exec 9<"$dir/inbox"
         flock 9
         shopt -s nullglob
         files=("$dir"/inbox/*)
-        ((''${#files[@]})) || exit 0
-        cat "''${files[@]}"
-        rm "''${files[@]}"
+        if ((''${#files[@]})); then
+          cat "''${files[@]}"
+          rm "''${files[@]}"
+        elif [ "''${1-}" = Stop ]; then
+          touch "$dir/idle"
+        fi
       )
       # prints what the session has to hear about the lock, see the handler,
       # which gets the caller's stdin, here the hook's input
@@ -209,12 +229,16 @@ let
         exit 2
         ;;
       *)
+        verdict=
         # a prompt starts a turn
-        verdict=$([ "$1" != UserPromptSubmit ] || lock)
-        [ -n "$verdict$(ls "$dir/inbox")" ] || exit 0
+        if [ "$1" = UserPromptSubmit ]; then
+          rm -f "$dir/idle"
+          verdict=$(lock)
+        fi
+        [ -n "$verdict$(ls "$dir/inbox")" ] || [ "$1" = Stop ] || exit 0
         # a subagent leaves them to the main thread
         jq -e '.agent_id | not' >/dev/null || exit 0
-        messages=$(take && echo "$verdict")
+        messages=$(take "$1" && echo "$verdict")
         [ -n "$messages" ] || exit 0
         jq -n --arg event "$1" --arg messages "$messages" '$messages | if $event == "Stop"
           then {decision: "block", reason: .}
