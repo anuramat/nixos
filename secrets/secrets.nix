@@ -24,6 +24,7 @@ in
   "hdpw.age"
   "uc3-pw.age"
   "uc3-totp.age"
+  "uc3-key.age" # private ssh key, registered with the cluster
   "tgfy-token.age"
   "tgfy-id.age"
   "agent.age" # private ssh key for agents

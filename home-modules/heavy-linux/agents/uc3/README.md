@@ -94,8 +94,9 @@ first.
 - The sandbox **shares the host network namespace**, so the agent can reach
   uc3's ssh port directly. The boundary is *credentials*, not connectivity:
   nothing inside the sandbox can authenticate to uc3.
-- uc3 auth is non-interactive on the host: the service password and TOTP seed
-  are agenix secrets (`uc3-pw.age`, `uc3-totp.age`), decrypted to
+- uc3 auth is non-interactive on the host: the ssh key, the service password
+  and the TOTP seed are agenix secrets (`uc3-key.age`, `uc3-pw.age`,
+  `uc3-totp.age`), decrypted to
   `/run/agenix/*` owned by the user; `uc3-askpass` answers password/OTP prompts
   via `cat` / `oathtool --totp`, and only inside `uc3-master.service`: one TOTP
   serves every command until the connection drops, and systemd serializes the
@@ -193,9 +194,11 @@ These live outside this directory; the relay depends on them:
 - `home-modules/base/default.nix` provides the `uc3` ssh entry with
   `ControlMaster auto`, `ControlPath ~/.ssh/cm-%r@%h-%p`, `ControlPersist yes`,
   `ServerAliveInterval 15`, `ServerAliveCountMax 2`,
-  `NumberOfPasswordPrompts 1`, plus the interactive `uc3` script (which
-  cannot authenticate from inside the sandbox).
-- agenix secrets `uc3-pw.age`, `uc3-totp.age` and the `uc3-askpass` helper.
+  `NumberOfPasswordPrompts 1`, `IdentityFile` (the `uc3-key` secret), plus
+  the interactive `uc3` script (which cannot authenticate from inside the
+  sandbox).
+- agenix secrets `uc3-key.age`, `uc3-pw.age`, `uc3-totp.age` and the
+  `uc3-askpass` helper.
 
 ## Verifying
 

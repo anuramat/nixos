@@ -85,6 +85,8 @@ in
         uc3 = {
           User = "hd_un330";
           HostName = "bwunicluster.scc.kit.edu";
+          # shared by the hosts: the cluster's registry expires a key for good
+          IdentityFile = config.lib.secrets.uc3-key.path;
           ControlMaster = "auto";
           ControlPath = "~/.ssh/cm-%r@%h-%p";
           ControlPersist = "yes";
