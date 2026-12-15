@@ -27,6 +27,13 @@ in
   };
 
   config = {
+    navi.cheats.agents = ''
+      # calls of a relay
+      journalctl --user -u '<relay>@*'
+
+      $ relay: printf '%s\n' ${toString (lib.attrNames config.agents.relays)}
+    '';
+
     # `relay-client NAME SECONDS [ARG...]`, for the relays' own commands
     lib.agents.relayClient = pkgs.writers.writePython3Bin "relay-client" { } (
       builtins.readFile ./client.py

@@ -90,6 +90,10 @@ only meaningful on top of `base`.
   belong in the `-linux` layers: keeping `local` and `heavy` Darwin-clean is
   what makes `anuramat-darwin` evaluate. Opt-in feature modules (`pss`, `todo`)
   are imported by the layer that enables them.
+- navi cheats follow the layers: the ones that work on every host are files in
+  `home-modules/base/navi/cheats/`; a module outside `base` registers the
+  cheats of its own commands as `navi.cheats.TAG` (a NixOS module does it under
+  `home-manager.users`), so a host lists only what it has.
 - Per-host details live in `nixos-configurations/*/default.nix`.
 - The ctrl.sn website (Rust) lives in
   `nixos-configurations/anuramat-root/web/ctrlsn/`, with its own `AGENTS.md`;

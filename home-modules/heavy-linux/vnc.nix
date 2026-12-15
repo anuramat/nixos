@@ -1,6 +1,10 @@
 # `vnc HOST`: view the desktop of HOST, through a wayvnc started over ssh
 { pkgs, ... }:
 {
+  navi.cheats.tools = ''
+    # view the desktop of a host
+    vnc <local_host>
+  '';
   home.packages = [
     (pkgs.writeShellApplication {
       name = "vnc";

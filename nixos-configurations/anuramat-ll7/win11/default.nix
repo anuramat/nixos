@@ -177,6 +177,11 @@ in
     })
   ];
 
+  home-manager.users.${inputs.self.consts.user.username}.navi.cheats.tools = ''
+    # (re)install the windows VM, and follow the installation
+    win11-install && journalctl -fu win11-install
+  '';
+
   # (re)define the VM from the repo, if it's installed
   systemd.services.win11-define = {
     requires = [ "libvirtd.service" ];

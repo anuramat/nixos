@@ -1,8 +1,5 @@
 % tools
 
-# view the desktop of a host
-vnc <host>
-
 # open a GUI app on the desktop of a host
 ssh <local_host> 'systemd-run --user <app>'
 
@@ -12,39 +9,17 @@ ddcutil --display 1 setvcp 10 <brightness>
 # pick from the files here, sorted by the output of a command on each
 fzsort '<key>'
 
-# refetch a section of the fleet monitor
-fleet refresh <section>
-
-# fan and power profile of bgm5
-sudo bgm5powerctl <mode>
-
 # edit a file that home-manager links to the store, replacing the link with a copy
 hack <link>
-
-# preview a typst document, recompiling it on every change
-hotdoc <typ>
-
-# move a claude session of this directory to a host
-claude-teleport <host>
 
 # forget the cached passphrases of the pass keys
 pass-lock
 
-# battery charge history of the last 7 days
-battery-graph
-
-# (re)install the windows VM, and follow the installation
-win11-install && journalctl -fu win11-install
-
-$ host: ls /etc/nixos/nixos-configurations
 ; local_host comes from the host registry, see ../default.nix
 ; the commands of the desktop entries that a launcher shows, without the field codes
 $ app: ssh <local_host> 'grep -LE "^(Terminal|NoDisplay)=true" {/etc/profiles/per-user/$USER,/run/current-system/sw}/share/applications/*.desktop | xargs sed -n "s/^Exec=//p"' | sed 's/ %.//g' | sort -u
 $ link: find . -maxdepth 1 -type l -printf '%f\n'
-$ typ: find . -maxdepth 3 -name '*.typ'
 $ key: echo 'stat -c %s "$1"'
-$ section: basename -s .json "$XDG_STATE_HOME"/fleet/*.json
-$ mode: printf '%s\n' default quiet status
 
 % disks
 

@@ -218,6 +218,12 @@ let
 in
 {
   home.packages = [ fleet ];
+  navi.cheats.tools = ''
+    # refetch a section of the fleet monitor
+    fleet refresh <section>
+
+    $ section: basename -s .json "$XDG_STATE_HOME"/fleet/*.json
+  '';
 
   systemd.user.services =
     sections

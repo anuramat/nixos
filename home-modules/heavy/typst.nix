@@ -30,6 +30,12 @@ in
     pkgs.typst
     hotdoc
   ];
+  navi.cheats.tools = ''
+    # preview a typst document, recompiling it on every change
+    hotdoc <typ>
+
+    $ typ: find . -maxdepth 3 -name '*.typ'
+  '';
   xdg.dataFile =
     let
       packageName = "preamble";

@@ -8,23 +8,6 @@ systemctl reset-failed openconnect-uhd
 
 $ unit: systemctl list-units --type=service --plain --no-legend --- --column 1 --delimiter '\s+'
 
-% agents
-
-# calls of a relay
-journalctl --user -u '<relay>@*'
-
-# commands run by agents over ssh
-journalctl -t agent-ssh
-
-# reports from agents about their environment
-journalctl -t agent-feedback
-
-# a report from an agent, and its resolution
-journalctl -t agent-feedback -g <id>
-
-$ relay: printf '%s\n' hostrun uc3
-$ id: journalctl -t agent-feedback -o cat | sed -nE 's/^\[([0-9a-f]{8})\] /\1  /p' --- --column 1
-
 % server
 
 # allow vaultwarden signups, until they are forbidden again or the server reboots

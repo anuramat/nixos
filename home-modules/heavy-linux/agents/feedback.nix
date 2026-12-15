@@ -32,6 +32,15 @@ let
 in
 {
   home.packages = [ feedback ];
+  navi.cheats.agents = ''
+    # reports from agents about their environment
+    journalctl -t agent-feedback
+
+    # a report from an agent, and its resolution
+    journalctl -t agent-feedback -g <id>
+
+    $ id: journalctl -t agent-feedback -o cat | sed -nE 's/^\[([0-9a-f]{8})\] /\1  /p' --- --column 1
+  '';
   # a socket accepts messages through a read-only bind
   agents.sandbox.roDirs = [ "/run/systemd/journal/socket" ];
 }

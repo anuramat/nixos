@@ -1,6 +1,6 @@
 # `battery-graph`: the battery charge history that upower keeps for the last 7
 # days, as a page in the browser
-{ pkgs, ... }:
+{ inputs, pkgs, ... }:
 let
   uplot = pkgs.fetchzip {
     url = "https://registry.npmjs.org/uplot/-/uplot-1.6.32.tgz";
@@ -46,4 +46,8 @@ in
       icon = "battery";
     })
   ];
+  home-manager.users.${inputs.self.consts.user.username}.navi.cheats.tools = ''
+    # battery charge history of the last 7 days
+    battery-graph
+  '';
 }

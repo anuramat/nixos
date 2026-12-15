@@ -52,7 +52,13 @@ in
     # dir the user's sandboxed agents can read but only write through ssh (e.g.
     # `rsync ... HOST:DIR`), so everything in it is owned by the agent user
     systemd.tmpfiles.rules = [ "d ${sharedDir} 0750 ${username} ${username} -" ];
-    home-manager.users.${inputs.self.consts.user.username}.agents.sandbox.roDirs = [ sharedDir ];
+    home-manager.users.${inputs.self.consts.user.username} = {
+      agents.sandbox.roDirs = [ sharedDir ];
+      navi.cheats.agents = ''
+        # commands run by agents over ssh
+        journalctl -t agent-ssh
+      '';
+    };
     services.openssh = {
       settings.AllowUsers = [ username ];
       extraConfig = ''

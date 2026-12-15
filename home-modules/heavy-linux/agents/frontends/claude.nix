@@ -248,6 +248,10 @@ in
 {
   drift.scripts.claude = config.lib.home.json.drift settings settingsPath;
   lib.agents.claudeStatusLine = statusLineFile;
+  navi.cheats.tools = ''
+    # move a claude session of this directory to a host
+    claude-teleport <local_host>
+  '';
   xdg.configFile = {
     "claude/CLAUDE.md".text = agents.instructions.claude;
   }

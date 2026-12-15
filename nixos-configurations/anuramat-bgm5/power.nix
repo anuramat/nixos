@@ -1,4 +1,9 @@
-{ lib, pkgs, ... }:
+{
+  inputs,
+  lib,
+  pkgs,
+  ...
+}:
 let
   ryzenadj = lib.getExe pkgs.ryzenadj;
   awk = lib.getExe' pkgs.gawk "awk";
@@ -94,6 +99,12 @@ let
 in
 {
   environment.systemPackages = [ bgm5powerctl ];
+  home-manager.users.${inputs.self.consts.user.username}.navi.cheats.tools = ''
+    # fan and power profile of bgm5
+    sudo bgm5powerctl <mode>
+
+    $ mode: printf '%s\n' ${toString (lib.attrNames profiles)} status
+  '';
   powerManagement.cpuFreqGovernor = "powersave";
   services = {
     ryzenadj = {
