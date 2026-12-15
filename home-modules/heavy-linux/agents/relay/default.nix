@@ -18,9 +18,10 @@ in
     description = ''
       relay name -> handler command line; the handler gets the caller's
       arguments after its own, the caller's stdin, stdout and
-      stderr, and RELAY_CALLER (the sandbox, see sandbox.nix) and RELAY_CWD
-      (the caller's cwd, which may not exist outside the sandbox) in the
-      environment; once the caller hangs up, it gets SIGTERM
+      stderr, and RELAY_CALLER (the sandbox, see sandbox.nix), RELAY_PID (the
+      sandbox's pid) and RELAY_CWD (the caller's cwd, which may not exist
+      outside the sandbox) in the environment; once the caller hangs up, it
+      gets SIGTERM
     '';
   };
 

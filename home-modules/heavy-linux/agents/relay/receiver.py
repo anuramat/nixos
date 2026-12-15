@@ -14,31 +14,34 @@ sock = socket.socket(fileno=0)
 
 
 def caller(pid):
-    # the argv0 that sandbox.nix gives bwrap, see the fleet monitor
+    # the name and the pid of its sandbox, found by the argv0 that sandbox.nix
+    # gives bwrap, see the fleet monitor
+    peer = pid
     while pid:
         with open(f"/proc/{pid}/cmdline", "rb") as f:
             argv0 = f.read().split(b"\0")[0].decode()
         if argv0.startswith("agent-sandbox:"):
-            return argv0.removeprefix("agent-sandbox:")
+            return argv0.removeprefix("agent-sandbox:"), pid
         with open(f"/proc/{pid}/stat") as f:
             pid = int(f.read().rsplit(")", 1)[1].split()[1])
-    return "unsandboxed"
+    return "unsandboxed", peer
 
 
 creds = sock.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12)
-who = caller(struct.unpack("3i", creds)[0])
+who, pid = caller(struct.unpack("3i", creds)[0])
 data, fds, _, _ = socket.recv_fds(sock, 65536, 3)
 while chunk := sock.recv(65536):
     data += chunk
 cwd, *args = os.fsdecode(data).split("\0")
 print(who, repr(cwd), repr(args), file=sys.stderr)
 started = time.monotonic()
+env = {"RELAY_CALLER": who, "RELAY_PID": str(pid), "RELAY_CWD": cwd}
 handler = subprocess.Popen(
     [*sys.argv[1:], *args],
     stdin=fds[0],
     stdout=fds[1],
     stderr=fds[2],
-    env=os.environ | {"RELAY_CALLER": who, "RELAY_CWD": cwd},
+    env=os.environ | env,
 )
 for fd in fds:
     os.close(fd)

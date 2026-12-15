@@ -1,8 +1,9 @@
 # a relay (see ../relay) that lets sandboxed agents ask to run a command
 # outside the sandbox: the request's description pops up as a notification
 # on every physical machine, whose [Review] opens a terminal with the full
-# request; `hostrun-review` answers the host's pending requests from any
-# terminal instead, e.g. over ssh;
+# request; an agent started in a zellij pane also gets the review in a
+# floating pane in that pane's tab; `hostrun-review` answers the host's
+# pending requests from any terminal instead, e.g. over ssh;
 # hosts that can't show one yet (asleep, offline) get retried; the first
 # answer counts and withdraws the other prompts; once approved, the command
 # runs as the user on the agent's host, in the agent's cwd, or with -h, over
@@ -95,7 +96,10 @@ let
   prompt = pkgs.writeShellApplication {
     name = "hostrun-prompt";
     runtimeInputs = with pkgs; [
+      config.programs.zellij.package
       coreutils
+      gnused
+      jq
       procps # pkill
       # upstream notify-send --wait hangs when it can't show the notification,
       # e.g. without a desktop session
@@ -149,6 +153,21 @@ let
         echo deny >&3
       ) &
       offer=$!
+      # the review, in a floating pane in the tab of the zellij pane that the
+      # agent was started in; RELAY_PID, its sandbox, is only set on its own
+      # host; a hung session would block zellij
+      sandboxEnv() { tr '\0' '\n' <"/proc/$RELAY_PID/environ" | sed -n "s/^$1=//p"; }
+      float() {
+        session=$(sandboxEnv ZELLIJ_SESSION_NAME)
+        [ -n "$session" ] || return
+        tab=$(timeout 5 zellij -s "$session" action list-panes -t -j |
+          jq --arg pane "$(sandboxEnv ZELLIJ_PANE_ID)" \
+            '.[] | select(.is_plugin | not) | select(.id == ($pane | tonumber)) | .tab_id')
+        reviewPane=$(timeout 5 zellij -s "$session" run --floating --tab-id "$tab" \
+          --close-on-exit --name hostrun -- ${lib.getExe review} "$dir")
+      }
+      reviewPane=""
+      [ -z "''${RELAY_PID-}" ] || float || true
       # withdraw once the broker hangs up or misses 3 heartbeats (one every 30s);
       # the explicit stdin, since background jobs get /dev/null otherwise
       {
@@ -162,6 +181,7 @@ let
         pkill -INT -P "$offer"
         kill "$offer" "$watcher"
         systemctl --user stop "$unit"
+        [ -z "$reviewPane" ] || timeout 5 zellij -s "$session" action close-pane -p "$reviewPane"
         rm -rf "$dir"
       } >/dev/null 2>&1
       trap cleanup EXIT
