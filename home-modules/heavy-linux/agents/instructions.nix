@@ -169,11 +169,14 @@ let
             uncommitted changes in the repo's working tree that aren't yours.
             A branch that you don't land MUST be named in your final message.
 
-            If the project's instructions or the user tell you to work in the
-            repo directly, e.g. because a worktree would lose its build
-            cache, you don't use a worktree: instead, you MUST take the lock
-            before you touch the repo's working tree, in every turn that you
-            do so.
+            You work in the repo directly instead, without a worktree, if the
+            project's instructions or the user say so, or if the task needs
+            what only the repo's working tree has, and a worktree could only
+            recreate at a cost: uncommitted changes, a build cache (e.g.
+            Rust's `target/`), untracked data (datasets, checkpoints, the
+            results of earlier runs). Then you MUST take the lock before you
+            touch the working tree, in every turn that you do so, unless the
+            project's instructions or the user waive it.
           '';
         }
         {
