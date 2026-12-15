@@ -151,6 +151,19 @@ let
             dev-dependencies
         '';
       };
+      web = {
+        description = "demoing web work to the user, with the port and the password to use; use whenever implementing or changing something with a web interface";
+        text = ''
+          ## demos
+
+          After implementing something with a web interface, you SHOULD
+          start a demo for the user to try, unless that takes a lot of
+          extra work. A demo MUST listen on port ${toString inputs.self.consts.demoPort}: the firewall
+          opens it for this purpose, and only to the tailnet, so the demo
+          has to be reachable on the host's Tailscale address, not just on
+          localhost. If a demo needs a password, it MUST be `password`.
+        '';
+      };
       hostrun = {
         description = "run a command outside the sandbox, as the user or as root, on this or another host, after the user approves it; use when a command can't work in the sandbox, e.g. it needs the user's SSH keys or user services, or writes outside the bound paths";
         text =
