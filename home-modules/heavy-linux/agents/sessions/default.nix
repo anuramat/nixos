@@ -210,16 +210,17 @@ in
       jq = ./.;
       # for claude's SessionStart and Stop, which start it again once it has
       # exited: a matcher group that wakes an idle session with its messages;
-      # the timeout, which it's killed at, is a week; rewakeSummary and
-      # rewakeMessage, undocumented fields, are what the user sees and what
-      # the messages are prefixed with for the model, instead of "Stop hook
-      # feedback"
+      # the timeout, which it's killed at, is the longest that a timer
+      # takes, 2^31 ms, or 24.8 days: bun fires a longer one at once;
+      # rewakeSummary and rewakeMessage, undocumented fields, are what the
+      # user sees and what the messages are prefixed with for the model,
+      # instead of "Stop hook feedback"
       waiter.hooks = [
         {
           command = "${lib.getExe hook} wait";
           type = "command";
           asyncRewake = true;
-          timeout = 604800;
+          timeout = 2147483;
           rewakeSummary = "Message from another agent";
           rewakeMessage = "Message from another agent:";
         }
