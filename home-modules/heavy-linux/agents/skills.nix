@@ -187,7 +187,7 @@ let
           - you SHOULD prefer CSS over JS
           - JS is vanilla ES modules on native APIs (`fetch`, dynamic `import()`
             for heavy code), with no helper libraries
-          - for the look of the pages, see the `design` skill
+          - for the look of the pages, see the `ui-design` skill
 
           ## docs and tests
 
@@ -207,7 +207,7 @@ let
           localhost. If a demo needs a password, it MUST be `password`.
         '';
       };
-      design = {
+      ui-design = {
         description = "visual design conventions for user interfaces (labels, fonts, colours); use whenever creating or restyling a web page or any other interface";
         text = ''
           - text-first and minimal: terse lowercase labels (`login`, `zip`,

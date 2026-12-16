@@ -235,8 +235,7 @@ let
     disableAgentView = true;
     enableArtifact = false;
     # keyed by the name of a skill, not by its alias: /ship is `ship-local`;
-    # the bundled `design` isn't listed, as our own skill of that name
-    # replaces it, and the key would turn ours off
+    # a key turns off a skill of our own with that name too, hence `ui-design`
     skillOverrides = lib.genAttrs [
       "batch"
       "claude-api"
@@ -245,6 +244,7 @@ let
       "dataviz"
       "debug"
       "deep-research"
+      "design"
       "design-sync"
       "doctor"
       "fewer-permission-prompts"
