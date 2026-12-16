@@ -8,8 +8,9 @@ def kind($k): .[] | select(.[0] == $k) | .[1:];
 # `pane` (its zellij SESSION:PANE), `lock` (`lock` if it
 # holds the lock of its directory, and empty otherwise), `status` and `tasks`,
 # the reports of the program in that pane on itself and on its tasks
-# (subagents, background commands), and `line`, the last input of claude's
-# status line
+# (subagents, background commands), `title`, from the report with the id
+# `title` (see agents/frontends/claude.nix), and `line`, the last input of
+# claude's status line
 def sessions:
   # zellij session -> terminal pane id -> the reports of the program in it
   ([kind("panes") | {
@@ -27,6 +28,7 @@ def sessions:
       lock: .[6],
       # the report on the program as a whole has no id, unlike the ones on its tasks
       status: ($r | map(select(.id | not)) | first),
-      tasks: ($r | map(select(.id))),
+      tasks: ($r | map(select(.id and .id != "title"))),
+      title: ($r | map(select(.id == "title")) | first | .title),
       line: (.[7] | fromjson? // null)
     }];

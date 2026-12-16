@@ -9,7 +9,8 @@
 # time since the report and the state (what it waits for, if it says; with the
 # progress, if reported), which, if it shares the directory, a `*` follows
 # while it holds that directory's lock; if it has a status line, the tokens in
-# the context window out of its size, and its title; and the report's message;
+# the context window out of its size; its title, if it reports one; and the
+# report's message;
 # the tasks it reports (subagents, background commands) are its children, each
 # with the time since the report, its state and description
 
@@ -67,12 +68,11 @@ def state($mark): {
             {text: (.id // "-"), style: "outline"},
             # empty without a report, to keep the status line's cells in their columns
             (.status | if . then since, state($lock) else {text: ""}, {text: $lock} end),
-            (.line | select(.)
-              | {
-                  text: (.context_window | "\(.total_input_tokens / 1000 | round)/\(.context_window_size / 1000 | round) kT"),
-                  style: "outline"
-                },
-                (.session_name | select(.) | {text: .})),
+            (.line | select(.) | {
+              text: (.context_window | "\(.total_input_tokens / 1000 | round)/\(.context_window_size / 1000 | round) kT"),
+              style: "outline"
+            }),
+            (.title | select(.) | {text: .}),
             (.status.msg | select(.) | {text: ., style: "on_surface_variant"})
           ], children: (.tasks | map({cells: [since, state(""), {text: (.title // .id), style: "on_surface_variant"}]}))}
         ))

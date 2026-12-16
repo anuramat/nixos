@@ -13,13 +13,34 @@ let
   # so it's gone with the session
   statusLineFile = "/tmp/claude-statusline.json";
 
+  # the session's title, which every reader takes from `title`, next to its
+  # transcript; zellij shows it in the pane's frame too, from a report with
+  # the id `title` (OSC 7501, see overlays/zellij-status-title.patch), which
+  # it drops once claude exits; set by the status line, which claude runs
+  # again as soon as the session's title changes, and every few seconds: a
+  # title that claude has and that isn't one of the `title` hook's was set
+  # with /rename, and stays, until `/rename auto`, else the hook's last one;
+  # claude's own title lags a prompt behind, see `title`
   statusLine = {
     type = "command";
+    refreshInterval = 2;
     command =
       let
         script = ''
           input=$(cat)
           printf '%s' "$input" >${statusLineFile}.tmp && mv ${statusLineFile}.tmp ${statusLineFile}
+
+          transcript=$(jq -r .transcript_path <<<"$input")
+          dir=''${transcript%.jsonl}
+          # the status line's session_name falls back to claude's own title
+          title=$(tac "$transcript" 2>/dev/null | grep -m1 '^{"type":"custom-title"' | jq -r .customTitle)
+          if [ "$title" = auto ] || grep -qsxF -- "$title" "$dir/titles"; then title=; fi
+          [ -n "$title" ] || title=$(tail -n 1 "$dir/titles" 2>/dev/null)
+          if [ -n "$title" ]; then
+            [ "$title" = "$(cat "$dir/title" 2>/dev/null)" ] || { mkdir -p "$dir" && printf '%s\n' "$title" >"$dir/title"; }
+            # zellij takes up to 192 bytes
+            printf '\033]7501;state=idle:id=title:title=%s\033\\' "$(printf '%s' "$title" | jq -Rrj '.[:48] | @base64')" >/proc/$PPID/fd/1
+          fi
 
           starship module directory
           starship module git_branch
@@ -36,26 +57,26 @@ let
   # the directory claude started in
   dir = ''"$CLAUDE_PROJECT_DIR"'';
 
-  # the session's title, as in /resume: the last one set, with /rename or by
-  # the `title` hook, or else the one that claude generated
+  # the session's title, see statusLine
   notify = agents.notifyHooks "claude" {
     inherit dir;
     name = ''
-      grep -hE '"type":"(custom|ai)-title"' "$(printf '%s' "$hook" | jq -r .transcript_path)" |
-        jq -rs '(map(.customTitle // empty) | last) // (map(.aiTitle // empty) | last) // empty'
+      transcript=$(printf '%s' "$hook" | jq -r .transcript_path)
+      cat "''${transcript%.jsonl}/title" 2>/dev/null
     '';
   };
 
   # claude titles a session once, from its first prompt; this hook, for
   # UserPromptSubmit, has haiku title it again with every prompt, from the
   # user's last ones; a prompt doesn't wait for that: its title is made in
-  # the background, and set with the next prompt; the titles made so far are
-  # kept in the session's directory next to its transcript, in `titles`,
-  # where the last one is yet to be set; a title that isn't one of them was
-  # set with /rename, and stays, until /clear or /branch: a session that
-  # these start has a title already, the one of the session that /clear
-  # cleared, or the one that claude gives a fork, which this hook, for
-  # SessionStart too, puts in `titles`
+  # the background, and appended to `titles`, in the session's directory
+  # next to its transcript, which the status line takes it from; claude only
+  # takes a title from a hook's output, so it gets the session's title with
+  # the next prompt; after a /rename, which stays until `/rename auto`,
+  # /clear or /branch, the session's title isn't one of `titles`, and the
+  # hook does nothing: a session that these start has a title already, the
+  # one of the session that /clear cleared, or the one that claude gives a
+  # fork, which this hook, for SessionStart too, puts in `titles`
   title = pkgs.writeShellApplication {
     name = "claude-title";
     runtimeInputs = with pkgs; [
@@ -69,17 +90,19 @@ let
       [ "''${CLAUDE_CODE_ENTRYPOINT-}" = cli ] || exit 0
       hook=$(cat)
       transcript=$(jq -r .transcript_path <<<"$hook")
-      titles=''${transcript%.jsonl}/titles
-      # the hook's input has the session's title only if it was set
-      current=$(jq -r '.session_title // empty' <<<"$hook")
-      mkdir -p "''${titles%/*}"
+      dir=''${transcript%.jsonl}
+      titles=$dir/titles
+      mkdir -p "$dir"
       if [ "$(jq -r .hook_event_name <<<"$hook")" = SessionStart ]; then
+        # the hook's input has the session's title only if it was set
+        current=$(jq -r '.session_title // empty' <<<"$hook")
         [ -z "$current" ] || printf '%s\n' "$current" >"$titles"
         exit
       fi
-      [ -z "$current" ] || grep -qsxF -- "$current" "$titles" || exit 0
-      [ ! -s "$titles" ] || tail -n 1 "$titles" |
-        jq -R '{hookSpecificOutput: {hookEventName: "UserPromptSubmit", sessionTitle: .}}'
+      if [ -s "$dir/title" ]; then
+        grep -qxFf "$dir/title" "$titles" || exit 0
+        jq -R '{hookSpecificOutput: {hookEventName: "UserPromptSubmit", sessionTitle: .}}' "$dir/title"
+      fi
       system='You name the sessions of a coding agent. The user message holds the prompts that a user sent to the agent in one session, oldest first, each in <prompt> tags. Reply with a title that says what the session is about now, in 2 to 6 words, like "Fix flaky darktable benchmark": if the subject has changed, name only the latest one; a short reply or a side question does not change it. Reply with the title only, on one line, without quotes, a colon or a period.'
       # claude waits for whatever holds the hook's output
       (
@@ -180,9 +203,9 @@ let
     text = ''
       host=$1
       dir=${cfgDir}/projects/''${PWD//[^[:alnum:]]/-}
-      title='(map(select(.type == "ai-title").aiTitle) | last)
-        // (map(select(.type == "user" and (.message.content | type) == "string").message.content) | first)
-        // "" | gsub("\\s+"; " ")'
+      # the session's title, see statusLine, or else its first prompt
+      prompt='map(select(.type == "user" and (.message.content | type) == "string").message.content)
+        | first // "" | gsub("\\s+"; " ")'
       export dir preview='select((.type == "user" or .type == "assistant") and (.isSidechain | not))
         | .type + ": " + (.message.content | if type == "string" then . else map(.text // empty) | join("\n") end)
         | select(endswith(": ") | not)'
@@ -190,7 +213,8 @@ let
       pick() {
         # shellcheck disable=SC2016 # the preview is expanded by fzf's shell
         find "$dir" -maxdepth 1 -name '*.jsonl' -printf '%T@ %f\n' | sort -rn | while read -r _ f; do
-          printf '%s\t%s\t%s\n' "''${f%.jsonl}" "$(date -r "$dir/$f" '+%F %R')" "$(jq -rs "$title" "$dir/$f")"
+          printf '%s\t%s\t%s\n' "''${f%.jsonl}" "$(date -r "$dir/$f" '+%F %R')" \
+            "$(cat "$dir/''${f%.jsonl}/title" 2>/dev/null || jq -rs "$prompt" "$dir/$f")"
         done |
           fzf --delimiter='\t' --with-nth=2.. \
             --preview='jq -r "$preview" "$dir"/{1}.jsonl | tail -n 100' --preview-window=wrap,follow |

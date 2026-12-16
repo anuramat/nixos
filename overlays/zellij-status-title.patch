@@ -1,0 +1,149 @@
+diff --git a/zellij-server/src/attention/tracker.rs b/zellij-server/src/attention/tracker.rs
+index 1970044..4719f60 100644
+--- a/zellij-server/src/attention/tracker.rs
++++ b/zellij-server/src/attention/tracker.rs
+@@ -129,6 +129,8 @@ struct PaneTrack {
+     dismissed_ms: Option<u64>,
+     resolved: PaneAttention,
+     frame: Option<FrameMarker>,
++    // the title of the report with the id `title`, which the pane's frame shows
++    title: Option<String>,
+     reported_ms: Option<u64>,
+     alternate_screen: bool,
+     interactive: bool,
+@@ -367,6 +369,9 @@ impl AttentionTracker {
+         }
+         self.panes.get(pane_id).and_then(|t| t.frame.clone())
+     }
++    pub fn title(&self, pane_id: &PaneId) -> Option<String> {
++        self.panes.get(pane_id).and_then(|t| t.title.clone())
++    }
+     pub fn command_state(&self, pane_id: &PaneId) -> Option<&CommandState> {
+         self.panes.get(pane_id).map(|t| &t.command)
+     }
+@@ -1214,6 +1219,8 @@ impl AttentionTracker {
+             }),
+             (_, None) => None,
+         };
++        let title = track.records.get("title").and_then(|r| r.title.clone());
++        let title_changed = title != track.title;
+         let status_changed = resolved != previous;
+         let frame_changed = frame != track.frame;
+         let track = self.panes.get_mut(&pane_id).unwrap();
+@@ -1236,7 +1243,8 @@ impl AttentionTracker {
+         if frame_changed {
+             track.frame = frame;
+         }
+-        if status_changed || frame_changed {
++        track.title = title;
++        if status_changed || frame_changed || title_changed {
+             self.changed.insert(pane_id);
+         }
+         self.prune_seen(pane_id);
+diff --git a/zellij-server/src/attention/unit/tracker_tests.rs b/zellij-server/src/attention/unit/tracker_tests.rs
+index b4d8846..c4bb5df 100644
+--- a/zellij-server/src/attention/unit/tracker_tests.rs
++++ b/zellij-server/src/attention/unit/tracker_tests.rs
+@@ -1083,3 +1083,29 @@ fn a_shell_in_the_foreground_does_not_forget_a_reporting_pane() {
+     assert_eq!(status(&tracker), AttentionStatus::NeedsYou);
+     assert_eq!(remembered(&tracker), Some(AttentionStatus::NeedsYou));
+ }
++
++#[test]
++fn title_report_titles_the_pane_while_the_program_runs() {
++    // "Fix bug"
++    let title = report("state=idle:id=title:title=Rml4IGJ1Zw==");
++    let mut tracker = tracker();
++    tracker.take_changed();
++    tracker.on_signals(PANE, vec![report("state=working"), title.clone()], 2_000);
++    assert_eq!(tracker.title(&PANE).as_deref(), Some("Fix bug"));
++    assert!(tracker.take_changed().contains(&PANE));
++    assert_eq!(status(&tracker), AttentionStatus::Working);
++    // reports on the program as a whole leave it alone
++    tracker.on_signals(PANE, vec![report("state=idle")], 3_000);
++    assert_eq!(tracker.title(&PANE).as_deref(), Some("Fix bug"));
++    tracker.on_signals(PANE, vec![report("state=clear:id=title")], 4_000);
++    assert_eq!(tracker.title(&PANE), None);
++    assert!(tracker.take_changed().contains(&PANE));
++    // and it goes with the program: once the prompt returns, or the terminal is reset
++    tracker.on_signals(PANE, vec![title.clone()], 5_000);
++    tracker.on_signals(PANE, vec![PaneSignal::PromptShown { aid: None }], 6_000);
++    assert_eq!(tracker.title(&PANE), None);
++    tracker.on_signals(PANE, vec![title], 7_000);
++    tracker.on_signals(PANE, vec![PaneSignal::Reset], 8_000);
++    assert_eq!(tracker.title(&PANE), None);
++    assert_eq!(tracker.title(&OTHER), None);
++}
+diff --git a/zellij-server/src/panes/terminal_pane.rs b/zellij-server/src/panes/terminal_pane.rs
+index 7176a04..1f6c8c5 100644
+--- a/zellij-server/src/panes/terminal_pane.rs
++++ b/zellij-server/src/panes/terminal_pane.rs
+@@ -158,6 +158,7 @@ pub struct TerminalPane {
+     has_bell_notification: bool,
+     attention_marker: Option<crate::attention::FrameMarker>,
+     attention_markers_enabled: bool,
++    status_title: Option<String>,
+     initial_attention_flags: Option<(bool, bool)>,
+     invoked_with: Option<Run>,
+     arrow_fonts: bool,
+@@ -1303,15 +1304,21 @@ impl Pane for TerminalPane {
+     }
+     fn current_title(&self) -> String {
+         if self.pane_name.is_empty() {
+-            self.grid
+-                .title
++            self.status_title
+                 .as_deref()
++                .or(self.grid.title.as_deref())
+                 .unwrap_or(&self.pane_title)
+                 .into()
+         } else {
+             self.pane_name.to_owned()
+         }
+     }
++    fn set_status_title(&mut self, title: Option<String>) {
++        if self.status_title != title {
++            self.status_title = title;
++            self.set_should_render(true);
++        }
++    }
+     fn stack_list_entry_label(&self) -> String {
+         match self.attention_marker_text() {
+             Some(marker) => format!("{} {}", self.current_title(), marker),
+@@ -1693,6 +1700,7 @@ impl TerminalPane {
+             has_bell_notification: false,
+             attention_marker: None,
+             attention_markers_enabled: true,
++            status_title: None,
+             initial_attention_flags: None,
+             invoked_with,
+             arrow_fonts,
+diff --git a/zellij-server/src/screen/attention.rs b/zellij-server/src/screen/attention.rs
+index 12318f5..ae50125 100644
+--- a/zellij-server/src/screen/attention.rs
++++ b/zellij-server/src/screen/attention.rs
+@@ -224,10 +224,12 @@ impl Screen {
+         let enabled = self.attention.config().frame_markers();
+         for pane_id in changed {
+             let marker = self.attention.frame_marker(&pane_id);
++            let title = self.attention.title(&pane_id);
+             let server_pane_id: PaneId = pane_id.into();
+             for tab in self.tabs.values_mut() {
+                 if let Some(pane) = tab.get_pane_with_id_mut(server_pane_id) {
+                     pane.set_attention_marker(marker, enabled);
++                    pane.set_status_title(title);
+                     break;
+                 }
+             }
+diff --git a/zellij-server/src/tab/mod.rs b/zellij-server/src/tab/mod.rs
+index d021df6..9c0c147 100644
+--- a/zellij-server/src/tab/mod.rs
++++ b/zellij-server/src/tab/mod.rs
+@@ -1015,6 +1015,7 @@ pub trait Pane {
+         _enabled: bool,
+     ) {
+     }
++    fn set_status_title(&mut self, _title: Option<String>) {}
+     fn drain_pane_signals(&mut self) -> Vec<crate::attention::PaneSignal> {
+         vec![]
+     }

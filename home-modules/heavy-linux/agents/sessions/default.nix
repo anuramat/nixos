@@ -123,7 +123,7 @@ let
       # the last field, which `column` doesn't pad, is the pane: SESSION:PANE
       choice=$(${lib.getExe list} |
         jq -r '.[] | select(.pane | test(":[0-9]+$"))
-          | [.project, .id // "", .name, (.status.state // "" | ascii_downcase), .line.session_name // "", .pane] | @tsv' |
+          | [.project, .id // "", .name, (.status.state // "" | ascii_downcase), .title // "", .pane] | @tsv' |
         column -t -s $'\t' |
         fzf --popup center,90%,90% --no-multi --with-nth ..-2 --preview-window down,80%,follow --preview 'p={-1}
           while :; do

@@ -180,8 +180,11 @@ only meaningful on top of `base`.
   wrappers refuse to start in a terminal outside zellij.
 - Claude titles a session once, so a `UserPromptSubmit` hook
   (`agents/frontends/claude.nix`) has haiku title it again with every prompt,
-  in the background: the title is a prompt behind, and a `/rename` stops it
-  until the next `/clear` or `/branch`.
+  in the background, and a `/rename` stops it until `/rename auto`, `/clear`
+  or `/branch`. Claude takes a title only from a hook's output, so its own is a
+  prompt behind; the status line picks the session's title, writes it to a
+  file next to the transcript for every other reader, and reports it to the
+  zellij pane (OSC 7501), whose frame shows it (a patch in `overlays/`).
 - The Codex wrappers intentionally pass dangerous approval/sandbox flags to the
   wrapped tool, while the wrapper itself uses bubblewrap. Distinguish Codex's
   own sandbox from this outer wrapper.

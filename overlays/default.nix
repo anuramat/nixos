@@ -100,6 +100,9 @@ let
       # 0.46.0 leaks the client of every `zellij action` (fleet-probe polls with them) into the
       # bars plugin, until it hits its memory limit and the bar turns into "ERROR IN PLUGIN":
       # https://github.com/zellij-org/zellij/issues/5953, fixed in 0.46.1
+      # a pane without a name of its own shows the title of the program's report with the id
+      # `title` (OSC 7501) over the one that the program sets (OSC 0/2), which claude redraws
+      # with a spinner, and only from its own idea of the session's title;
       zellij-unwrapped =
         let
           bars = prev.pkgsCross.wasi32.rustPlatform.buildRustPackage {
@@ -125,6 +128,7 @@ let
               url = "https://github.com/zellij-org/zellij/commit/ad3041d6dc1fcb223dd993e73e0a0c6041523470.diff";
               hash = "sha256-zfWLmRi62r++tOGYb2ROnB8KzdM10B8c3/IGP0Io4Gk=";
             })
+            ./zellij-status-title.patch
           ];
           postPatch = old.postPatch + ''
             cp ${bars}/bars.wasm zellij-utils/assets/plugins/

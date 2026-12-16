@@ -21,8 +21,9 @@ bwrap wrappers. Run the unwrapped binaries, nested in tmux (`tmux -L rig`, `capt
   `.claude/settings.local.json` of a scratch cwd. To include the user's settings without
   firing their hooks: `--setting-sources user,project,local --settings
   '{"disableAllHooks":true}'`. TUI-only commands: type the prefix and capture the completions.
-- A status line command that saves its input shows `session_name`; the UserPromptSubmit input
-  has `session_title` only for a title that was set (`/rename` or a hook).
+- A status line command that saves its input shows `session_name`, which falls back to claude's
+  own title; the UserPromptSubmit input has `session_title` only for a title that was set
+  (`/rename` or a hook).
 - Codex: the unwrapped store binary with a scratch `CODEX_HOME` (a copy of `auth.json`, a
   hand-written `config.toml`); pick "Trust all" at the hooks prompt.
 - tmux targets need the colon (`-t c:`): a bare `-t c` can match a window in another session.
