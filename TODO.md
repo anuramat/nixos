@@ -2,72 +2,14 @@
 
 Refactoring opportunities and straightforward TODOs, from an audit of the repo at commit 9d347469 (2026-10-09). Each item was reported by an auditor and then checked against the code by an independent verifier; line numbers refer to that commit, and some have shifted since, so apply fixes by content.
 
-Items are numbered per section (A4, D12, ...). Sections D and F are confirmed and need no decision from you; section H collects everything that does; section I lists proposals that were rejected. Sections A (bugs), B (dead code), C (defaults and deprecated options), E (stale docs) and G (nixvim refactors) are done and were removed, as were the A, D and F items an agent could fully verify on its own; the ones left there need the user to check their effect (see Verifiability).
+Items are numbered per section (A4, D12, ...). Section F is confirmed and needs no decision from you; section H collects everything that does; section I lists proposals that were rejected. Sections A (bugs), B (dead code), C (defaults and deprecated options), D (TODOs that can be resolved now), E (stale docs) and G (nixvim refactors) are done and were removed, as were the A and F items an agent could fully verify on its own; the ones left in F need the user to check their effect (see Verifiability).
 
-- D. TODOs that can be resolved now
 - F. Refactors: flake, NixOS, Home Manager
 - H. Needs your decision
 - I. Considered and rejected
 - J. From the 2026-10-28 maintainability review
 - K. Post-quantum recipients for the secrets
 - Verifiability: what an agent can and cannot check for the remaining items
-
-## D. TODOs that can be resolved now
-
-### D12. hotdoc: ship the PDF placeholder as a store file and close zathura on Ctrl-C
-
-**Where:** `home-modules/heavy/typst.nix:5` -- `# TODO maybe put to a file in nix store`, `home-modules/heavy/typst.nix:24` -- `# TODO close zathura on ctrl-c somehow`, `home-modules/heavy/typst.nix:20`
-**Effort:** trivial -- **Risk:** low
-
-**Problem:**
-- `pdfPlaceholder` is a base64 string written with `echo '${pdfPlaceholder}' | base64 -d >"$pdf"`. It decodes to five plain-ASCII lines (`%PDF-1.`, `1 0 obj<</Pages 2 0 R>>endobj`, `2 0 obj<</Kids[3 0 R]/Count 1>>endobj`, `3 0 obj<</Parent 2 0 R>>endobj`, `trailer <</Root 1 0 R>>`), so it can be a readable store file. Answer to the TODO: yes, via `pkgs.writeText`.
-- zathura is started with `nohup zathura "$pdf" &>/dev/null &` and `disown`, so it outlives the script. A background child of a non-interactive bash ignores SIGINT (checked: SigIgn mask 0x6), so Ctrl-C reaches only `typst watch`. An EXIT trap does run when the script dies from Ctrl-C; checked: sending SIGINT to the script's process group with the trap set kills the background child.
-- `trap "kill $!" EXIT` would trigger shellcheck SC2064, and hotdoc's `writeShellApplication` has no `excludeShellChecks`, so the build would fail; the single-quoted form passes and behaves the same, since no other background job starts afterwards.
-
-**Fix:**
-- Replace lines 4-6 with the following, which drops the line-5 TODO and the now-outdated "base64 encoded" from the comment:
-
-```nix
-  # minimal valid pdf file
-  pdfPlaceholder = pkgs.writeText "placeholder.pdf" ''
-    %PDF-1.
-    1 0 obj<</Pages 2 0 R>>endobj
-    2 0 obj<</Kids[3 0 R]/Count 1>>endobj
-    3 0 obj<</Parent 2 0 R>>endobj
-    trailer <</Root 1 0 R>>
-  '';
-```
-
-- Change line 20 to `cat ${pdfPlaceholder} >"$pdf"` (`cat` keeps mktemp's 0600 file).
-- Replace lines 21-22 (`nohup ... &` and `disown`) with `zathura "$pdf" &>/dev/null &` and `trap 'kill $!' EXIT`.
-- Delete line 24 (`# TODO close zathura on ctrl-c somehow`).
-- Keep the line-1 `# TODO try removing tmpdir`: it needs a decision and is listed among the TODOs that do.
-
-If zathura is closed first, `kill` prints a harmless "No such process" on exit.
-
-**Verify:** `nix build "$(nix eval --raw .#nixosConfigurations.anuramat-f12.config.home-manager.users.anuramat.home.packages --apply 'ps: (builtins.head (builtins.filter (p: (p.name or "") == "hotdoc") ps)).drvPath')^out"` passes shellcheck. `result/bin/hotdoc test.typ` opens zathura on the blank placeholder, which then reloads the compiled PDF; Ctrl-C closes zathura too.
-
-### D13. Hide the other built-in Firefox search engines, as the TODO asks
-
-**Where:** `home-modules/heavy-linux/gui/default.nix:79` -- `# TODO same for google, ecosia, perplexity, wikipedia`, `home-modules/heavy-linux/gui/default.nix:78`
-**Effort:** trivial -- **Risk:** low
-
-**Problem:** `search.engines` hides only Bing (`bing.metaData.hidden = true;`), followed by the TODO. In the pinned HM, `modules/programs/firefox/profiles/search.nix` (`processEngineInput`) treats an engine whose only attribute is `metaData` as app-provided, by id; its `engineNameToId` map has `google`, `ecosia` and `wikipedia` (en; the locale is en_US) (lines 226-259), and `perplexity` is Firefox's built-in id. An id Firefox does not ship is harmless. `lib` is already a module argument.
-
-**Fix:** Delete lines 78-79 and merge the hidden engines into `engines` after `kagi`:
-
-```nix
-          engines = {
-            kagi = {
-              ...
-            };
-          }
-          // lib.genAttrs [ "bing" "google" "ecosia" "perplexity" "wikipedia" ] (_: {
-            metaData.hidden = true;
-          });
-```
-
-**Verify:** `nix eval --json .#nixosConfigurations.anuramat-f12.config.home-manager.users.anuramat.programs.firefox.profiles.default.search.engines` shows `metaData.hidden = true` for all five. After a rebuild and a Firefox restart, `about:preferences#search` lists none of them.
 
 ## F. Refactors: flake, NixOS, Home Manager
 
@@ -230,14 +172,12 @@ Recorded so they don't get re-proposed.
 
 ## Verifiability
 
-What an agent can check on its own for the remaining items, using an eval, a build or a headless run, without a switch, a GUI or interactive use. The A, D, F and G items it could fully verify are done and were removed.
+What an agent can check on its own for the remaining items, using an eval, a build or a headless run, without a switch, a GUI or interactive use. All of D, and the A, F and G items it could fully verify, are done and were removed.
 
 ### Only partly verifiable
 
 The build or eval side can be checked, but the real effect needs the user.
 
-- D12 (hotdoc): it builds, and a stubbed zathura gets killed on SIGINT; the real zathura window is not testable.
-- D13 (Firefox engines): eval shows the engines hidden; whether Firefox hides them shows only after a restart.
 - F13 (autologin profile): eval shows the new block; niri starting on tty1 needs a login.
 
 The rest of H and the open TODO markers need a decision or runtime testing.

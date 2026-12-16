@@ -76,9 +76,10 @@ in
                 }
               ];
             };
-            bing.metaData.hidden = true;
-            # TODO same for google, ecosia, perplexity, wikipedia
-          };
+          }
+          // lib.genAttrs [ "bing" "google" "ecosia" "perplexity" "wikipedia" ] (_: {
+            metaData.hidden = true;
+          });
         };
       };
     };

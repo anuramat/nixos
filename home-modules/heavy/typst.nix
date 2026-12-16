@@ -1,9 +1,14 @@
 # TODO try removing tmpdir
 { pkgs, ... }:
 let
-  # minimal valid pdf file, base64 encoded
-  # TODO maybe put to a file in nix store
-  pdfPlaceholder = "JVBERi0xLgoxIDAgb2JqPDwvUGFnZXMgMiAwIFI+PmVuZG9iagoyIDAgb2JqPDwvS2lkc1szIDAgUl0vQ291bnQgMT4+ZW5kb2JqCjMgMCBvYmo8PC9QYXJlbnQgMiAwIFI+PmVuZG9iagp0cmFpbGVyIDw8L1Jvb3QgMSAwIFI+Pg==";
+  # minimal valid pdf file
+  pdfPlaceholder = pkgs.writeText "placeholder.pdf" ''
+    %PDF-1.
+    1 0 obj<</Pages 2 0 R>>endobj
+    2 0 obj<</Kids[3 0 R]/Count 1>>endobj
+    3 0 obj<</Parent 2 0 R>>endobj
+    trailer <</Root 1 0 R>>
+  '';
   hotdoc = pkgs.writeShellApplication {
     name = "hotdoc";
     runtimeInputs = with pkgs; [
@@ -17,11 +22,10 @@ let
         typ=$(realpath "$1")
         shift
         pdf="$(mktemp --tmpdir "$(basename -s .typ "$typ")-XXXXXXXX.pdf")"
-        echo '${pdfPlaceholder}' | base64 -d >"$pdf"
-        nohup zathura "$pdf" &>/dev/null &
-        disown
+        cat ${pdfPlaceholder} >"$pdf"
+        zathura "$pdf" &>/dev/null &
+        trap 'kill $!' EXIT
         typst watch "$@" "$typ" "$pdf"
-        # TODO close zathura on ctrl-c somehow
       '';
   };
 in
