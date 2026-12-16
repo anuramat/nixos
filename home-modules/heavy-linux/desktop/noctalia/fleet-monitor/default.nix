@@ -1,11 +1,11 @@
-# the fleet monitor: a fleet-poll-NAME user service per section keeps
-# $XDG_STATE_HOME/fleet/NAME.json up to date, except for the current host's,
-# which is cheap enough to probe on demand; the other hosts' sections, and
-# uc3's, are read from the hub (`consts.fleet`,
-# nixos-configurations/anuramat-root/fleet), which every host with a monitor
-# pushes its own to (fleet-push), and which has uc3's from the uc3 hub next to
-# it; the hub's own, as it has no monitor, is probed over ssh;
-# `fleet --json` gathers them, and
+# the fleet monitor: fleet-poll-NAME user services keep
+# $XDG_STATE_HOME/fleet/NAME.json up to date: `hub` with the sections that the
+# hub (`consts.fleet`, nixos-configurations/anuramat-root/fleet) has, the
+# other hosts', which every host with a monitor pushes its own to
+# (fleet-push), the hub's own, which it probes, and uc3's, from the uc3 hub
+# next to it; and `tokens` with the AI providers' usage limits; the current
+# host's section is cheap enough to probe on demand; `fleet --json` gathers
+# them, and
 # both the noctalia widget and `fleet` itself render that, laid out by
 # layout.luau; a section is a node
 # with `name`, `at` (seconds since the epoch of the last successful fetch),
@@ -60,65 +60,33 @@ let
 
   hub = inputs.self.consts.fleet.host;
   fromHub = "${lib.getExe pkgs.openssh} _bg-${hub} fleet-hub";
-  # prints the section of the host H, which it's probed for
-  probed =
-    h:
-    # ssh exits with 255 when it can't reach the host
-    script "fleet-${h}" [ pkgs.jq ] ''
-      if out=$(${lib.getExe probe} ${h}); then
-        jq -nR -L ${./.} -L ${config.lib.agents.sessions.jq} -f ${./host.jq} <<<"$out"
-      elif [ $? = 255 ]; then
-        echo '{"offline": true}'
-      else
-        exit 1
-      fi
-    '';
-  # name -> poll interval in seconds (null: probed by `fleet` itself) and the
-  # command printing the section
-  hosts =
-    probe.hosts
-    |> lib.partition (h: h == localHost)
-    |> ({ right, wrong }: right ++ wrong)
-    |> map (
-      h:
-      {
-        name = h;
-      }
-      // (
-        if h == localHost then
-          {
-            interval = null;
-            cmd = probed h;
-          }
-        else if h == hub then
-          {
-            interval = 30;
-            cmd = probed h;
-          }
-        else
-          {
-            interval = 5;
-            cmd = script "fleet-${h}" [ ] "${fromHub} get ${h}";
-          }
-      )
-    );
+  # prints this host's section
+  probed = script "fleet-local" [ pkgs.jq ] ''
+    out=$(${lib.getExe probe})
+    jq -nR -L ${./.} -L ${config.lib.agents.sessions.jq} -f ${./host.jq} <<<"$out"
+  '';
+  # the names of the sections that `fleet-hub get` prints
+  hubSections = (lib.attrNames inputs.self.hosts |> lib.remove localHost) ++ [ "uc3" ];
   # sends the hub this host's section when it changes, and every 20 seconds
   # as a sign of life: a host that gave none for a minute is offline there
   push = script "fleet-push" [ pkgs.coreutils ] ''
     last="" sent=0
     while :; do
-      if new=$(${lib.getExe (probed localHost)}) && { [ "$new" != "$last" ] || ((SECONDS - sent >= 20)); }; then
+      if new=$(${lib.getExe probed}) && { [ "$new" != "$last" ] || ((SECONDS - sent >= 20)); }; then
         ! ${fromHub} push ${localHost} <<<"$new" || last=$new sent=$SECONDS
       fi
       sleep 5
     done
   '';
-  sections = hosts ++ [
+  # name -> poll interval in seconds and the command printing the object that
+  # fleet-poll keeps in NAME.json
+  pollers = [
     {
-      # the hub has uc3's snapshot fetched every minute while a monitor reads it
-      name = "uc3";
-      interval = 10;
-      cmd = script "fleet-uc3" [ ] "${fromHub} get uc3";
+      # the hub probes its own section with the script it's sent, and has
+      # uc3's snapshot fetched every minute while a monitor reads it
+      name = "hub";
+      interval = 5;
+      cmd = script "fleet-hub-get" [ ] "${fromHub} get <${probe.script}";
     }
     {
       # the CLIs' own access tokens are used, and left to the CLIs to renew: an
@@ -173,25 +141,19 @@ let
         ncurses
       ])
       ''
+        # this host's section, the hub's ones, each with the error of the
+        # hub's last fetch, if it failed, and the tokens one
         gather() {
           {
-            ${
-              sections
-              |> map (
-                s:
-                if s.interval == null then
-                  "${lib.getExe s.cmd} || echo '{\"err\": \"failed\"}'"
-                else
-                  "cat ${dir}/${s.name}.json 2>/dev/null || echo '{}'"
-              )
-              |> lib.concatLines
-            }
-          } | jq -cs --argjson names ${
-            sections
-            |> map (s: s.name)
-            |> builtins.toJSON
-            |> lib.escapeShellArg
-          } '[$names, .] | transpose | map({name: .[0]} + .[1])'
+            ${lib.optionalString (localHost != "") "${lib.getExe probed} || echo '{\"err\": \"failed\"}'"}
+            cat ${dir}/hub.json 2>/dev/null || echo '{}'
+            cat ${dir}/tokens.json 2>/dev/null || echo '{}'
+          } | jq -cs --arg local ${lib.escapeShellArg localHost} --argjson names ${
+            builtins.toJSON hubSections |> lib.escapeShellArg
+          } '.[-2] as $hub
+            | [if $local != "" then {name: $local} + .[0] else empty end]
+              + [$names[] | {name: .} + $hub.sections[.] + ($hub | if .err then {err} else {} end)]
+              + [{name: "tokens"} + .[-1]]'
         }
         color=
         [ ! -t 1 ] || color=color
@@ -235,14 +197,13 @@ in
     };
   }
   // (
-    sections
-    |> lib.filter (s: s.interval != null)
-    |> map (s: {
-      name = "fleet-poll-${s.name}";
+    pollers
+    |> map (p: {
+      name = "fleet-poll-${p.name}";
       value = {
-        Unit.Description = "fleet monitor's ${s.name} section";
+        Unit.Description = "fleet monitor's ${p.name} poller";
         Service = {
-          ExecStart = "${lib.getExe poll} ${s.name} ${toString s.interval} ${lib.getExe s.cmd}";
+          ExecStart = "${lib.getExe poll} ${p.name} ${toString p.interval} ${lib.getExe p.cmd}";
           StateDirectory = "fleet";
           Restart = "always";
           RestartSec = 10;

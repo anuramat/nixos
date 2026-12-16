@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # usage: fleet-poll NAME INTERVAL CMD...
-# runs CMD every INTERVAL seconds, and merges its output, a section object
-# (see default.nix), into $STATE_DIRECTORY/NAME.json; on failure, or without
-# output, it keeps the last rows and sets `err` to the last line of CMD's stderr
+# runs CMD every INTERVAL seconds, and merges its output, an object (a section,
+# see default.nix, or the hub's sections), into $STATE_DIRECTORY/NAME.json; on
+# failure, or without output, it keeps the rest and sets `err` to the last line
+# of CMD's stderr
 
 set -euo pipefail
 

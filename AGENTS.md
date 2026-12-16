@@ -154,7 +154,8 @@ only meaningful on top of `base`.
   hub keeps off the cluster.
 - The fleet monitor's remote sections go through anuramat-root too
   (`nixos-configurations/anuramat-root/fleet`): every host with a monitor
-  pushes its own section there and reads the others', and uc3's, from there.
+  pushes its own section there, and reads all the others there in one call,
+  which also has the hub probe itself with the probe script it's sent.
 - `overlays/default.nix` is applied globally by the base NixOS module, so
   overlay edits can affect system packages, Home Manager, and nixvim.
 - Home Manager activation helpers in `home-modules/base/lib.nix` mutate JSON

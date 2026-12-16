@@ -1,5 +1,5 @@
 # list the units running under the agent user's systemd (`systemd-run --user`
-# jobs, scopes, custom slices; agent hosts only) on the given host, as
+# jobs, scopes, custom slices; agent hosts only) on the current host, as
 # `job<TAB>UNIT<TAB>ELAPSED<TAB>ETA<TAB>DESC<TAB>OWNER` (ETA, DESC and OWNER
 # are set by `job run`, see overlays/agent-job.nix; empty for other units and jobs
 # without them),
@@ -10,17 +10,15 @@
 # GPUs as `gpu<TAB>STATUS`, or `gpu<TAB>vm` for a GPU passed through to a VM,
 # and the processes that use an awake one as `gpuproc<TAB>NAME`;
 # units are read from the world-readable cgroupfs, so it needs neither the
-# agent's user bus nor its ssh key; the current host is queried directly
-# instead of over ssh
+# agent's user bus nor its ssh key; the script is also run on the hub, which
+# has no monitor of its own, by `fleet-hub get`, which reads it on stdin
 {
   pkgs,
-  lib,
   inputs,
   sessionsProbe,
 }:
 let
-  hosts = lib.attrNames inputs.self.hosts;
-  remote = pkgs.writeText "fleet-probe-remote" ''
+  script = pkgs.writeText "fleet-probe-script" ''
     # jobs exist only on agent hosts, the only ones with an agent user
     if u=$(id -u ${inputs.self.consts.agent.username} 2>/dev/null); then
       # every cgroup with processes, minus the manager itself and its dbus
@@ -79,12 +77,8 @@ pkgs.writeShellApplication {
     findutils
     gawk
     gnugrep
-    openssh
     procps
   ];
-  text = ''
-    [ "$1" != "$HOSTNAME" ] || exec bash <${remote}
-    exec ssh "_bg-$1" bash -s <${remote}
-  '';
-  passthru = { inherit hosts; };
+  text = "exec bash <${script}";
+  passthru = { inherit script; };
 }
