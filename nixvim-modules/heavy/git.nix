@@ -69,4 +69,8 @@
       (setAction "<leader>gp" "preview_hunk")
       (setAction "<leader>gd" "diffthis")
     ];
+  nonfiles = [
+    "NeogitStatus"
+    "NeogitPopup"
+  ];
 }

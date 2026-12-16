@@ -54,4 +54,5 @@ in
       };
     };
   };
+  nonfiles = [ "fzf" ];
 }

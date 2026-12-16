@@ -65,4 +65,5 @@
       autoActivate = false; # TODO
     };
   };
+  nonfiles = [ "null-ls-info" ];
 }

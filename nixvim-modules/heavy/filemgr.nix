@@ -11,4 +11,5 @@
       (nmap "<leader>tr" "Neotree show reveal" "Neotree: current file")
       (nmap "<leader>tg" "Neotree show git_status" "Neotree: git status")
     ];
+  nonfiles = [ "neo-tree" ];
 }

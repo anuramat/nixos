@@ -26,4 +26,5 @@
       (nmap "<leader>o" "Oil" "Oil: parent directory of the file")
       (nmap "<leader>O" "Oil ." "Oil: CWD")
     ];
+  nonfiles = [ "oil" ];
 }
