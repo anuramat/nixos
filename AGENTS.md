@@ -79,11 +79,11 @@ only meaningful on top of `base`.
 
 `outputs.nix` also exposes:
 
-- `hosts`: a hand-written registry of `{ system, builder, agent, local, alias }`
+- `hosts`: a hand-written registry of `{ system, builder, local, alias }`
   plus a required `description` per host. Cross-host facts come from this
   registry, never from evaluating sibling configurations, so adding a host or
-  changing its flags means updating it. `builder` and `agent` enable
-  `nixos-modules/base/{builder,agent}.nix`; `local` (physical machines)
+  changing its flags means updating it. `builder` enables
+  `nixos-modules/base/builder.nix`; `local` (physical machines)
   imports `nixos-modules/local/` from `outputs.nix`, not from the host.
   `hosts.nix` asserts the registry against the configurations. Host changes
   can affect secrets, SSH, substituters, and remote builds on every other host.
@@ -131,8 +131,8 @@ only meaningful on top of `base`.
 - A host is a distributed-build client iff some other host has `builder =
   "default"` (`nix.distributedBuilds` in `nixos-modules/base/nix.nix`), so a
   default builder never forwards builds, while an `"on-demand"` one does.
-- `nixos-modules/base/agent.nix`, on hosts flagged `agent`, accepts ssh from
-  sandboxed agents on other hosts as `consts.agent.username`. The bwrap
+- `nixos-modules/base/agent.nix`, on every host, accepts ssh from sandboxed
+  agents on other hosts as `consts.agent.username`. The bwrap
   sandbox binds `secrets/agent.age` read-only and replaces `/etc/ssh` with its
   own `ssh_config`. It has to be the top-level system file: inside the sandbox
   root is unmapped, so store-owned files show as nobody's, and ssh rejects a

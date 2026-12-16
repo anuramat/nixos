@@ -18,7 +18,6 @@ in
     ./frontends
     ./hostrun
     ./instructions.nix
-    ./job.nix
     ./notify
     ./relay
     ./sandbox.nix

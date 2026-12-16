@@ -3,28 +3,25 @@
 # the job's host over ssh, even when it's this one; the job's dir
 # /home/agent/shared/jobs/NAME on HOST holds `log` and `result`, plus `desc`,
 # `eta` (seconds since the epoch) and `owner` (the session that ran it, see
-# sessions/, as HOST:PROJECT:ID; none for a job run outside of one), shown by
+# home-modules/heavy-linux/agents/sessions/, as HOST:PROJECT:ID, which the
+# sandbox's ssh sends as AGENT_SESSION; none for a job run outside of one), shown by
 # the fleet monitor, and `work`,
 # the working dir, staged by the caller (e.g. `rsync ... HOST:DIR/work`) or
 # created by `job run`; CMD gets a dir of its own, so that its files (e.g. a
 # `nix build` out-link named `result`) can't clobber job's
-{
-  config,
-  pkgs,
-  inputs,
-  ...
-}:
+{ inputs, ... }:
+final: _prev:
 let
   inherit (inputs.self.consts.agent) username sharedDir;
   # the ExecStopPost; a script, since systemd saves a transient unit with every
   # `$` doubled, so an inline `$$` comes back as `$$$$` after a reload (e.g. a
   # rebuild), and the job's result as the shell's PID; takes the job's dir
-  writeResult = pkgs.writeShellScript "job-result" ''
+  writeResult = final.writeShellScript "job-result" ''
     echo "$SERVICE_RESULT $EXIT_CODE $EXIT_STATUS" >"$1/result.tmp" && mv "$1/result.tmp" "$1/result"
   '';
-  job = pkgs.writeShellApplication {
+  job = final.writeShellApplication {
     name = "job";
-    runtimeInputs = with pkgs; [
+    runtimeInputs = with final; [
       coreutils
       openssh
     ];
@@ -45,12 +42,11 @@ let
       fi
 
       # everything runs as the agent user on the job's host; get there first,
-      # passing just NAME, and the caller's session, if it's in one
+      # passing just NAME
       if [[ $(id -un) != ${username} ]]; then
         [[ ''${1-} == *:* ]] || die "$usage"
-        session=$(${config.lib.agents.sessions.address})
         # shellcheck disable=SC2029 # expanded locally on purpose, then %q-quoted
-        ssh "''${1%%:*}" "$(printf '%q ' env "JOB_SESSION=$session" job "$sub" "''${opts[@]}" "''${1#*:}" "''${@:2}")" || {
+        ssh "''${1%%:*}" "$(printf '%q ' job "$sub" "''${opts[@]}" "''${1#*:}" "''${@:2}")" || {
           rc=$?
           ((rc != 255)) || rc=4 # ssh itself failed
           exit "$rc"
@@ -83,7 +79,7 @@ let
         [ ! -e "$D/result" ] || die "$D/result exists, the job already ran"
         printf '%s\n' "$desc" >"$D/desc"
         [ -z "$eta" ] || echo "$eta" >"$D/eta"
-        [ -z "''${JOB_SESSION-}" ] || printf '%s\n' "$JOB_SESSION" >"$D/owner"
+        [ -z "''${AGENT_SESSION-}" ] || printf '%s\n' "$AGENT_SESSION" >"$D/owner"
         # without --expand-environment=no, systemd would expand $VARs in CMD;
         # append, since ExecStopPost reopens the log;
         # Type=exec: return once CMD runs, not right after the fork, so that
@@ -144,5 +140,5 @@ in
 {
   # installed for the agent user only (nixos-modules/base/agent.nix), for the
   # call over ssh; the jobs skill runs it by its store path
-  lib.agents.job = job;
+  agent-job = job;
 }

@@ -1,7 +1,7 @@
 # list the units running under the agent user's systemd (`systemd-run --user`
 # jobs, scopes, custom slices; agent hosts only) on the given host, as
 # `job<TAB>UNIT<TAB>ELAPSED<TAB>ETA<TAB>DESC<TAB>OWNER` (ETA, DESC and OWNER
-# are set by `job run`, see agents/job.nix; empty for other units and jobs
+# are set by `job run`, see overlays/agent-job.nix; empty for other units and jobs
 # without them),
 # the current user's sandboxed agent sessions and live zellij sessions, as
 # the lines of agents/sessions, plus the

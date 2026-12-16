@@ -295,6 +295,7 @@ lib.composeManyExtensions [
   llamaCpp
   flakes
   upstreamOnly
+  inputs.self.overlays.agent-job
   inputs.self.overlays.ancs4linux
   inputs.self.overlays.figtree
   inputs.self.overlays.niri

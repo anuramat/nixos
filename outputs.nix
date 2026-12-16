@@ -87,7 +87,6 @@ flake-parts.lib.mkFlake { inherit inputs; } {
           # "on-demand": only when asked to, e.g. `--builders ssh-ng://HOST`,
           # `--extra-substituters http://HOST:5000`
           builder = null;
-          agent = false;
           local = false; # physical machine: gets nixosModules.local
           alias = null; # for ssh, `just build` and `just push`
         };
@@ -96,20 +95,17 @@ flake-parts.lib.mkFlake { inherit inputs; } {
         anuramat-bgm5 = {
           description = "GPU workstation: AMD Strix Halo, 128GB URAM";
           builder = "default";
-          agent = true;
           local = true;
           alias = "b";
         };
         anuramat-f12 = {
           description = "edc laptop: framework 12, 16GB RAM, i5-1334U";
-          agent = true;
           local = true;
           alias = "f";
         };
         anuramat-ll7 = {
           description = "laptop: Lenovo Legion, 96GB RAM, Intel iGPU + NVIDIA dGPU";
           builder = "on-demand";
-          agent = true;
           local = true;
           alias = "l";
         };
@@ -132,9 +128,9 @@ flake-parts.lib.mkFlake { inherit inputs; } {
         location = "Heidelberg, Germany";
       };
 
-      # the unprivileged accounts that other hosts ssh into, on hosts flagged the
-      # same in `hosts`: sandboxed agents (nixos-modules/base/agent.nix) and
-      # remote builds (nixos-modules/base/builder.nix)
+      # the unprivileged accounts that other hosts ssh into: sandboxed agents, on
+      # every host (nixos-modules/base/agent.nix), and remote builds, on hosts
+      # flagged `builder` in `hosts` (nixos-modules/base/builder.nix)
       agent = rec {
         username = "agent";
         sharedDir = "/home/${username}/shared";

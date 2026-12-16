@@ -38,14 +38,15 @@ let
     |> map (n: "${n}.sock")
     |> escapeShellArgs;
 
-  # `uc3` is the hub, which takes the session's name, see sessions/, and
-  # UC3_HUB, a request other than a command for the cluster
+  # every host takes the session's name, see sessions/, e.g. as the owner of
+  # a job; `uc3` is the hub, which also takes UC3_HUB, a request other than a
+  # command for the cluster
   sshConfig = pkgs.writeText "ssh_config" ''
+    Include ''${XDG_RUNTIME_DIR}/agent-session/ssh_config
     Host uc3
       HostName ${inputs.self.consts.uc3.hub.host}
       User ${inputs.self.consts.uc3.hub.username}
       SendEnv UC3_HUB
-      Include ''${XDG_RUNTIME_DIR}/agent-session/ssh_config
     Host *
       User ${inputs.self.consts.agent.username}
       IdentityFile ${config.lib.secrets.agent.path}
@@ -108,6 +109,7 @@ in
         config.lib.secrets.tgfy-token.path
         config.lib.secrets.tgfy-id.path
         config.lib.secrets.agent.path
+        inputs.self.consts.agent.sharedDir
 
         config.xdg.configHome
         config.home.sessionVariables.XDG_BIN_HOME

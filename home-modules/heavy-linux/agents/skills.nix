@@ -1,14 +1,14 @@
 {
   config,
   lib,
+  pkgs,
   inputs,
   ...
 }:
 let
   inherit (inputs.self.consts.agent) username sharedDir;
-  agentHosts =
+  hosts =
     inputs.self.hosts
-    |> lib.filterAttrs (_: v: v.agent)
     |> lib.mapAttrsToList (n: v: "- `${n}` -- ${v.description}")
     |> lib.concatStringsSep "\n";
   decisionUrl = with inputs.self.consts.llama; "http://${host}:${toString decisionPort}";
@@ -263,12 +263,12 @@ let
       jobs = {
         description = "SSH access to the user's machines, and long-running jobs on them; read before using ssh, and before running anything that takes longer than ~10 minutes or should outlive your session";
         text =
-          standsFor config.lib.agents.job
+          standsFor pkgs.agent-job
           + ''
 
             You have SSH access to the following machines as the unprivileged `${username}` user:
 
-            ${agentHosts}
+            ${hosts}
 
             Its home directory persists across sessions. Anything you start over
             ssh is killed when the ssh command returns.
