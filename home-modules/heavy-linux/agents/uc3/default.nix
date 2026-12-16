@@ -5,12 +5,19 @@
   ...
 }:
 let
+  # uc3pull's croc, for both ends, see uc3pull.sh: without cgo it's a static
+  # binary, which runs on the cluster as it is
+  staticCroc = pkgs.croc.overrideAttrs (old: {
+    env = (old.env or { }) // {
+      CGO_ENABLED = 0;
+    };
+  });
   uc3pull = pkgs.writeShellApplication {
     name = "uc3pull";
     inherit (config.lib.shellcheck) excludeShellChecks;
     runtimeInputs = with pkgs; [
       coreutils
-      croc
+      staticCroc
       diffutils
       findutils
       gnused

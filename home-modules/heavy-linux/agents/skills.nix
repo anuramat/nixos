@@ -349,8 +349,10 @@ let
               that route (~40 MB/s): `uc3pull REMOTE_PATH [LOCAL_DIR]`
               downloads a file or a directory and verifies it (REMOTE_PATH is
               absolute or relative to the home there, without a trailing
-              slash; the cluster has `~/.local/bin/croc`); for an upload, run
-              `croc send` here and `croc` on the cluster yourself.
+              slash). It brings its own croc to the cluster, as the two ends
+              have to be of the same version; there's no such command for
+              uploads, and the `~/.local/bin/croc` there is older than the one
+              here.
 
             A call that fails says why on stderr:
 
