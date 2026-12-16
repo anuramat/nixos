@@ -93,11 +93,13 @@ in
         that all of them completed. It asks the hub that every session
         goes through, which follows the queue anyway, so it costs the
         cluster nothing.
+      - When a job that you submitted leaves the queue, your session gets
+        a message `<uc3-finished job="JOBID" name="NAME">STATE
+        EXITCODE</uc3-finished>`, within a minute or so, the way
+        `agent-send` messages arrive; so you needn't keep a `uc3wait`
+        running just to learn that a job has ended.
       - The user sees the queue too, with your session next to the jobs
         that you submitted.
-    '';
-    claude = ''
-      - Right after submitting, run `uc3wait JOBID...` in the background, to be notified when the jobs are done.
     '';
   };
 

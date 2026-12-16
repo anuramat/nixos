@@ -1,21 +1,61 @@
-# notifies the user wherever they are: shown on this host, then routed by
-# notify-forward to an unlocked peer or the phone
+# notifies the user wherever they are: `notify [-t TITLE]`, the message on
+# stdin, is a relay (../relay) whose handler shows it on this host, from
+# where notify-forward routes it to the host the user is at, or the phone
 {
   config,
   inputs,
   lib,
   osConfig ? null,
+  pkgs,
   ...
 }:
 let
   inherit (inputs.self.consts.llama) host decisionPort;
+  # bytes
+  limit = 65536;
+  handler = pkgs.writeShellApplication {
+    name = "notify-handler";
+    runtimeInputs = with pkgs; [
+      coreutils
+      libnotify
+    ];
+    text = ''
+      die() {
+        echo "notify: $*" >&2
+        exit 1
+      }
+      title=
+      while getopts t: opt; do
+        case $opt in
+        t) title=$OPTARG ;;
+        *) die 'usage: echo MESSAGE | notify [-t TITLE]' ;;
+        esac
+      done
+      text=$(cat)
+      [ -n "$text" ] || die 'nothing to send: empty stdin'
+      (($(LC_ALL=C && echo "''${#text}") < ${toString limit})) || die 'the message must be under ${toString limit} bytes'
+      # notify-send expands backslash escapes in the body; without a title,
+      # the message is the summary; no app name, as notify-forward would put
+      # it in front of the title
+      if [ -n "$title" ]; then
+        notify-send --app-name= -- "$title" "''${text//\\/\\\\}"
+      else
+        notify-send --app-name= -- "$text"
+      fi
+    '';
+  };
 in
 {
   config = {
-    lib.agents.notify = config.lib.ntfy.send "notify" "desktop-${osConfig.networking.hostName}";
+    lib.agents.notify = pkgs.writeShellApplication {
+      name = "notify";
+      runtimeInputs = [ config.lib.agents.relayClient ];
+      text = ''exec relay-client notify 30 "$@"'';
+    };
     home.packages = lib.mkIf (osConfig != null) [ config.lib.agents.notify ];
+    agents.relays.notify = lib.getExe handler;
     agents.instructions.Environment.text = ''
-      - If user asks you to "notify" them about something, `notify` command is implied. It is for alerts that need the user's attention now: it sends a notification to whichever machine the user is at, or to their phone. Usage: `echo 'text message' | notify`; the message must be under ${toString inputs.self.consts.ntfy.messageSizeLimit} bytes, with no attachments -- use `tgfy` for files.
+      - If user asks you to "notify" them about something, `notify` command is implied. It is for alerts that need the user's attention now: it sends a notification to whichever machine the user is at, or to their phone. Usage: `echo 'text message' | notify`; the message must be under ${toString limit} bytes, with no attachments -- use `tgfy` for files.
     '';
     # `notifyHooks AGENT { dir, name }`: hook matcher groups, shared by claude
     # and codex, that notify with the title "AGENT(HOST:DIR:ID): NAME"; DIR is a

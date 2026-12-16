@@ -1,15 +1,19 @@
-# the uc3 hub's snapshot (read with -Rs), taken at $at: `Partition
-# cpu_il   :   3 nodes idle` lines, then a `---` line, then the jobs, see
-# ../uc3/hub.py; other lines are skipped -> the uc3 section: our jobs, each
-# with the session that submitted it, if one is known to, then the GPU
-# partitions with idle nodes, as rows; $err is the last fetch's error
+# anuramat-root/uc3, {at, err, snapshot}: the uc3 hub's snapshot, taken at
+# `at`: `Partition cpu_il   :   3 nodes idle` lines, then a `---` line, then
+# the jobs, see nixos-configurations/anuramat-root/uc3/hub.py; other lines are
+# skipped; and the last fetch's error -> the uc3 section's rows and error: our
+# jobs, each with the session that submitted it, if one is known to, then the
+# GPU partitions with idle nodes, as rows
 
 include "etime";
 
-("\n" + . + "\n" | capture("^(?<head>.*?)\n---\n(?<tail>.*)$"; "p")) as $s
-| {
+# before the first successful fetch there's nothing to show but its error
+def uc3:
+  .at as $at
+  | {err} + (.snapshot | if . == null then {} else
+  ("\n" + . + "\n" | capture("^(?<head>.*?)\n---\n(?<tail>.*)$"; "p")) as $s
+  | {
     at: $at,
-    err: (if $err == "" then null else $err end),
     children: (
       [$s.tail | split("\n")[] | split("|") | select(length >= 8) | {cells: [
         # a name can have a `|` of its own
@@ -27,4 +31,4 @@ include "etime";
         | select(.n != "0" and (.p | contains("gpu")))
         | {cells: [{text: "\(.p)(\(.n))", style: "outline"}]}]
     )
-  }
+  } end);

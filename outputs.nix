@@ -168,16 +168,12 @@ flake-parts.lib.mkFlake { inherit inputs; } {
         username = "uc3";
       };
 
-      # where the hosts push their sections of the fleet monitor, and read
-      # the others' (nixos-configurations/anuramat-root/fleet)
-      fleet.host = "anuramat-root";
-
-      # tailnet-only ntfy server, plain HTTP inside the tunnel
-      ntfy = {
+      # the hub of the fleet's shared state, events and messages
+      # (overlays/fleet), which every host's daemon connects to over the
+      # tailnet (nixos-configurations/anuramat-root/fleet)
+      fleet = {
         host = "anuramat-root";
-        port = 2586;
-        # bytes; ntfy turns a message body of this size and up into an attachment
-        messageSizeLimit = 65536;
+        port = 7470;
       };
 
       # open to the tailnet on every host, for ad-hoc servers; agents are told
@@ -313,32 +309,47 @@ flake-parts.lib.mkFlake { inherit inputs; } {
             ];
           };
           neovim-minimal = mkNvim inputs.self.nixvimModules.base;
+        }
+        # a VM test, built on demand
+        // lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
+          fleet-test = import ./home-modules/linux/fleet/test.nix { inherit inputs pkgs; };
         };
-      devShells.default = pkgs.mkShell {
-        packages = with pkgs; [
-          neovim
-          zellij
-          git
-          nh
-          just
-          fd
-          nixfmt
-        ];
-        # git-hooks.nix roots only the config, but the hook it installs runs
-        # pre-commit by its store path, which would otherwise get collected
-        shellHook = ''
-          ${config.pre-commit.installationScript}
-          nix-store --add-root "$(git rev-parse --git-common-dir)/pre-commit-root" --indirect \
-            -r ${config.pre-commit.settings.package} >/dev/null
-        '';
-      };
-      # for the crate in overlays/typst-eq/daemon
-      devShells.typst-eq = pkgs.mkShell {
-        inputsFrom = [ pkgs.typst-eq ];
-        packages = with pkgs; [
-          cargo-insta
-          clippy
-        ];
+      devShells = {
+        default = pkgs.mkShell {
+          packages = with pkgs; [
+            neovim
+            zellij
+            git
+            nh
+            just
+            fd
+            nixfmt
+          ];
+          # git-hooks.nix roots only the config, but the hook it installs runs
+          # pre-commit by its store path, which would otherwise get collected
+          shellHook = ''
+            ${config.pre-commit.installationScript}
+            nix-store --add-root "$(git rev-parse --git-common-dir)/pre-commit-root" --indirect \
+              -r ${config.pre-commit.settings.package} >/dev/null
+          '';
+        };
+        # for the crate in overlays/fleet
+        fleet = pkgs.mkShell {
+          inputsFrom = [ pkgs.fleet ];
+          packages = with pkgs; [
+            cargo-insta
+            clippy
+            rustfmt
+          ];
+        };
+        # for the crate in overlays/typst-eq/daemon
+        typst-eq = pkgs.mkShell {
+          inputsFrom = [ pkgs.typst-eq ];
+          packages = with pkgs; [
+            cargo-insta
+            clippy
+          ];
+        };
       };
     };
 }

@@ -1,5 +1,5 @@
--- `fleet`'s renderer, run with lune: the sections of `fleet --json`, from stdin, laid out by layout.luau in WIDTH
--- characters, like the widget does, with nothing folded, with ANSI colors if COLOR is "color"
+-- `fleet-monitor`'s renderer, run with lune: the sections of `fleet-monitor --json`, from stdin, laid out by
+-- layout.luau in WIDTH characters, like the widget does, with nothing folded, with ANSI colors if COLOR is "color"
 -- usage: lune run cli.luau WIDTH [COLOR]
 local process = require("@lune/process")
 local serde = require("@lune/serde")

@@ -41,7 +41,8 @@ Useful repo commands:
   without fixing anything; the dev shell doesn't put `prek`, which runs them,
   on `PATH`.
 - `nix develop .#typst-eq`: dev shell with `cargo`, `clippy` and `cargo-insta`
-  for the crate in `overlays/typst-eq/daemon`.
+  for the crate in `overlays/typst-eq/daemon`; `nix develop .#fleet` likewise
+  for `overlays/fleet`.
 - `nix flake check`: the `checks` output evaluates every host's toplevel
   (firing all assertions) without building it.
 - `just switch [NETWORK]`: `nixos-rebuild switch` on the current host;
@@ -152,10 +153,15 @@ only meaningful on top of `base`.
   Both share `shared-modules/uc3`. The hub keeps a snapshot of the queue,
   with the session that submitted each job, which the caller names and the
   hub keeps off the cluster.
-- The fleet monitor's remote sections go through anuramat-root too
-  (`nixos-configurations/anuramat-root/fleet`): every host with a monitor
-  pushes its own section there, and reads all the others there in one call,
-  which also has the hub probe itself with the probe script it's sent.
+- The hosts share state, events and messages through the fleet core
+  (`overlays/fleet`, a Rust crate, SLOP): a hub on anuramat-root
+  (`nixos-configurations/anuramat-root/fleet`), and a daemon per host
+  (`home-modules/linux/fleet`) with a replica of the state, which the `fleet`
+  CLI reads and writes locally. Modules publish their data with
+  `fleet.publishers.NAME` and handle messages with `fleet.handlers.TYPE`. The
+  fleet monitor renders the replica; notify-forward and mail-notify go by its
+  active host (the one the user is at, from the hosts' presence); `agent-send
+  HOST:PROJECT:ID` reaches sessions on other hosts through it.
 - `overlays/default.nix` is applied globally by the base NixOS module, so
   overlay edits can affect system packages, Home Manager, and nixvim.
 - Home Manager activation helpers in `home-modules/base/lib.nix` mutate JSON

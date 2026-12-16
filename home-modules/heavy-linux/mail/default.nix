@@ -10,8 +10,9 @@ let
   inherit (inputs.self.consts.user) email name;
   inherit (config.wayland.systemd) target;
   host = "mail.kagimail.com";
-  # every host shows its own notifications, so notify-forward skips them by
-  # the desktop entry
+  # every host follows the inbox, and only the fleet's active host shows the
+  # new mail (overlays/fleet), so it's shown once, where the user is, and not
+  # at all while they're away from every host: the phone has its own client
   notify = pkgs.writers.writePython3Bin "mail-notify" {
     flakeIgnore = [ "E501" ];
     makeWrapperArgs = [
@@ -19,6 +20,7 @@ let
       "PATH"
       ":"
       (lib.makeBinPath [
+        pkgs.fleet
         pkgs.libnotify
         config.programs.ghostty.package
       ])

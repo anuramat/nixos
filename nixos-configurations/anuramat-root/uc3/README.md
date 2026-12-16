@@ -77,7 +77,7 @@ file.
 ## The snapshot
 
 The poller fetches `sinfo_t_idle`, the queue and that file in one command:
-every minute while there are jobs or a fleet monitor reads the snapshot,
+every minute while there are jobs, or the user is at some host,
 every ten minutes otherwise, and once a command has run, but never less than
 30 seconds after the last fetch. A fetch that fails is tried again after a
 minute, then two, up to an hour, unless a command has run since. A refused
@@ -85,9 +85,12 @@ login trips the breaker (`~/.local/state/uc3/login-disabled`), which a human
 has to remove.
 
 The snapshot is `~/.local/state/uc3/status` in the hub user's home, with the
-last fetch's error in `status.err`. The fleet monitor's side (`../fleet`)
-reads it as the primary user, and tells the poller that someone is watching
-through `/run/uc3`.
+last fetch's error in `status.err`. The jobs that have left the queue go to
+`finished`, as `JOBID|STATE|EXITCODE|OWNER|NAME`, once the accounting has a
+final state for them (`gone` has the others). The primary user publishes
+both to the fleet (`default.nix`): the snapshot for the fleet monitor, and
+each finished job to the session that submitted it; and tells the poller
+through `/run/uc3` while the user is at some host.
 
 ## The user's own ssh
 
@@ -162,8 +165,9 @@ Only the command line is logged, not what it reads or writes: a remote shell
    the session; `ssh -tt uc3` gets no pty; `ssh -L` is refused.
 3. From outside the tailnet, the agents' key is refused.
 4. `ssh uc3 'sbatch --hold -p dev_cpu -t 1 --wrap true'` shows up in
-   `fleet` under uc3 with the session next to it within a minute; `scancel`
-   it, and `uc3wait ID` returns `ID|CANCELLED...|0:0` with status 1.
+   `fleet-monitor` under uc3 with the session next to it within a minute;
+   `scancel` it, and `uc3wait ID` returns `ID|CANCELLED...|0:0` with status
+   1, and the session gets a `<uc3-finished>` message.
 5. `ssh uc3 'cat ~/some.bin' | sha256sum` matches the remote file;
    `ssh uc3 'echo out; echo err >&2' 2>/dev/null` prints only `out`.
 6. With the VPN down: "cluster unreachable", no hang, no prompt.

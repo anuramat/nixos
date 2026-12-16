@@ -1,28 +1,30 @@
-# routes desktop notifications to wherever the user is: an unlocked peer, or
-# the phone, over tgfy; shows the ones routed to this host
-# usage: notify-forward NTFY_URL HOST [PEER...]
+# routes desktop notifications to wherever the user is: the fleet's active
+# host (see overlays/fleet), as a `notification` message, or the phone, over
+# tgfy; `notify-forward show`, the handler of those messages, shows one that
+# came from another host, which is never routed again
+# usage: notify-forward HOST | notify-forward show
+import base64
 import io
 import json
 import os
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import urllib.parse
-import urllib.request
 
-from jeepney import DBusAddress, DBusErrorResponse, new_method_call
+from jeepney import DBusAddress, new_method_call
 from jeepney.io.blocking import open_dbus_connection
 from PIL import Image
 
-NTFY, HOST, PEERS = sys.argv[1], sys.argv[2], sys.argv[3:]
-PHONE = "phone"  # sent with tgfy rather than to a topic
-# apps that notify on the phone and the peers natively
-SKIP = {"org.telegram.desktop", "aerc"}
+# apps that notify on the phone natively
+SKIP = {"org.telegram.desktop"}
 # at most BURST messages per WINDOW seconds, in case a loop slips through
 BURST, WINDOW = 10, 60
-# niri sets the hint on the user's display session
-LOCKED = 'loginctl show-session "$(loginctl show-user "$USER" -p Display --value)" -p LockedHint --value'
+# seconds that the active host has to take a notification in, before it goes
+# to the phone instead; also its ttl, so that it can't show up there later
+WAIT = 5
 IMAGES = os.path.join(os.environ["XDG_RUNTIME_DIR"], "notify-forward")
 
 notifications = DBusAddress(
@@ -32,118 +34,86 @@ notifications = DBusAddress(
 )
 
 
-def topic(host):
-    return f"desktop-{host}"
-
-
-def unlocked(host):
-    """unreachable hosts count as locked"""
-    cmd = ["sh", "-c", LOCKED] if host == HOST else ["ssh", f"_bg-{host}", LOCKED]
-    out = subprocess.run(cmd, capture_output=True, text=True).stdout
-    return out.strip() == "no"
-
-
 def image(hints):
-    """(filename, bytes) of the notification's image, if any"""
+    """{name, data} of the notification's image, if any, data in base64"""
     if "image-path" in hints:
         path = urllib.parse.unquote(hints["image-path"][1].removeprefix("file://"))
         try:  # may also be an icon name
             with open(path, "rb") as f:
-                return os.path.basename(path), f.read()
+                data = f.read()
         except OSError:
             return None
-    if "image-data" in hints:
-        w, h, stride, alpha, _, _, data = hints["image-data"][1]
+        name = os.path.basename(path)
+    elif "image-data" in hints:
+        w, h, stride, alpha, _, _, raw = hints["image-data"][1]
         mode = "RGBA" if alpha else "RGB"
         png = io.BytesIO()
-        Image.frombytes(mode, (w, h), bytes(data), "raw", mode, stride).save(png, "PNG")
-        return "image.png", png.getvalue()
+        Image.frombytes(mode, (w, h), bytes(raw), "raw", mode, stride).save(png, "PNG")
+        name, data = "image.png", png.getvalue()
+    else:
+        return None
+    return {"name": name, "data": base64.b64encode(data).decode()}
 
 
-def publish(to, params, img):
-    """the body is the attachment, if any"""
-    data = b""
-    if img:
-        params["filename"], data = img
-    try:
-        # query params, since headers can't carry non-latin1 titles
-        urllib.request.urlopen(
-            f"{NTFY}/{to}?{urllib.parse.urlencode(params)}", data, timeout=30
-        )
-    except OSError as e:
-        print(e, file=sys.stderr)
-
-
-def tgfy(params):
+def tgfy(n):
     """tgfy reports its own errors on stderr; images are dropped"""
-    title = params.get("title")
-    text = f"[{params['tags']}] " + (
-        f"{title}\n{params['message']}" if title else params["message"]
-    )
+    title = n.get("title")
+    text = f"[{n['origin']}] " + (f"{title}\n{n['message']}" if title else n["message"])
     subprocess.run(["tgfy"], input=text, text=True)
 
 
-def show(conn, ev):
-    """posts a message from this host's topic as a desktop notification"""
-    # untagged ones were published straight to this host's topic, e.g. by notify
-    origin = ",".join(ev.get("tags", [])) or HOST
-    message = ev.get("message", "")
-    # titled already, so that forwarding it again doesn't prefix the app
-    hints = {"x-ntfy": ("b", True)}
-    if origin != HOST:
-        hints["x-forwarded"] = ("s", origin)
-    # peers attach only images
-    if att := ev.get("attachment"):
-        # a directory per message keeps the file name for the next hop
-        os.makedirs(os.path.join(IMAGES, ev["id"]), exist_ok=True)
-        path = os.path.join(IMAGES, ev["id"], att["name"])
-        urllib.request.urlretrieve(att["url"], path)
+def active():
+    """the active host, None if there's none, or if the daemon can't tell"""
+    out = subprocess.run(["fleet", "active"], capture_output=True, text=True)
+    return out.stdout.strip() or None if out.returncode == 0 else None
+
+
+def route(n, host):
+    """to the active host, unless that's this one, or else the phone"""
+    to = active()
+    if to == host:
+        return
+    if to:
+        sent = subprocess.run(
+            ["fleet", "send", "-t", str(WAIT), "--ttl", str(WAIT), to, "notification"],
+            input=json.dumps(n),
+            text=True,
+        )
+        if sent.returncode == 0:
+            return
+    tgfy(n)
+
+
+def show():
+    """the notification on stdin, as a desktop notification, from its origin"""
+    n = json.load(sys.stdin)
+    hints = {"x-forwarded": ("s", n["origin"])}
+    if img := n.get("image"):
+        # a directory per message keeps the file name
+        os.makedirs(IMAGES, exist_ok=True)
+        path = os.path.join(tempfile.mkdtemp(dir=IMAGES), os.path.basename(img["name"]))
+        with open(path, "wb") as f:
+            f.write(base64.b64decode(img["data"]))
         hints["image-path"] = ("s", path)
-    title = ev.get("title") or message
-    body = message if ev.get("title") else ""
+    title = n.get("title") or n["message"]
+    body = n["message"] if n.get("title") else ""
+    # the daemon that runs it can start before the graphical session
+    # exports the bus's address
+    os.environ.setdefault(
+        "DBUS_SESSION_BUS_ADDRESS", f"unix:path={os.environ['XDG_RUNTIME_DIR']}/bus"
+    )
+    conn = open_dbus_connection("SESSION")
     conn.send_and_get_reply(
         new_method_call(
             notifications,
             "Notify",
             "susssasa{sv}i",
-            (origin, 0, "", title, body, [], hints, -1),
+            (n["origin"], 0, "", title, body, [], hints, -1),
         )
     )
 
 
-def subscribe():
-    conn = open_dbus_connection("SESSION")
-    since = ""
-    while True:
-        try:
-            url = f"{NTFY}/{topic(HOST)}/json" + (f"?since={since}" if since else "")
-            # ntfy sends a keepalive every 45s
-            with urllib.request.urlopen(url, timeout=90) as stream:
-                for line in stream:
-                    ev = json.loads(line)
-                    if ev["event"] == "message":
-                        since = ev["id"]
-                        show(conn, ev)
-        except (OSError, ValueError, DBusErrorResponse) as e:
-            print(e, file=sys.stderr)
-            time.sleep(5)
-
-
-def destinations(hints):
-    """topics to route a local notification to"""
-    # the phone's own notifications, mirrored by ancs4linux
-    if "x-ancs4linux" in hints or hints.get("desktop-entry", ("", ""))[1] in SKIP:
-        return []
-    if unlocked(HOST):
-        return []
-    # one that came from a peer only ever moves on to the phone, so that
-    # notifications can't bounce between hosts
-    if "x-forwarded" in hints:
-        return [PHONE]
-    return [topic(p) for p in PEERS if unlocked(p)] or [PHONE]
-
-
-def monitor():
+def monitor(host):
     bus = DBusAddress(
         "/org/freedesktop/DBus",
         bus_name="org.freedesktop.DBus",
@@ -160,10 +130,13 @@ def monitor():
         if msg.header.fields.get(8) != "susssasa{sv}i":  # 8: signature
             continue
         app, _, _, summary, body, _, hints, _ = msg.body
-        if "x-ntfy" in hints:
-            app = ""
-        to = destinations(hints)
-        if not to:
+        # the phone's own notifications, mirrored by ancs4linux, and the ones
+        # from other hosts
+        if (
+            "x-ancs4linux" in hints
+            or "x-forwarded" in hints
+            or hints.get("desktop-entry", ("", ""))[1] in SKIP
+        ):
             continue
         now = time.monotonic()
         sent = [t for t in sent if now - t < WINDOW]
@@ -175,22 +148,19 @@ def monitor():
         if dropped:
             body += f"\n(+{dropped} dropped)"
             dropped = 0
-        params = {
-            "message": body or summary,
-            "tags": hints.get("x-forwarded", ("s", HOST))[1],  # the origin host
-        }
+        n = {"origin": host, "message": body or summary}
         # without a body, the summary is the message
         if body:
-            params["title"] = f"[{app}] {summary}" if app else summary
+            n["title"] = f"[{app}] {summary}" if app else summary
         elif app:
-            params["title"] = app
-        img = image(hints)
-        for t in to:
-            if t == PHONE:
-                tgfy(params)
-            else:
-                publish(t, params, img)
+            n["title"] = app
+        if img := image(hints):
+            n["image"] = img
+        # the send waits for the active host
+        threading.Thread(target=route, args=(n, host), daemon=True).start()
 
 
-threading.Thread(target=subscribe, daemon=True).start()
-monitor()
+if sys.argv[1] == "show":
+    show()
+else:
+    monitor(sys.argv[1])

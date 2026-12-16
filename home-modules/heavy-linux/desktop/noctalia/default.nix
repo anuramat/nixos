@@ -24,7 +24,10 @@
   ...
 }:
 {
-  imports = [ ./fleet-monitor ];
+  imports = [
+    ./fleet-monitor
+    ./presence.nix
+  ];
 
   # noctalia writes config_version, wallpaper.default and wallpaper.last on its
   # own, they are not user choices

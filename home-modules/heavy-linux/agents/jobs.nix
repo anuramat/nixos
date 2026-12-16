@@ -48,8 +48,13 @@ in
         `-f` also streams new log lines.
       - `job stop HOST:NAME` cancels it.
       - `D/../owner` names the session that ran the job, as
-        `HOST:PROJECT:ID`: one on this host can be asked about a job that
-        is in your way, with `agent-send --project=PROJECT ID`.
+        `HOST:PROJECT:ID`: it can be asked about a job that is in your way,
+        with `agent-send HOST:PROJECT:ID`.
+      - When a job ends, the session that ran it gets a message
+        `<job-finished job="HOST:NAME">RESULT</job-finished>`, the way
+        `agent-send` messages arrive, also if its host was offline then and
+        is back within a day; so you needn't keep a `job wait` running just
+        to learn that a job has ended.
 
       `${username}` can't read the user's home, so you MUST stage everything the
       job needs in D first. The sandbox can read `${sharedDir}` but
@@ -73,7 +78,6 @@ in
       - Record `HOST:NAME` wherever the run is documented, so a later session can re-attach with `job wait`.
     '';
     claude = ''
-      - Right after launching, run `job wait HOST:NAME` in the background, to be notified when the job ends.
       - For progress, run `job wait -f HOST:NAME | grep --line-buffered -E 'PATTERN|^job '` in the Monitor tool, filtered to lines you'd act on, e.g. errors and progress (to update the ETA).
     '';
   };

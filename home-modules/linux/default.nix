@@ -5,7 +5,10 @@
   ...
 }:
 {
-  imports = [ inputs.self.homeModules.pss ];
+  imports = [
+    inputs.self.homeModules.pss
+    ./fleet
+  ];
 
   home.packages = with pkgs; [
     bubblewrap # sandboxing

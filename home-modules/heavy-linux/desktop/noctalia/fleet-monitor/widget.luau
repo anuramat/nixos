@@ -1,6 +1,6 @@
--- desktop widget: renders the sections of `fleet --json` (see default.nix), rerun every few seconds; click a section,
--- or a row with rows below it, to fold or unfold those, or right-click it to fold or unfold everything below them
--- instead; a click on a row with nothing below it goes to its parent
+-- desktop widget: renders the sections of `fleet-monitor --json` (see default.nix), rerun every few seconds; click a
+-- section, or a row with rows below it, to fold or unfold those, or right-click it to fold or unfold everything below
+-- them instead; a click on a row with nothing below it goes to its parent
 local FONT_SIZE = noctalia.getConfig("font_size")
 -- sizes below are given for noctalia's default 14px font and scale with FONT_SIZE
 local SCALE = FONT_SIZE / 14
@@ -10,9 +10,9 @@ local SCALE = FONT_SIZE / 14
 local ADVANCE = 0.6 * FONT_SIZE + 1
 -- marks folded sections
 local GUTTER = "+ "
-local FLEET = "@fleet@"
--- in ms; it probes the current host, and reads the cached rest
-local INTERVAL = 5000
+local MONITOR = "@monitor@"
+-- in ms; it reads the local replica of the fleet's state
+local INTERVAL = 2000
 local layout = require("./layout.luau")
 
 -- the logical size of the widget's output
@@ -87,7 +87,7 @@ local sections, due, fetching = {}, 0, false
 
 local function fetch()
   due, fetching = noctalia.nowMs() + INTERVAL, true
-  noctalia.runAsync(FLEET .. " --json", function(r)
+  noctalia.runAsync(MONITOR .. " --json", function(r)
     fetching = false
     sections = noctalia.json.decode(r.stdout) or sections
     update()

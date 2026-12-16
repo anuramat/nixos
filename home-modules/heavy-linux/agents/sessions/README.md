@@ -11,8 +11,9 @@ exercised end to end in a sandbox, without a switch:
   from `hm.home.packages` by name.
 - The scripts are `writeShellApplication`s: copy them and `sed` a stub
   directory into their `export PATH="` line. The handler calls
-  `agent-sessions-list` by store path, which holds the probe and zellij:
-  patch that copy too, and `sed` the handler to call it. Stubs: `zellij`
+  `agent-sessions-list` by store path, which holds the probe and calls
+  `fleet-zellij` (home-modules/linux/fleet) by its own: patch those copies
+  too, and `sed` the handler to call them. Stubs: `zellij`
   (`list-sessions -n`, `action list-clients`, and `action list-panes -j` from
   a JSON file: `[{id, is_plugin: false, program_status: [{state,
   updated_ms}]}]`), and for the hook `relay-client`, which execs the patched

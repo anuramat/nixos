@@ -1,8 +1,8 @@
-# routes desktop notifications to wherever the user is: an unlocked peer among
-# the `local` hosts, over ntfy, or the phone, over tgfy
+# routes desktop notifications to wherever the user is: the fleet's active
+# host (overlays/fleet), or the phone, over tgfy; shows the ones that other
+# hosts route here
 {
   config,
-  inputs,
   lib,
   pkgs,
   osConfig ? null,
@@ -14,14 +14,25 @@ let
       jeepney
       pillow
     ];
-    flakeIgnore = [ "E501" ];
+    flakeIgnore = [
+      "E501"
+      "W503"
+    ];
+    makeWrapperArgs = [
+      "--prefix"
+      "PATH"
+      ":"
+      (lib.makeBinPath [
+        pkgs.fleet
+        config.lib.tgfy.package
+      ])
+    ];
   } (builtins.readFile ./notify-forward.py);
-  inherit (inputs.self.consts.ntfy) host port;
-  inherit (osConfig.networking) hostName;
-  peers = inputs.self.hosts |> lib.filterAttrs (n: h: h.local && n != hostName) |> lib.attrNames;
 in
 {
   config = lib.mkIf (osConfig != null) {
+    fleet.handlers.notification = "${lib.getExe notify-forward} show";
+
     systemd.user.services.notify-forward = {
       Unit = {
         Description = "route desktop notifications to wherever the user is";
@@ -29,24 +40,7 @@ in
         PartOf = [ config.wayland.systemd.target ];
       };
       Service = {
-        ExecStart = lib.escapeShellArgs (
-          [
-            (lib.getExe notify-forward)
-            "http://${host}:${toString port}"
-            hostName
-          ]
-          ++ peers
-        );
-        # sh and loginctl for the lock state, ssh for the peers', tgfy for the
-        # phone
-        Environment = "PATH=${
-          lib.makeBinPath [
-            pkgs.bash
-            pkgs.openssh
-            pkgs.systemd
-            config.lib.tgfy.package
-          ]
-        }";
+        ExecStart = "${lib.getExe notify-forward} ${osConfig.networking.hostName}";
         Restart = "on-failure";
         RestartSec = 5;
       };

@@ -1,8 +1,8 @@
--- the fleet monitor's layout, shared by the noctalia widget and `fleet`: a section of `fleet --json` (see default.nix)
--- -> rows of pieces, { text, color, bold }, placed side by side, where `color` is a noctalia color role, and `text` a
--- block of lines; the font is monospace, so it's all laid out in characters: padded with spaces into aligned columns,
--- and wrapped with newlines; an element that has rows below it, a section or a row with children, has a path: a
--- section's is its name, and a row's is its parent's, a "/" and its `key`, by default its first cell's text
+-- the fleet monitor's layout, shared by the noctalia widget and `fleet-monitor`: a section of `fleet-monitor --json`
+-- (see default.nix) -> rows of pieces, { text, color, bold }, placed side by side, where `color` is a noctalia color
+-- role, and `text` a block of lines; the font is monospace, so it's all laid out in characters: padded with spaces into
+-- aligned columns, and wrapped with newlines; an element that has rows below it, a section or a row with children, has
+-- a path: a section's is its name, and a row's is its parent's, a "/" and its `key`, by default its first cell's text
 local layout = {}
 
 local INDENT = "  "

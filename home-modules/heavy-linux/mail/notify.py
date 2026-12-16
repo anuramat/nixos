@@ -1,5 +1,6 @@
 # shows a notification for each new message in the inbox, with its sender and
-# subject; a click opens the message in aerc
+# subject, if this host is the fleet's active one; a click opens the message
+# in aerc
 # usage: mail-notify HOST USER PASSWORD_FILE ACCOUNT
 import email
 import email.policy
@@ -99,6 +100,7 @@ with open(f"{RUNTIME}/mail-notify", "a+") as state:
     state.truncate(0)
     state.write(str(uidnext))
 # a message is an (envelope, headers) tuple
-for part in data:
+active = subprocess.run(["fleet", "active"], capture_output=True, text=True).stdout
+for part in data if active.strip() == socket.gethostname() else []:
     if isinstance(part, tuple):
         threading.Thread(target=notify, args=(part[1],)).start()

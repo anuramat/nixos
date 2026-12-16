@@ -97,7 +97,7 @@ let
       # told what the attached clients support, and answer as if they supported everything;
       # 0.46 has no unicode placeholders, which neovim places its images with: the patch is
       # https://github.com/zellij-org/zellij/pull/5878;
-      # 0.46.0 leaks the client of every `zellij action` (fleet-probe polls with them) into the
+      # 0.46.0 leaks the client of every `zellij action` (the fleet's zellij publisher polls with them) into the
       # bars plugin, until it hits its memory limit and the bar turns into "ERROR IN PLUGIN":
       # https://github.com/zellij-org/zellij/issues/5953, fixed in 0.46.1
       # a pane without a name of its own shows the title of the program's report with the id
@@ -302,6 +302,7 @@ lib.composeManyExtensions [
   inputs.self.overlays.agent-job
   inputs.self.overlays.ancs4linux
   inputs.self.overlays.figtree
+  inputs.self.overlays.fleet
   inputs.self.overlays.niri
   inputs.self.overlays.nx-studio
   inputs.self.overlays.pass-secret-service-rs

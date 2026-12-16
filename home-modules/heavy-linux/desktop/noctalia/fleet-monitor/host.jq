@@ -1,20 +1,20 @@
-# fleet-probe's lines (read with -R) -> a host section: power profile, battery,
-# an awake dGPU (`dgpu(vm)` while passed through to a VM) and zellij sessions
-# in the header; jobs, each with the session that ran it, if one did, as
-# HOST:PROJECT:ID, then a `dgpu` row with the processes that use the
-# awake dGPU as its children, then a row per directory that sandboxed sessions
-# were started in: its name, the project, in the title color while one of them
-# is working or blocked, with a row per session as its children: its id (`-`
-# without one); if it reports its status to its zellij pane (OSC 7501), the
-# time since the report and the state (what it waits for, if it says; with the
-# progress, if reported), which, if it shares the directory, a `*` follows
-# while it holds that directory's lock; if it has a status line, the tokens in
-# the context window out of its size; its title, if it reports one; and the
-# report's message;
+# a host's data in the fleet's state, {jobs, hardware, zellij, sessions},
+# as home-modules/linux/fleet and agents/sessions publish it -> its section's
+# cells and rows: power profile, battery, an awake dGPU (`dgpu(vm)` while
+# passed through to a VM) and zellij sessions in the header; jobs, each with
+# the session that ran it, if one did, as HOST:PROJECT:ID, then a `dgpu` row
+# with the processes that use the awake dGPU as its children, then a row per
+# directory that sandboxed sessions were started in: its name, the project, in
+# the title color while one of them is working or blocked, with a row per
+# session as its children: its id (`-` without one); if it reports its status
+# to its zellij pane (OSC 7501), the time since the report and the state (what
+# it waits for, if it says; with the progress, if reported), which, if it
+# shares the directory, a `*` follows while it holds that directory's lock; if
+# it has a status line, the tokens in the context window out of its size; its
+# title, if it reports one; and the report's message;
 # the tasks it reports (subagents, background commands) are its children, each
 # with the time since the report, its state and description
 
-include "etime";
 include "sessions";
 
 # of a report
@@ -26,17 +26,16 @@ def state($mark): {
   style: ({Blocked: "error", Error: "error", Working: "on_surface"}[.state] // "outline")
 };
 
-[inputs | split("\t")]
-| (now | floor) as $now
-| [kind("zellij")] as $z
-| ($z | map(select(.[1] == "0")) | length) as $detached
-| {
-    offline: false,
+def host:
+  (.hardware // {}) as $hw
+  | (.zellij // []) as $z
+  | ($z | map(select(.clients == 0)) | length) as $detached
+  | {
     cells: [
-      (kind("power") | select(.[0] == "quiet") | {text: "quiet", style: "error"}),
-      (kind("gpu") | .[0] | select(. == "active" or . == "vm")
-        | {text: (if . == "vm" then "dgpu(vm)" else "dgpu" end), style: "error"}),
-      (kind("battery") | {text: "\(.[0])%", style: "outline"}),
+      ($hw.power | select(. == "quiet") | {text: "quiet", style: "error"}),
+      ($hw.gpu // [] | .[] | select(. == "active") | {text: "dgpu", style: "error"}),
+      (select($hw.vm) | {text: "dgpu(vm)", style: "error"}),
+      ($hw.battery // [] | .[] | {text: "\(.)%", style: "outline"}),
       # `z` for a lone detached session, else `z(detached/total)`
       (select($z != []) | {
         text: (if $z | length == 1 and $detached == 1 then "z" else "z(\($detached)/\($z | length))" end),
@@ -44,19 +43,19 @@ def state($mark): {
       })
     ],
     children: (
-      [kind("job") | {cells: [
+      [.jobs // [] | .[] | {cells: [
         # a `job run` job goes by its name
-        {text: (.[0] | sub("^job-"; "") | sub("\\.service$"; ""))},
-        {since: ($now - (.[1] | etime))},
+        {text: (.unit | sub("^job-"; "") | sub("\\.service$"; ""))},
+        {since: .started},
         # empty without an ETA, to keep the description in its column
-        (.[2] | if . == "" then {text: ""} else {until: tonumber} end),
+        (.eta | if . then {until: .} else {text: ""} end),
         # the session that ran it; likewise
-        {text: .[4], style: "outline"},
-        (.[3] | select(. != "") | {text: ., style: "on_surface_variant", width: 50})
+        {text: (.owner // ""), style: "outline"},
+        (.desc | select(.) | {text: ., style: "on_surface_variant", width: 50})
       ]}]
-      + ([kind("gpuproc") | {cells: [{text: .[0], style: "on_surface_variant"}]}]
+      + ([$hw.gpuprocs // [] | .[] | {cells: [{text: ., style: "on_surface_variant"}]}]
         | if . != [] then [{cells: [{text: "dgpu"}], children: .}] end)
-      + (sessions | group_by(.cwd) | map({
+      + (.sessions // [] | reports($z) | group_by(.cwd) | map({
         key: .[0].cwd,
         cells: [{
           text: .[0].project,
@@ -68,8 +67,8 @@ def state($mark): {
             {text: (.id // "-"), style: "outline"},
             # empty without a report, to keep the status line's cells in their columns
             (.status | if . then since, state($lock) else {text: ""}, {text: $lock} end),
-            (.line | select(.) | {
-              text: (.context_window | "\(.total_input_tokens / 1000 | round)/\(.context_window_size / 1000 | round) kT"),
+            (.context | select(.) | {
+              text: "\(.total_input_tokens / 1000 | round)/\(.context_window_size / 1000 | round) kT",
               style: "outline"
             }),
             (.title | select(.) | {text: .}),
@@ -78,4 +77,4 @@ def state($mark): {
         ))
       }))
     )
-  }
+  };

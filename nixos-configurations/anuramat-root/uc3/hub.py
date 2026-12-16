@@ -1,10 +1,11 @@
 # the uc3 hub, see default.nix: `uc3-hub serve` is the forced command of the
 # hub user's ssh sessions, and `uc3-hub poll` the poller; they share the state
 # directory: `status` and `status.err`, the snapshot and the last line of the
-# last fetch's error; `calls`, `sids` and `owners`, see owners(); `slots`, a
-# lock per command that runs; and what uc3-login keeps there; and the runtime
-# directory: `poke`, touched to have the poller fetch soon, and `watched`,
-# touched by the fleet monitor's side while someone looks at the snapshot
+# last fetch's error; `calls`, `sids` and `owners`, see owners(); `gone` and
+# `finished`, see finish(); `slots`, a lock per command that runs; and what
+# uc3-login keeps there; and the runtime directory: `poke`, touched to have
+# the poller fetch soon, and `watched`, touched by the fleet's side
+# (default.nix) while the user is around
 import fcntl
 import os
 import re
@@ -30,6 +31,9 @@ SLOTS = 8
 # usual ones with and without anyone to see the difference
 FLOOR, BUSY, IDLE = 30, 60, 600
 SSH = ["ssh", "-o", "BatchMode=yes", "-o", "ProxyCommand=false", "--", "_uc3"]
+FINAL = "COMPLETED FAILED CANCELLED TIMEOUT OUT_OF_MEMORY NODE_FAIL PREEMPTED BOOT_FAIL DEADLINE".split()
+# the lines that `finished` keeps
+FINISHED = 1000
 # `---` between the sections; a job's fields end with `|`, but for its name,
 # which can have one itself
 QUERY = (
@@ -154,7 +158,6 @@ def wait(cmd, _session):
         if new and new != err:
             print(new, file=sys.stderr, flush=True)
         err = new
-    final = "COMPLETED FAILED CANCELLED TIMEOUT OUT_OF_MEMORY NODE_FAIL PREEMPTED BOOT_FAIL DEADLINE".split()
     # the accounting can be a few seconds behind the queue
     for _ in range(6):
         out = subprocess.run(
@@ -173,7 +176,7 @@ def wait(cmd, _session):
             for line in out.stdout.splitlines()
             if line.count("|") == 2
         ]
-        if out.returncode or states and all(s in final for s in states):
+        if out.returncode or states and all(s in FINAL for s in states):
             break
         time.sleep(10)
     print(out.stdout, end="", flush=True)
@@ -243,6 +246,51 @@ def owners(jobs, calls):
     return found
 
 
+def finish(old, new):
+    # the jobs that have left the queue, from the snapshots before and after
+    # a fetch, with what the accounting says of them: `gone` has the ones
+    # that it has no final state for yet, as `ID|OWNER|NAME`, and `finished`
+    # the ones that it has, as `ID|STATE|EXITCODE|OWNER|NAME`, the last
+    # FINISHED of them; a range of array elements leaves when they start
+    left = {i for i in old if "[" not in i} - set(new)
+    gone = {i: rest for i, *rest in (line.split("|", 2) for line in entries("gone"))}
+    gone |= {i: old[i] for i in left}
+    if not gone:
+        return
+    out = subprocess.run(
+        [
+            "timeout",
+            "60",
+            *SSH,
+            f"sacct -X -n -P -o JobID,State,ExitCode -j {','.join(gone)}",
+        ],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+        text=True,
+    )
+    done = [
+        f"{i}|{state.split()[0]}|{code}|{'|'.join(gone.pop(i))}"
+        for i, state, code in (
+            line.split("|") for line in out.stdout.splitlines() if line.count("|") == 2
+        )
+        if i in gone and state.split() and state.split()[0] in FINAL
+    ]
+    save("gone", "".join(f"{i}|{'|'.join(rest)}\n" for i, rest in gone.items()))
+    if done:
+        save(
+            "finished",
+            "".join(f"{line}\n" for line in (entries("finished") + done)[-FINISHED:]),
+        )
+
+
+def entries(name):
+    # a state file's lines
+    try:
+        return (STATE / name).read_text().splitlines()
+    except FileNotFoundError:
+        return []
+
+
 def fetch():
     # the snapshot: sinfo_t_idle's lines, a `---` line, and the jobs, as
     # `ID|PARTITION|STATE|TIME|LIMIT|REASON|OWNER|NAME`, with an empty OWNER
@@ -279,6 +327,15 @@ def fetch():
         )
         for _job, array, task, *rest, _sid, _at, name in jobs
     ]
+    old = (
+        {
+            job.split("|")[0]: job.split("|", 7)[6:]
+            for job in sections((STATE / "status").read_text())[1]
+        }
+        if mtime("status")
+        else {}
+    )
+    finish(old, [line.split("|")[0] for line in lines])
     save("status", "\n".join([*idle, "---", *lines]) + "\n")
     return True
 
@@ -295,7 +352,7 @@ def poll():
         time.sleep(1)
         now = time.time()
         poked = mtime("poke", RUN) > last
-        busy = queued() or now - mtime("watched", RUN) < 90
+        busy = queued() or entries("gone") or now - mtime("watched", RUN) < 90
         if (
             now < last + (FLOOR if poked else BUSY if busy else IDLE)
             or now < retry
