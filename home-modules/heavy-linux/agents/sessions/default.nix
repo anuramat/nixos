@@ -378,7 +378,10 @@ in
       # takes, 2^31 ms, or 24.8 days: bun fires a longer one at once;
       # rewakeSummary and rewakeMessage, undocumented fields, are what the
       # user sees and what the messages are prefixed with for the model,
-      # instead of "Stop hook feedback"
+      # instead of "Stop hook feedback"; the user sees only the summary, not
+      # the messages, and that's accepted: claude takes a summary from the
+      # hook only for plugins of Anthropic's own marketplaces, and the
+      # alternative, showing them from the next regular hook, comes too late
       waiter.hooks = [
         {
           command = "${lib.getExe hook} wait";
