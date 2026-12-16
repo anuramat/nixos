@@ -2,7 +2,6 @@
 # into the sandbox, and `zotero-db`, referenced by the zotero skill, queries it
 {
   config,
-  lib,
   pkgs,
   inputs,
   ...
@@ -71,16 +70,6 @@ let
 in
 {
   agents.sandbox.roDirs = [ dir ];
-
-  # the sandbox shares the host's network, and Zotero's HTTP server (the
-  # browser plugin's, which can save items) listens on localhost: keep it off
-  # in every profile; a profile created after the switch gets it on the next
-  home.activation.zoteroNoServer = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
-    profiles=${config.home.homeDirectory}/.zotero/zotero
-    for profile in $(sed -n 's/^Path=//p' "$profiles/profiles.ini" 2>/dev/null); do
-      run ln -sf ${pkgs.writeText "user.js" ''user_pref("extensions.zotero.httpServer.enabled", false);''} "$profiles/$profile/user.js"
-    done
-  '';
 
   agents.skills.zotero = {
     description = "read the user's Zotero library (collections, items and PDFs) and add items to it in bulk; use when the user mentions Zotero, their papers or their library";
