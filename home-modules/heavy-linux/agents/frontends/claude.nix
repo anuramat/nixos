@@ -234,15 +234,30 @@ let
     disableAutoMode = "disable";
     disableAgentView = true;
     enableArtifact = false;
-    # keyed by the name of a skill, not by its alias: /ship is `ship-local`
+    # keyed by the name of a skill, not by its alias: /ship is `ship-local`;
+    # the bundled `design` isn't listed, as our own skill of that name
+    # replaces it, and the key would turn ours off
     skillOverrides = lib.genAttrs [
+      "batch"
       "claude-api"
       "claude-approvals"
+      "code-review"
       "dataviz"
+      "debug"
+      "deep-research"
+      "design-sync"
+      "doctor"
       "fewer-permission-prompts"
+      "init"
+      "keybindings-help"
+      "run"
+      "run-skill-generator"
       "schedule"
+      "security-review"
       "ship-local"
+      "simplify"
       "steward"
+      "verify"
     ] (_: "off");
     syncClaudeAiSkills = false;
     voice = {
