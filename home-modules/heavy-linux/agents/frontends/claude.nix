@@ -26,7 +26,7 @@ let
           starship module git_state
           starship module git_status
           # tokens in the context window, out of its size
-          echo "$input" | jq -r '" \(.model.display_name) (\(.output_style.name)) \(.context_window | "\(.total_input_tokens / 1000 | round)/\(.context_window_size / 1000 | round) kT")"'
+          echo "$input" | jq -r '" \([(.model.id | ltrimstr("claude-")), .effort.level // empty] | join("/")) \(.context_window | "\(.total_input_tokens / 1000 | round)/\(.context_window_size / 1000 | round) kT")"'
         '';
       in
       pkgs.writeShellScript "statusline.sh" script;
@@ -219,6 +219,7 @@ let
     showThinkingSummaries = true;
     tui = "fullscreen";
     outputStyle = "Concise";
+    workflowSizeGuideline = "unrestricted";
     enabledPlugins = {
       "rust-analyzer-lsp@claude-plugins-official" = false;
       "pyright-lsp@claude-plugins-official" = false;
