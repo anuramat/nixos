@@ -100,6 +100,19 @@ terminal. `_uc3` is the same host without that hook: the login itself uses
 it. It is also the way to log in by hand: `ssh -o ControlPath=none _uc3`
 prompts on the terminal and joins no master.
 
+## Keys
+
+An ssh key doesn't replace the password: it is locked until a login with
+OTP and service password, which unlocks it for 8 hours
+(https://wiki.bwhpc.de/e/Registration/SSH). So a key-only probe (`ssh -v -o
+ControlPath=none -o BatchMode=yes -o PreferredAuthentications=publickey uc3
+true`, through `hostrun`, as the key isn't in the sandbox) spends no TOTP,
+but passes only within 8 hours of a real login: a refusal before that says
+nothing about the key. Keys expire after 180 days and can't be
+re-registered: upload a new one in bwIDM, and assign it under "Registered
+services" -> "Set SSH Key" as an interactive key. The host key fingerprints
+are at https://wiki.bwhpc.de/e/BwUniCluster3.0/Login.
+
 ## Trust model
 
 - The cluster's credentials (`uc3-key.age`, `uc3-pw.age`, `uc3-totp.age`)
@@ -154,3 +167,39 @@ Only the command line is logged, not what it reads or writes: a remote shell
 5. `ssh uc3 'cat ~/some.bin' | sha256sum` matches the remote file;
    `ssh uc3 'echo out; echo err >&2' 2>/dev/null` prints only `out`.
 6. With the VPN down: "cluster unreachable", no hang, no prompt.
+
+## Testing in a sandbox
+
+The hub can be exercised end to end without root or the cluster:
+
+- `/run/current-system/sw/bin/sshd -f CONFIG -E LOG` runs as the user
+  (`UsePAM no`, `StrictModes no`, its own `HostKey`, `AuthorizedKeysFile`,
+  `PidFile`, a high `Port`). Run two: the hub (`Match User ME` with
+  `ForceCommand .../uc3-hub serve`, `AcceptEnv`, `PermitTTY no`,
+  `ClientAliveInterval 2`, `SetEnv STATE_DIRECTORY=... RUNTIME_DIRECTORY=...
+  PYTHONPATH=...`), and a fake cluster whose `ForceCommand` puts fake
+  `sbatch`/`squeue`/`sacct`/`scancel`/`sinfo_t_idle` in PATH and runs `exec
+  bash -c "$SSH_ORIGINAL_COMMAND"` (`exec` keeps the shell the session
+  leader, as on the cluster; sshd's `SetEnv PATH` doesn't stick). The fake
+  `sbatch` records `ps -o sid= -p $$`.
+- Build the scripts with `nix build --impure -f FILE` over
+  `builtins.getFlake "git+file://WORKTREE"` (the out-link in the working
+  directory), copy `uc3-hub`, its `.py`, `uc3-handler` and `uc3-login`, and
+  `sed` a stub directory into each `export PATH="` line. Stubs: `ssh` (`exec
+  REAL_SSH -F rig_config "$@"`, `_uc3` being the fake cluster, with a
+  ControlMaster) and `systemctl` (starts the master: `ssh -F ... -fN _uc3`).
+  Shorten the poller's constants with `sed` on the `.py` copy; a `syslog.py`
+  in PYTHONPATH that appends to a file stands in for the journal.
+- Don't `pkill -f`/`pgrep -f` a pattern that the test's own command line
+  contains: it kills the shell. Sleepers must be `python3 -c`, not `sleep`
+  under `exec -a` (coreutils is multicall, and dies on a foreign argv0).
+
+Cluster facts this relies on (Slurm 26.05.6):
+
+- The shell that sshd starts for a command is the session leader: its `$$`
+  is the job's `AllocSID` (`squeue -O AllocSID`), also for a background
+  process that submits later.
+- `squeue -O 'JobID:|,...,Name:300'` prints unpadded fields with a `|`
+  suffix; `SLURM_TIME_FORMAT=%s` gives epoch times. `sbatch` needs `-p`.
+- A held job (`sbatch --hold -p dev_cpu -t 1 --wrap true`, then `scancel`)
+  is a free way to test anything about the queue.
