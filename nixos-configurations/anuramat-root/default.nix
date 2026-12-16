@@ -7,6 +7,7 @@
     inputs.self.nixosModules.base
     ./web
     ./ntfy.nix
+    ./notes.nix
     ./uc3
     ./fleet
     ./hardware-configuration.nix
