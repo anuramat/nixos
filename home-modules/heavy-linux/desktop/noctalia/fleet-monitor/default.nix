@@ -90,7 +90,8 @@ let
     }
     {
       # the CLIs' own access tokens are used, and left to the CLIs to renew: an
-      # expired one fails its provider until the CLI's next run renews it
+      # expired one isn't sent, and fails its provider until the CLI's next run
+      # renews it
       name = "tokens";
       interval = 300;
       cmd =
@@ -118,8 +119,14 @@ let
             else
               claude='{"error": "token expired"}'
             fi
-            codex=$(jq -r '.tokens | "Authorization: Bearer \(.access_token)\nChatGPT-Account-Id: \(.account_id)"' "$CODEX_HOME/auth.json" |
-              usage https://chatgpt.com/backend-api/wham/usage)
+            auth=$CODEX_HOME/auth.json
+            # the expiry of a JWT, whose payload is base64url without padding
+            if jq -e '.tokens.access_token | split(".")[1] | gsub("-"; "+") | gsub("_"; "/") | @base64d | fromjson | .exp > now' "$auth" >/dev/null; then
+              codex=$(jq -r '.tokens | "Authorization: Bearer \(.access_token)\nChatGPT-Account-Id: \(.account_id)"' "$auth" |
+                usage https://chatgpt.com/backend-api/wham/usage)
+            else
+              codex='{"error": "token expired"}'
+            fi
             jq -n --argjson claude "$claude" --argjson codex "$codex" -f ${./tokens.jq}
           '';
     }
