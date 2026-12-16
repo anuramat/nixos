@@ -5,15 +5,15 @@
   ...
 }:
 let
-  # uc3pull's croc, for both ends, see uc3pull.sh: without cgo it's a static
+  # uc3cp's croc, for both ends, see uc3cp.sh: without cgo it's a static
   # binary, which runs on the cluster as it is
   staticCroc = pkgs.croc.overrideAttrs (old: {
     env = (old.env or { }) // {
       CGO_ENABLED = 0;
     };
   });
-  uc3pull = pkgs.writeShellApplication {
-    name = "uc3pull";
+  uc3cp = pkgs.writeShellApplication {
+    name = "uc3cp";
     inherit (config.lib.shellcheck) excludeShellChecks;
     runtimeInputs = with pkgs; [
       coreutils
@@ -23,7 +23,7 @@ let
       gnused
       openssh
     ];
-    text = builtins.readFile ./uc3pull.sh;
+    text = builtins.readFile ./uc3cp.sh;
   };
 in
 {
@@ -40,7 +40,7 @@ in
     '';
   };
 
-  home.packages = [ uc3pull ];
+  home.packages = [ uc3cp ];
 
   # `ssh uc3` logs in by itself: ssh runs this before it looks for the master
   programs.ssh.settings.uc3-login.header =

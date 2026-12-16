@@ -20,7 +20,8 @@ ssh uc3 'bash -s' <script.sh
 tar c -C proj . | ssh uc3 'mkdir -p ~/agent/repo && tar x -C ~/agent/repo'
 rsync -a proj/ uc3:agent/repo/
 uc3wait 1234567 1234568              # until the jobs have left the queue
-uc3pull agent/results .              # bulk download over croc
+uc3cp uc3:agent/results .            # bulk download over croc
+uc3cp data uc3:agent                 # and upload
 ```
 
 The command is parsed by the cluster's login shell and by nothing else, and

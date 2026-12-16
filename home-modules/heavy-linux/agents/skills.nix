@@ -345,14 +345,14 @@ let
             - `sinfo` isn't allowed on this cluster; `sinfo_t_idle` prints the
               idle nodes per partition.
             - Files: `rsync -a DIR/ uc3:PATH/` and `ssh uc3 'cat FILE' >FILE`
-              work, at about 1 MB/s. For anything big, use croc, which bypasses
-              that route (~40 MB/s): `uc3pull REMOTE_PATH [LOCAL_DIR]`
-              downloads a file or a directory and verifies it (REMOTE_PATH is
-              absolute or relative to the home there, without a trailing
-              slash). It brings its own croc to the cluster, as the two ends
-              have to be of the same version; there's no such command for
-              uploads, and the `~/.local/bin/croc` there is older than the one
-              here.
+              work, at about 1 MB/s. For anything big, use `uc3cp`, which
+              bypasses that route with croc (~40 MB/s) and verifies what it
+              copied: `uc3cp uc3:PATH DIR` downloads a file or a directory,
+              and `uc3cp PATH uc3:DIR` uploads one. The path on the cluster is
+              absolute or relative to the home there; the source has no
+              trailing slash, and lands inside DIR under its own name. It
+              brings its own croc to the cluster, so there's none to install
+              there.
 
             A call that fails says why on stderr:
 
