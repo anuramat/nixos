@@ -15,8 +15,6 @@ let
     # TODO these as a nix var as well
     systemctl --user unset-environment WAYLAND_DISPLAY DISPLAY XDG_SESSION_TYPE XDG_CURRENT_DESKTOP NIRI_SOCKET
   '';
-
-  wm = niri;
 in
 {
   # auto start on 1st tty
@@ -24,11 +22,9 @@ in
     profileExtra =
       # bash
       ''
-        	if [[ -z $WAYLAND_DISPLAY ]] \
-        	  && [[ $XDG_VTNR == "1" ]] \
-        	  && command -v ${wm} >/dev/null 2>&1; then
-        	  exec ${wm}
-        	fi
+        if [[ -z $WAYLAND_DISPLAY && $XDG_VTNR == 1 ]]; then
+          exec ${niri}
+        fi
       '';
   };
 }

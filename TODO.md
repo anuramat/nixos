@@ -2,37 +2,12 @@
 
 Refactoring opportunities and straightforward TODOs, from an audit of the repo at commit 9d347469 (2026-10-09). Each item was reported by an auditor and then checked against the code by an independent verifier; line numbers refer to that commit, and some have shifted since, so apply fixes by content.
 
-Items are numbered per section (A4, D12, ...). Section F is confirmed and needs no decision from you; section H collects everything that does; section I lists proposals that were rejected. Sections A (bugs), B (dead code), C (defaults and deprecated options), D (TODOs that can be resolved now), E (stale docs) and G (nixvim refactors) are done and were removed, as were the A and F items an agent could fully verify on its own; the ones left in F need the user to check their effect (see Verifiability).
+Items are numbered per section (A4, D12, ...). Section H collects everything that needs a decision from you; section I lists proposals that were rejected. Sections A (bugs), B (dead code), C (defaults and deprecated options), D (TODOs that can be resolved now), E (stale docs), F (refactors: flake, NixOS, Home Manager) and G (nixvim refactors) are done and were removed.
 
-- F. Refactors: flake, NixOS, Home Manager
 - H. Needs your decision
 - I. Considered and rejected
 - J. From the 2026-10-28 maintainability review
 - K. Post-quantum recipients for the secrets
-- Verifiability: what an agent can and cannot check for the remaining items
-
-## F. Refactors: flake, NixOS, Home Manager
-
-### F13. autologin: drop the `wm` alias and the always-true `command -v`
-
-**Where:** `home-modules/heavy-linux/desktop/niri/autologin.nix:19`, `home-modules/heavy-linux/desktop/niri/autologin.nix:29`
-**Effort:** trivial -- **Risk:** low
-
-**Problem:** autologin.nix:19 `wm = niri;` only renames a binding. The profile test `&& command -v ${wm} >/dev/null 2>&1` (:29) checks an absolute store path that the generated profile itself references, so the path is in the closure and the test is always true. Lines 27-31 also start with literal tab characters after the 8-space Nix indent (`cat -A` shows `^I`), so the tabs end up in the rendered profile.
-
-**Fix:** In home-modules/heavy-linux/desktop/niri/autologin.nix, delete `wm = niri;` and the blank line before it, and replace the profileExtra string with a space-indented one:
-```nix
-    profileExtra =
-      # bash
-      ''
-        if [[ -z $WAYLAND_DISPLAY && $XDG_VTNR == 1 ]]; then
-          exec ${niri}
-        fi
-      '';
-```
-Keep the `# auto start on 1st tty` comment and the `niri` script with its TODO comments unchanged.
-
-**Verify:** With `H=.#nixosConfigurations.anuramat-f12.config.home-manager.users.anuramat`, `nix eval --raw $H.programs.bash.profileExtra` shows the simplified block with no tabs. After a switch, logging in on tty1 still starts niri, and logging in on another tty does not.
 
 ## H. Needs your decision
 
@@ -168,19 +143,6 @@ Recorded so they don't get re-proposed.
 **Proposal:** export `lib.uc3.askpassEnv` from the base layer and use it in the `uc3-master` unit and the `uc3` script, instead of reaching uc3-askpass through the profile path.
 
 **Why rejected:** the dependency is not silent -- `home-modules/heavy-linux/agents/uc3/README.md` ("Host dependencies") documents it, and base is always imported with heavy-linux. The proposal adds coupling from a cross-platform base module to a heavy-linux service, and with a store path in `Environment`, any uc3-askpass rebuild would change the unit, so activation would restart the ssh master and spend a TOTP. The profile path avoids that.
-
-
-## Verifiability
-
-What an agent can check on its own for the remaining items, using an eval, a build or a headless run, without a switch, a GUI or interactive use. All of D, and the A, F and G items it could fully verify, are done and were removed.
-
-### Only partly verifiable
-
-The build or eval side can be checked, but the real effect needs the user.
-
-- F13 (autologin profile): eval shows the new block; niri starting on tty1 needs a login.
-
-The rest of H and the open TODO markers need a decision or runtime testing.
 
 ## J. From the 2026-10-28 maintainability review
 
