@@ -112,6 +112,7 @@ in
         config.xdg.configHome
         config.home.sessionVariables.XDG_BIN_HOME
         config.lib.agents.userSharedDir
+        "${config.home.homeDirectory}/notes"
         # the other repositories; the one an agent works in is bound read-write over this
         config.home.sessionVariables.GHQ_ROOT
       ]
