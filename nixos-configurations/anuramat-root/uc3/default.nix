@@ -65,7 +65,6 @@ in
   # the cluster alone: with the university's subnets, the answers to its
   # visitors would leave through the tunnel
   vpn.uhd.routes = [ "bwunicluster.scc.kit.edu" ];
-  networking.openconnect.interfaces.uhd.autoStart = true;
 
   age.secrets = lib.genAttrs [ "uc3-key" "uc3-pw" "uc3-totp" ] (_: {
     owner = lib.mkForce username;
@@ -87,11 +86,6 @@ in
     groups.${username} = { };
     users.${inputs.self.consts.user.username}.extraGroups = [ username ];
   };
-  systemd.tmpfiles.rules = [
-    "d /run/uc3 0775 ${username} ${username} -"
-    "d ${home}/.ssh 0700 ${username} ${username} -"
-    "L+ ${home}/.ssh/config - - - - ${sshConfig}"
-  ];
 
   services.openssh = {
     settings.AllowUsers = [ username ];
@@ -109,31 +103,41 @@ in
     '';
   };
 
-  systemd.user.services = {
-    uc3-master = lib.recursiveUpdate unit {
-      description = "shared ssh master for uc3";
-      environment = {
-        SSH_ASKPASS = lib.getExe (
-          uc3.askpass {
-            pw = secrets.uc3-pw.path;
-            totp = secrets.uc3-totp.path;
-          }
-        );
-        SSH_ASKPASS_REQUIRE = "force";
+  systemd = {
+    # started with the system: what starts it on the hosts that roam is a
+    # hook on their uplink coming up, which a server's does but once
+    services.openconnect-uhd.wantedBy = lib.mkOverride 40 [ "multi-user.target" ];
+    tmpfiles.rules = [
+      "d /run/uc3 0775 ${username} ${username} -"
+      "d ${home}/.ssh 0700 ${username} ${username} -"
+      "L+ ${home}/.ssh/config - - - - ${sshConfig}"
+    ];
+    user.services = {
+      uc3-master = lib.recursiveUpdate unit {
+        description = "shared ssh master for uc3";
+        environment = {
+          SSH_ASKPASS = lib.getExe (
+            uc3.askpass {
+              pw = secrets.uc3-pw.path;
+              totp = secrets.uc3-totp.path;
+            }
+          );
+          SSH_ASKPASS_REQUIRE = "force";
+        };
+        serviceConfig = {
+          # ssh -f returns once logged in, so `systemctl start` blocks on the login
+          Type = "forking";
+          ExecStart = uc3.master;
+        };
       };
-      serviceConfig = {
-        # ssh -f returns once logged in, so `systemctl start` blocks on the login
-        Type = "forking";
-        ExecStart = uc3.master;
-      };
-    };
-    uc3-poll = lib.recursiveUpdate unit {
-      description = "uc3 partition and job snapshot";
-      wantedBy = [ "default.target" ];
-      serviceConfig = {
-        ExecStart = "${lib.getExe hub} poll";
-        Restart = "always";
-        RestartSec = 10;
+      uc3-poll = lib.recursiveUpdate unit {
+        description = "uc3 partition and job snapshot";
+        wantedBy = [ "default.target" ];
+        serviceConfig = {
+          ExecStart = "${lib.getExe hub} poll";
+          Restart = "always";
+          RestartSec = 10;
+        };
       };
     };
   };
