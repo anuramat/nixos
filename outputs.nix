@@ -180,6 +180,8 @@ flake-parts.lib.mkFlake { inherit inputs; } {
       ntfy = {
         host = "anuramat-root";
         port = 2586;
+        # bytes; ntfy turns a message body of this size and up into an attachment
+        messageSizeLimit = 65536;
       };
 
       # open to the tailnet on every host, for ad-hoc servers; agents are told

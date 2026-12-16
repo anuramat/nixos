@@ -7,7 +7,7 @@
   ...
 }:
 let
-  inherit (inputs.self.consts.ntfy) host port;
+  inherit (inputs.self.consts.ntfy) host port messageSizeLimit;
   ntfySend =
     name: topic:
     pkgs.writeShellApplication {
@@ -63,12 +63,12 @@ let
         fi
 
         TEXT=$(cat)
-        # ntfy turns messages of 4096 bytes and up into attachments
+        # ntfy turns messages of ${toString messageSizeLimit} bytes and up into attachments
         if [ "$(
         	LC_ALL=C
         	echo "''${#TEXT}"
-        )" -ge 4096 ]; then
-        	err "message must be under 4096 bytes"
+        )" -ge ${toString messageSizeLimit} ]; then
+        	err "message must be under ${toString messageSizeLimit} bytes"
         fi
         if [ "$TEXT" = "" ]; then
         	err "nothing to send: empty stdin"

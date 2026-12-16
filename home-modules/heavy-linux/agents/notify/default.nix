@@ -20,8 +20,8 @@ in
     # input in $hook, and ID the session's, see ../sessions, left out without
     # one; unlike the agents' built-in notifications, they don't
     # depend on terminal focus:
-    # - `ask JQ`: the body is JQ applied to the hook's input, cut to stay
-    #   under ntfy's size limit
+    # - `ask JQ`: the body is JQ applied to the hook's input, cut to 500
+    #   characters
     # - `stop`: for the Stop hook; the body is the turn's last message, and
     #   it only notifies if that message leaves the agent blocked on the user,
     #   as the decision model sees it (blocked.json, evaluated by
