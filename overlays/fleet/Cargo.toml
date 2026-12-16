@@ -1,0 +1,48 @@
+# SLOP: AI-owned, see README.md
+[package]
+name = "fleet"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+anyhow = "1"
+clap = { version = "4", features = ["derive"] }
+flate2 = "1"
+futures-util = "0.3"
+getrandom = "0.3"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+ssh-key = { version = "0.6", features = ["ed25519", "std"] }
+tokio = { version = "1", features = ["full"] }
+zbus = { version = "5", default-features = false, features = ["tokio"] }
+
+[dev-dependencies]
+insta = { version = "1", features = ["redactions", "yaml"] }
+similar-asserts = "2"
+ssh-key = { version = "0.6", features = ["ed25519", "std", "getrandom"] }
+tempfile = "3"
+
+[lints.clippy]
+complexity = { level = "deny", priority = -1 }
+correctness = { level = "deny", priority = -1 }
+nursery = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+perf = { level = "deny", priority = -1 }
+style = { level = "warn", priority = -1 }
+suspicious = { level = "warn", priority = -1 }
+
+missing_const_for_fn = "allow"
+
+[lints.rust]
+keyword_idents = { level = "warn", priority = -1 }
+let_underscore = { level = "warn", priority = -1 }
+nonstandard_style = { level = "warn", priority = -1 }
+refining_impl_trait = { level = "warn", priority = -1 }
+rust_2018_idioms = { level = "warn", priority = -1 }
+unknown_or_malformed_diagnostic_attributes = { level = "warn", priority = -1 }
+unused = { level = "warn", priority = -1 }
+
+# recommended by insta: faster snapshot diffing
+[profile.dev.package]
+insta.opt-level = 3
+similar.opt-level = 3
