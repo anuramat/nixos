@@ -11,6 +11,24 @@ secrets, desktop services, AI-agent wrappers, and some server/web services.
   required for the requested change.
 - Prefer focused Nix evals or parse checks while debugging. Do not rebuild the
   whole system unless the user asks for that level of verification.
+- `nix flake check` only evaluates: after bumping `nixpkgs`,
+  `nixpkgs-unstable` or the input of a patched package, run `nix build
+  --dry-run` on each host's toplevel, and build the patched and out-of-tree
+  derivations from its "will be built" list (not the whole system). The
+  overlays patch sources with `substituteInPlace --replace-fail` and patch
+  files written against specific versions, and the out-of-tree Rust packages
+  vendor C libraries that nixpkgs' cargo hook may start linking from nixpkgs
+  (`dontCargoUseSystemLibs`, or add the library to `buildInputs`).
+- The sandbox has no user bus (`systemctl --user` fails, cgroups are
+  read-only). To test a Home Manager module's user units and scripts, write a
+  throwaway `pkgs.testers.runNixOSTest` in `/tmp` and `nix build --no-link -L
+  -f` it (KVM works): import the module function with `pkgs // { APP = stub;
+  }`, map its `Service` to `serviceConfig`, `Install.WantedBy` to
+  `wantedBy` and `home.packages` to `environment.systemPackages`; a user with
+  `linger = true`, commands as `sudo -u alice
+  XDG_RUNTIME_DIR=/run/user/1000 systemctl --user ...`. Take nixpkgs from
+  `(builtins.getFlake "git+file://...").inputs.nixpkgs.outPath` with
+  `--impure`. The test linter rejects a helper named `log`.
 - Use `nixos-option OPTION` for NixOS option exploration.
 
 Useful repo commands:
