@@ -1,5 +1,5 @@
 -- desktop widget: renders the sections of `fleet --json` (see default.nix), rerun every few seconds; click a section,
--- or a row with rows below it, to fold or unfold those, or middle-click it to fold or unfold everything below them
+-- or a row with rows below it, to fold or unfold those, or right-click it to fold or unfold everything below them
 -- instead; a click on a row with nothing below it goes to its parent
 local FONT_SIZE = noctalia.getConfig("font_size")
 -- sizes below are given for noctalia's default 14px font and scale with FONT_SIZE
@@ -30,7 +30,7 @@ local function label(text, color, props)
 end
 
 -- what's folded, by path (see layout.luau), shared by every widget instance: `own[path]` is whether the element is,
--- as set by a click on it, and `below[path]` whether the ones below it are, as set by a middle-click on it; the rest
+-- as set by a click on it, and `below[path]` whether the ones below it are, as set by a right-click on it; the rest
 -- are unfolded
 local folds = noctalia.state.get("folds") or { own = {}, below = {} }
 
@@ -51,7 +51,7 @@ local function folded(path)
 end
 
 -- click handlers for the element at `path`, or nothing without one, as for a section's header, whose clicks go to
--- the section: a click folds or unfolds the element, and a middle-click everything below it, also what shows up
+-- the section: a click folds or unfolds the element, and a right-click everything below it, also what shows up
 -- there later, which forgets the clicks there
 local function handlers(path)
   if not path then return {} end
@@ -61,7 +61,7 @@ local function handlers(path)
       own[path] = not folded(path)
       noctalia.state.set("folds", { own = own, below = folds.below })
     end,
-    onMiddleClick = function()
+    onRightClick = function()
       local t = { own = {}, below = {} }
       for k, m in folds do
         for p, v in m do
