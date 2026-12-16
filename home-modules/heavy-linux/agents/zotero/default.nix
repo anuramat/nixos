@@ -2,6 +2,7 @@
 # into the sandbox, and `zotero-db`, referenced by the zotero skill, queries it
 {
   config,
+  lib,
   pkgs,
   inputs,
   ...
@@ -71,6 +72,16 @@ in
 {
   agents.sandbox.roDirs = [ dir ];
 
+  # the sandbox shares the host's network, and Zotero's HTTP server (the
+  # browser plugin's, which can save items) listens on localhost: keep it off
+  # in every profile; a profile created after the switch gets it on the next
+  home.activation.zoteroNoServer = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+    profiles=${config.home.homeDirectory}/.zotero/zotero
+    for profile in $(sed -n 's/^Path=//p' "$profiles/profiles.ini" 2>/dev/null); do
+      run ln -sf ${pkgs.writeText "user.js" ''user_pref("extensions.zotero.httpServer.enabled", false);''} "$profiles/$profile/user.js"
+    done
+  '';
+
   agents.skills.zotero = {
     description = "read the user's Zotero library (collections, items and PDFs) and add items to it in bulk; use when the user mentions Zotero, their papers or their library";
     commands = [ zotero-db ];
@@ -121,10 +132,10 @@ in
 
       ## Adding items
 
-      You can't write to the library: the data directory is read-only.
-      While the user's Zotero runs, its connector server on
-      `localhost:23119` answers from the sandbox too, but you MUST NOT use
-      it to add or change anything. To add items in bulk, fill
+      You can't write to the library: the data directory is read-only, and
+      Zotero's HTTP server, which could, is turned off; if
+      `localhost:23119` answers anyway, you MUST NOT use it. To add items
+      in bulk, fill
       in a copy of `add.js` from this skill's directory and give it to the
       user, who selects the target collection in Zotero and pastes the
       script into Tools -> Developer -> Run JavaScript. It looks
