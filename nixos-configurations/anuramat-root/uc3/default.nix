@@ -11,7 +11,7 @@
 # nodes and the queue, with the session of each job, in the hub user's
 # ~/.local/state/uc3/status, which the fleet monitor's side (../fleet) reads,
 # as the primary user, a member of the hub user's group; it tells the poller
-# that someone is watching, or wants a fetch, through /run/uc3
+# that someone is watching through /run/uc3
 {
   config,
   inputs,

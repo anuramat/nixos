@@ -42,7 +42,7 @@ end
 
 local now = os.time()
 for _, s in serde.decode("json", stdio.readToEnd()) do
-  local header, rows = layout.section(s, now, width - #GUTTER, false, function() return false end)
+  local header, rows = layout.section(s, now, width - #GUTTER, function() return false end)
   table.insert(header, 1, { GUTTER })
   render(header)
   for _, row in rows do

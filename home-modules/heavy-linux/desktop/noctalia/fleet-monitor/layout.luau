@@ -86,14 +86,12 @@ local function rows(node, now, room, indent, out, path, folded)
 end
 
 -- a section in `room` characters, at `now` (seconds since the epoch) -> its header: its name, cells, refresh time
--- ("updating..." while `busy`) and error, the last one wrapped at the end of the row; and its rows, indented, unless
--- `folded(its path)`; all of it greyed out while offline
-function layout.section(s, now, room, busy, folded)
+-- and error, the last one wrapped at the end of the row; and its rows, indented, unless `folded(its path)`; all of it
+-- greyed out while offline
+function layout.section(s, now, room, folded)
   local header = { { s.name, "primary", true } }
   for _, c in s.cells or {} do table.insert(header, { cellText(c, now) }) end
-  if busy then
-    table.insert(header, { "updating...", "outline" })
-  elseif s.at then
+  if s.at then
     table.insert(header, { duration(now - s.at), "outline" })
   end
   if s.err then table.insert(header, { s.err, "error" }) end

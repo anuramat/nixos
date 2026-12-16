@@ -20,7 +20,7 @@ let
       coreutils
       jq
     ];
-    # usage: fleet-hub push HOST | get SECTION | refresh
+    # usage: fleet-hub push HOST | get SECTION
     text = ''
       d=/run/fleet
       case $1 in
@@ -47,16 +47,6 @@ let
         else
           echo '{"offline": true}'
         fi
-        ;;
-      # has the hub fetch uc3's snapshot as soon as the cluster allows, and
-      # waits for that
-      refresh)
-        old=$(stat -c %Y ${uc3}/status 2>/dev/null) || :
-        touch /run/uc3/refresh
-        for _ in {1..45}; do
-          [ "$(stat -c %Y ${uc3}/status 2>/dev/null)" = "$old" ] || break
-          sleep 1
-        done
         ;;
       esac
     '';

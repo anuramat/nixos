@@ -3,9 +3,8 @@
 # directory: `status` and `status.err`, the snapshot and the last line of the
 # last fetch's error; `calls`, `sids` and `owners`, see owners(); `slots`, a
 # lock per command that runs; and what uc3-login keeps there; and the runtime
-# directory, which the fleet monitor's side writes to as well: `poke` and
-# `refresh`, touched to have the poller fetch soon, and `watched`, touched
-# while someone looks at the snapshot
+# directory: `poke`, touched to have the poller fetch soon, and `watched`,
+# touched by the fleet monitor's side while someone looks at the snapshot
 import fcntl
 import os
 import re
@@ -295,7 +294,7 @@ def poll():
     while True:
         time.sleep(1)
         now = time.time()
-        poked = max(mtime("poke", RUN), mtime("refresh", RUN)) > last
+        poked = mtime("poke", RUN) > last
         busy = queued() or now - mtime("watched", RUN) < 90
         if (
             now < last + (FLOOR if poked else BUSY if busy else IDLE)

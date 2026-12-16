@@ -86,8 +86,8 @@ has to remove.
 
 The snapshot is `~/.local/state/uc3/status` in the hub user's home, with the
 last fetch's error in `status.err`. The fleet monitor's side (`../fleet`)
-reads it as the primary user, and tells the poller that someone is watching,
-or wants a fetch now, through `/run/uc3`.
+reads it as the primary user, and tells the poller that someone is watching
+through `/run/uc3`.
 
 ## The user's own ssh
 

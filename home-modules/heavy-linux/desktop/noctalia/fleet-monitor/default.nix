@@ -115,14 +115,10 @@ let
   '';
   sections = hosts ++ [
     {
-      # the hub has uc3's snapshot fetched every minute while a monitor reads
-      # it, which a refresh has it do as soon as the cluster allows
+      # the hub has uc3's snapshot fetched every minute while a monitor reads it
       name = "uc3";
       interval = 10;
-      cmd = script "fleet-uc3" [ ] ''
-        [ -z "''${REFRESH-}" ] || ${fromHub} refresh
-        ${fromHub} get uc3
-      '';
+      cmd = script "fleet-uc3" [ ] "${fromHub} get uc3";
     }
     {
       # the CLIs' own access tokens are used, and left to the CLIs to renew: an
@@ -164,11 +160,10 @@ let
     coreutils
     jq
   ]) (builtins.readFile ./poll.sh);
-  # usage: fleet [--json | watch | refresh SECTION]
+  # usage: fleet [--json | watch]
   # prints the sections, laid out like the widget does, in the terminal's
   # width (`COLUMNS=N fleet` for another one); `watch` keeps redrawing them,
-  # every second; `refresh` makes one fetch its section right away, and waits
-  # for it
+  # every second
   fleet =
     script "fleet"
       (with pkgs; [
@@ -176,7 +171,6 @@ let
         jq
         lune
         ncurses
-        systemd
       ])
       ''
         gather() {
@@ -204,12 +198,6 @@ let
         # cli.luau requires layout.luau next to it
         render() { gather | lune run ${./.}/cli.luau "$(tput cols)" $color; }
         case ''${1-} in
-          refresh)
-            f=${dir}/$2.json
-            old=$(stat -c %.9Y "$f")
-            systemctl --user kill -s USR1 "fleet-poll-$2.service"
-            while [ "$(stat -c %.9Y "$f")" = "$old" ]; do sleep 0.2; done
-            ;;
           --json) gather ;;
           watch)
             tput smcup
@@ -233,12 +221,6 @@ let
 in
 {
   home.packages = [ fleet ];
-  navi.cheats.tools = ''
-    # refetch a section of the fleet monitor
-    fleet refresh <section>
-
-    $ section: basename -s .json "$XDG_STATE_HOME"/fleet/*.json
-  '';
 
   systemd.user.services = {
     # standalone Home Manager doesn't know which host it's on
@@ -304,7 +286,6 @@ in
           ];
         };
     "noctalia/plugins/fleet-monitor/widget.luau".source = pkgs.replaceVars ./widget.luau {
-      inherit localHost;
       fleet = lib.getExe fleet;
     };
     "noctalia/plugins/fleet-monitor/layout.luau".source = ./layout.luau;

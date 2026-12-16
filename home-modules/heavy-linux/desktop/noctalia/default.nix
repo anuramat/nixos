@@ -49,8 +49,7 @@
     # upstream never advances lockscreen widgets' animations, so the mouse
     # wheel can't scroll the fleet monitor there
     # upstream has right-click only on plugin buttons, and no middle-click, so
-    # the fleet monitor couldn't refresh a section on a right-click, or fold what
-    # is below a row on a middle one
+    # the fleet monitor couldn't fold what is below a row on a middle-click
     # upstream labels wifi networks by SSID; this shows the saved NM profile's
     # name instead, so a network can be renamed with `nmcli`
     # upstream always shows the lockscreen login box, which hides the widgets

@@ -1,6 +1,6 @@
 -- desktop widget: renders the sections of `fleet --json` (see default.nix), rerun every few seconds; click a section,
--- or a row with rows below it, to fold or unfold those, middle-click it to fold or unfold everything below them
--- instead, and right-click a section to refresh it; a click on a row with nothing below it goes to its parent
+-- or a row with rows below it, to fold or unfold those, or middle-click it to fold or unfold everything below them
+-- instead; a click on a row with nothing below it goes to its parent
 local FONT_SIZE = noctalia.getConfig("font_size")
 -- sizes below are given for noctalia's default 14px font and scale with FONT_SIZE
 local SCALE = FONT_SIZE / 14
@@ -10,7 +10,7 @@ local SCALE = FONT_SIZE / 14
 local ADVANCE = 0.6 * FONT_SIZE + 1
 -- marks folded sections
 local GUTTER = "+ "
-local FLEET, LOCAL_HOST = "@fleet@", "@localHost@"
+local FLEET = "@fleet@"
 -- in ms; it probes the current host, and reads the cached rest
 local INTERVAL = 5000
 local layout = require("./layout.luau")
@@ -94,25 +94,11 @@ local function fetch()
   end, INTERVAL)
 end
 
--- names of the sections being refreshed
-local busy = {}
-
 -- a section in `room` characters
 local function section(s, now, room)
   local props = handlers(s.name)
   props.align, props.key = "start", s.name
-  -- the local host is probed on every fetch, so it needs neither a refresh time nor right-clicks
-  if s.name ~= LOCAL_HOST then
-    function props.onRightClick()
-      busy[s.name] = true
-      noctalia.runAsync(`{FLEET} refresh {s.name}`, function()
-        busy[s.name] = nil
-        fetch()
-      end, 60000)
-      update()
-    end
-  end
-  local header, rows = layout.section(s, now, room - #GUTTER, busy[s.name], folded)
+  local header, rows = layout.section(s, now, room - #GUTTER, folded)
   local children = { row(header) }
   for _, r in rows do table.insert(children, row(r)) end
   -- the gutter's `+` is transparent while the section is unfolded, so that folding it doesn't shift it
