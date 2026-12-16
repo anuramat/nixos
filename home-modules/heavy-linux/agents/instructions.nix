@@ -42,6 +42,12 @@ let
             still your own commit: another session may have committed on top
             of it in the meantime.
 
+            You MUST NOT push, let alone force-push, unless the user explicitly
+            tells you to, and you SHOULD NOT suggest pushing. If the user asks
+            you to amend or rebase commits that are already pushed, just do it,
+            without warning that a force-push will be needed: the user knows,
+            and will force-push once you're done.
+
             When writing a commit message, the subject MUST be of the form
             `$SCOPE: $SHORT_DESCRIPTION`. Note that it's NOT `$TYPE($SCOPE):
             $SHORT_DESCRIPTION` as in conventional commits -- you MUST omit the
