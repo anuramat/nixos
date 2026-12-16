@@ -162,14 +162,18 @@ only meaningful on top of `base`.
   declarations; their `drift` counterparts print what such a file holds beyond
   the merged value.
 - Agent commands, instruction files, configs and bubblewrap wrappers are
-  generated from Nix in `home-modules/heavy-linux/agents`. Commands that reach
+  generated from Nix in `home-modules/heavy-linux/agents`. The instructions'
+  sections (`agents.instructions.SECTION`) and the skills
+  (`agents.skills.NAME`) are options, set by the module of whatever they
+  document; `instructions.nix` and `skills/` hold the rest. Commands that reach
   out of the sandbox (`hostrun`, `agent-sessions`, `agent-send`,
   `agent-lock`) are relays: `agents.relays.NAME = HANDLER` (`agents/relay/`)
   creates a socket-activated `$XDG_RUNTIME_DIR/NAME.sock`, binds it into every
   sandbox, and logs each call to `journalctl --user -u 'NAME@*'`.
-- Agents work in git worktrees of their own, and take the lock that the
-  sessions started in the same directory share on it (`agents/sessions/`) only
-  to land a branch, or to work in the repo directly. `agent-lock` waits for
+- Agents work in git worktrees of their own (`agent-worktree`), and take the
+  lock that the sessions started in the same directory share on it
+  (`agents/sessions/`) only to land a branch (`agent-land`), or to work in the
+  repo directly. `agent-lock` waits for
   it; it is released at the end of the holder's turn, and taken away only from
   a holder that reports being idle to its zellij pane; hence the sandbox
   wrappers refuse to start in a terminal outside zellij.

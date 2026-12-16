@@ -38,7 +38,7 @@ uc3 COMMAND` in every respect but these:
   seconds): `uc3wait JOBID...` waits on the hub's snapshot instead.
 
 What agents are told is the `uc3` skill
-(`../../../home-modules/heavy-linux/agents/skills.nix`).
+(`../../../home-modules/heavy-linux/agents/uc3/default.nix`).
 
 ## Architecture
 

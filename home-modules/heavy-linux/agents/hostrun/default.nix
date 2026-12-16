@@ -153,9 +153,39 @@ let
   '';
 in
 {
-  # the hostrun skill runs the client by its store path
-  lib.agents.hostrun = client;
   home.packages = [ review ];
+
+  agents.skills.hostrun = {
+    description = "run a command outside the sandbox, as the user or as root, on this or another host, after the user approves it; use when a command can't work in the sandbox, e.g. it needs the user's SSH keys or user services, or writes outside the bound paths";
+    commands = [ client ];
+    text = ''
+      `hostrun -d DESC [-r] -c CMD` asks the user to approve running CMD, a
+      single argument, with `bash -c`; `hostrun -d DESC -f FILE` runs FILE's
+      content the same way. FILE is read inside the sandbox, so it can be in
+      your scratchpad, or `/dev/stdin` with a heredoc. DESC is a short
+      one-line description of what the command does, e.g. `list the files in
+      X's wine prefix`: the user's notification shows only DESC, and the
+      review shows it next to the command.
+
+      hostrun blocks until the user answers, which can take minutes, then
+      runs the command as the user on this host, in the current directory,
+      or, with `-h HOST`, over ssh as the user on HOST, in the user's home
+      there (unlike your own `ssh HOST`, which logs in as `agent`); with
+      `-r`, as root, through sudo, which the user authenticates in the
+      review, so don't use `sudo` in CMD itself. stdout, stderr and the exit
+      status are passed through, stdin is `/dev/null`, and exit status 77
+      means the user denied it. Paths that only exist in the sandbox, such as
+      anything under `/tmp`, don't exist outside it.
+
+      The user reviews every `hostrun` command (with `-f`, the file's
+      content) before approving it, and sees nothing else, so you MUST NOT
+      make it run files you wrote (e.g. `hostrun -c 'bash x.sh'`), and you
+      SHOULD write it for readability: e.g. use `-h HOST` instead of `ssh
+      HOST` in the command, and organize long commands as `-f` scripts with
+      comments and descriptive names instead of huge one-liners or layers
+      of quoting.
+    '';
+  };
 
   agents.relays.hostrun = lib.concatStringsSep " " [
     (lib.getExe handler)

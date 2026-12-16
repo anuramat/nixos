@@ -1,0 +1,80 @@
+# the jobs skill: the agents' ssh access to the hosts, and long-running jobs
+# there (`job`, see overlays/agent-job.nix and nixos-modules/base/agent.nix)
+{
+  lib,
+  pkgs,
+  inputs,
+  ...
+}:
+let
+  inherit (inputs.self.consts.agent) username sharedDir;
+  hosts =
+    inputs.self.hosts
+    |> lib.mapAttrsToList (n: v: "- `${n}` -- ${v.description}")
+    |> lib.concatStringsSep "\n";
+in
+{
+  agents.skills.jobs = {
+    description = "SSH access to the user's machines, and long-running jobs on them; read before using ssh, and before running anything that takes longer than ~10 minutes or should outlive your session";
+    commands = [ pkgs.agent-job ];
+    text = ''
+      You have SSH access to the following machines as the unprivileged `${username}` user:
+
+      ${hosts}
+
+      Its home directory persists across sessions. Anything you start over
+      ssh is killed when the ssh command returns.
+
+      Anything that should outlive your session, or runs longer than ~10
+      minutes, MUST be run as a job:
+
+      - `job run HOST:NAME -d DESC [-e WHEN] -- CMD...` runs CMD as
+        `${username}` on HOST, in `D=${sharedDir}/jobs/NAME/work` on HOST;
+        output goes to `D/../log`, next to job's own files. NAME is
+        `[a-z0-9-]+` and can't be reused.
+      - DESC and the ETA are shown to the user next to the job. DESC is
+        required: about 40 characters, what is run on what, e.g.
+        `smoke test of A on B` or `full training run of C with D`.
+      - `-e WHEN` sets the ETA, in `date -d` syntax: `'90 min'`, `'2 hours'`,
+        `'1 hour 30 min'`. You SHOULD always set it, estimated from a smoke
+        test's throughput times the total work, or a previous run's duration.
+      - `job eta HOST:NAME WHEN` updates the ETA; like `-e`, WHEN is the time
+        left from now, not the total duration since the job started. When
+        the job's progress shows that the estimate is off by more than ~20%,
+        you SHOULD update it.
+      - `job wait [-f] HOST:NAME` blocks until the job ends and prints
+        `job NAME: RESULT`. Exit 0 = success, 1 = failed or cancelled,
+        2 = no such job, 3 = lost (e.g. reboot), 4 = ssh failed (retry).
+        `-f` also streams new log lines.
+      - `job stop HOST:NAME` cancels it.
+      - `D/../owner` names the session that ran the job, as
+        `HOST:PROJECT:ID`: one on this host can be asked about a job that
+        is in your way, with `agent-send --project=PROJECT ID`.
+
+      `${username}` can't read the user's home, so you MUST stage everything the
+      job needs in D first. The sandbox can read `${sharedDir}` but
+      not write it: write to D only through ssh, using `HOST:` paths even
+      for this host (`$HOSTNAME`). Example, from the root of a flake repo:
+
+      ```sh
+      H=$HOSTNAME # or another host from the list above
+      D=${sharedDir}/jobs/NAME/work
+      # just the flake files, so that nix doesn't copy the repo into the store
+      rsync -t --mkpath flake.nix flake.lock "$H:$D/flake/"
+      git ls-files -z -co --exclude-standard |
+        rsync -rlpt --from0 --files-from=- --mkpath ./ "$H:$D/src/"
+      job run "$H:NAME" -d 'full training run of C with D' -e '2 hours' -- \
+        sh -c "cd src && nix develop path:$D/flake -c python train.py"
+      ```
+
+      - If the flake reads other repo files (e.g. `src = ./.`), copy those to `D/flake` too.
+      - Big data (datasets, caches) SHOULD live in `${sharedDir}/data/PROJECT` on the host, symlinked into D: `ssh $H ln -s ${sharedDir}/data/PROJECT/cache $D/src/cache`.
+      - Results: read D directly on this host; on another host, use `ssh $H tail $D/../log` or `rsync -rlpt "$H:$D/src/out/" out/`.
+      - Record `HOST:NAME` wherever the run is documented, so a later session can re-attach with `job wait`.
+    '';
+    claude = ''
+      - Right after launching, run `job wait HOST:NAME` in the background, to be notified when the job ends.
+      - For progress, run `job wait -f HOST:NAME | grep --line-buffered -E 'PATTERN|^job '` in the Monitor tool, filtered to lines you'd act on, e.g. errors and progress (to update the ETA).
+    '';
+  };
+}

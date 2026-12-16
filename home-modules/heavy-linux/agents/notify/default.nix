@@ -14,6 +14,9 @@ in
   config = {
     lib.agents.notify = config.lib.ntfy.send "notify" "desktop-${osConfig.networking.hostName}";
     home.packages = lib.mkIf (osConfig != null) [ config.lib.agents.notify ];
+    agents.instructions.Environment.text = ''
+      - If user asks you to "notify" them about something, `notify` command is implied. It is for alerts that need the user's attention now: it sends a notification to whichever machine the user is at, or to their phone. Usage: `echo 'text message' | notify`; the message must be under ${toString inputs.self.consts.ntfy.messageSizeLimit} bytes, with no attachments -- use `tgfy` for files.
+    '';
     # `notifyHooks AGENT { dir, name }`: hook matcher groups, shared by claude
     # and codex, that notify with the title "AGENT(HOST:DIR:ID): NAME"; DIR is a
     # shell word and NAME an optional shell command, both with the hook's
