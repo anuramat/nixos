@@ -25,6 +25,8 @@ ssh -n uc3 "test -x $croc" \
 code=$(head -c 10 /dev/urandom | base32 | tr '[:upper:]' '[:lower:]')
 # the cluster's md5 sums, and the output of a sender here
 theirs=$(mktemp) log=$(mktemp) && trap 'rm -f "$theirs" "$log"; kill $(jobs -p) 2>/dev/null || :' EXIT
+# --overwrite: what's there already is replaced, where croc would otherwise
+# keep it, or wait for an answer
 # the code goes to the cluster over stdin, since the login node shows every
 # user's command lines; --no-local: the two ends are never on one network, and
 # concurrent senders on one login node would share the first one's local relay
@@ -37,7 +39,7 @@ if [[ $src == uc3:* ]]; then
   cd \$(dirname $src) && find $name -type f -exec md5sum {} + | sort -k2" <<<"$code" >"$theirs"
 	read -r pid <"$theirs" && sed -i 1d "$theirs"
 	mkdir -p "$dst"
-	CROC_SECRET=$code croc --yes --out "$dst" || {
+	CROC_SECRET=$code croc --yes --overwrite --out "$dst" || {
 		# shellcheck disable=SC2029
 		ssh -n uc3 "kill $pid"
 		exit 1
@@ -51,7 +53,7 @@ else
 		sleep 0.2
 	done
 	# shellcheck disable=SC2029 # $dst and $name expand here on purpose
-	ssh uc3 "read -r CROC_SECRET || exit; export CROC_SECRET; mkdir -p ${dst:-.} && cd ${dst:-.} && ~/$croc --yes >&2 && find $name -type f -exec md5sum {} + | sort -k2" <<<"$code" >"$theirs"
+	ssh uc3 "read -r CROC_SECRET || exit; export CROC_SECRET; mkdir -p ${dst:-.} && cd ${dst:-.} && ~/$croc --yes --overwrite >&2 && find $name -type f -exec md5sum {} + | sort -k2" <<<"$code" >"$theirs"
 	wait
 fi
 (cd "$mine" && find "$name" -type f -exec md5sum {} + | sort -k2) | diff - "$theirs" \
