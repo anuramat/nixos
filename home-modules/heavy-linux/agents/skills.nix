@@ -340,7 +340,7 @@ let
             - There is no interactive shell: a command is required, and it gets
               no terminal. For a script, `ssh uc3 'bash -s' <script.sh`.
             - A command is cut off after an hour, and only 8 run at once, for
-              all sessions together (`busy`: try again later). Anything long
+              all sessions together (`busy`, status 75: try again later). Anything long
               MUST be a batch job (`sbatch`), not a command that you wait on.
             - `sinfo` isn't allowed on this cluster; `sinfo_t_idle` prints the
               idle nodes per partition.
@@ -351,6 +351,20 @@ let
               absolute or relative to the home there, without a trailing
               slash; the cluster has `~/.local/bin/croc`); for an upload, run
               `croc send` here and `croc` on the cluster yourself.
+
+            A call that fails says why on stderr:
+
+            - `uc3: ERROR: cluster unreachable` (status 255): the hub can't
+              log in, usually because its VPN is down. It keeps trying by
+              itself, so try again in a few minutes.
+            - `uc3: ERROR: ... logins disabled ...` (255): the cluster refused
+              the hub's login, and only the user can turn logins back on. You
+              MUST stop using uc3 and tell the user.
+            - 255 with nothing but ssh's own message: the connection broke,
+              to the hub or from the hub to the cluster (its VPN session ends
+              once a day). The command may have run all the same, so check
+              what it did before you repeat it.
+            - 124: the command was cut off after its hour.
 
             The cluster forbids polling its scheduler: you MUST NOT run
             `squeue`, `sacct`, `scontrol` or the like in a loop, and never more
