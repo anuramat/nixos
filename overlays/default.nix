@@ -301,6 +301,7 @@ lib.composeManyExtensions [
   upstreamOnly
   inputs.self.overlays.agent-job
   inputs.self.overlays.ancs4linux
+  inputs.self.overlays.app-store-connect-cli
   inputs.self.overlays.figtree
   inputs.self.overlays.fleet
   inputs.self.overlays.niri

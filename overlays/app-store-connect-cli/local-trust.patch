@@ -1,0 +1,72 @@
+--- a/internal/config/config.go
++++ b/internal/config/config.go
+@@ -340,6 +340,10 @@
+ 		return path, err
+ 	}
+ 
++	if os.Getenv("ASC_DISABLE_REPO_CONFIG") == "1" {
++		return GlobalPath()
++	}
++
+ 	localPath, err := findLocalConfigPath()
+ 	if err != nil {
+ 		return "", err
+--- a/internal/cli/workflow/workflow.go
++++ b/internal/cli/workflow/workflow.go
+@@ -15,6 +15,7 @@
+ 	"github.com/peterbourgon/ff/v3/ffcli"
+ 
+ 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
++	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/readonly"
+ 	wf "github.com/rudrankriyam/App-Store-Connect-CLI/internal/workflow"
+ )
+ 
+@@ -34,7 +35,7 @@
+ 
+ Security note:
+   Workflows intentionally execute arbitrary shell commands.
+-  Only run workflow files you trust (especially when using --file).
++  Pass --file explicitly to run a trusted workflow, even for .asc/workflow.json.
+   Treat .asc/workflow.json like code: review it before running.
+   Be careful with --file: it can point to any path, not just .asc/workflow.json.
+   Steps inherit your process environment; be careful with secrets.
+@@ -201,18 +202,18 @@
+ 
+ Security note:
+   Workflows intentionally execute arbitrary shell commands.
+-  Only run workflow files you trust (especially when using --file).
++  Pass --file explicitly to run a trusted workflow, even for .asc/workflow.json.
+   In CI, avoid running workflows on untrusted PRs with secrets/tokens.
+   Declared step outputs are persisted in the run-state file; do not map secrets into outputs.
+ 
+ Tip: See "asc workflow --help" for a complete workflow.json example and file format tips.
+ 
+ Examples:
+-  asc workflow run beta
+-  asc workflow run beta BUILD_ID:123456789 GROUP_ID:abcdef
+-  asc workflow run --env-file ./release.env beta
++  asc workflow run --file .asc/workflow.json beta
++  asc workflow run --file .asc/workflow.json beta BUILD_ID:123456789 GROUP_ID:abcdef
++  asc workflow run --file .asc/workflow.json --env-file ./release.env beta
+   asc workflow run --dry-run beta
+-  asc workflow run beta --resume beta-20260312T120000Z-deadbeef
++  asc workflow run --file .asc/workflow.json beta --resume beta-20260312T120000Z-deadbeef
+   asc workflow run --file ./release-workflow.json beta --resume beta-20260312T120000Z-deadbeef`,
+ 		FlagSet:   fs,
+ 		UsageFunc: d.DefaultUsageFunc,
+@@ -225,6 +226,15 @@
+ 			paramArgs, err := parseRunTailArgs(d, args[1:], fs)
+ 			if err != nil {
+ 				return err
++			}
++
++			if !*dryRun {
++				if err := readonly.Check(ctx, "execute", "workflow"); err != nil {
++					return err
++				}
++				if !shared.FlagProvided(fs, "file") || strings.TrimSpace(*filePath) == "" {
++					return d.UsageError("workflow run requires --file for execution; choose a trusted workflow")
++				}
+ 			}
+ 
+ 			absPath, err := d.Abs(strings.TrimSpace(*filePath))
