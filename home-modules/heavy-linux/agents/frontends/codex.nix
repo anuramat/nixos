@@ -1,6 +1,7 @@
 {
   pkgs,
   config,
+  lib,
   ...
 }:
 let
@@ -11,6 +12,32 @@ let
 
   dir = ''"$(printf '%s' "$hook" | jq -r .cwd)"'';
   notify = agents.notifyHooks "codex" { inherit dir; };
+
+  # Codex sends the animated title to the pane (OSC 0) and its state via
+  # OSC 7501. Use the saved thread name and token count for the picker and
+  # fleet monitor. The session hook supplies the thread id.
+  sessionMetadata = pkgs.writeShellScript "codex-session-metadata" ''
+    id=$(cat "$1/id" 2>/dev/null)
+    [[ $id =~ ^[0-9a-f-]{36}$ ]] || exit 0
+    codex_home=${lib.escapeShellArg codexHome}
+    title=$(tac "$codex_home/session_index.jsonl" 2>/dev/null | jq -cnR --arg id "$id" '
+      first(inputs | fromjson? | select(.id == $id) | .thread_name) | select(length > 0)')
+
+    context=null
+    if [ -r "$codex_home/state_5.sqlite" ]; then
+      rollout=$(${lib.getExe pkgs.sqlite} -readonly "$codex_home/state_5.sqlite" \
+        "SELECT rollout_path FROM threads WHERE id = '$id';")
+      if [ -f "$rollout" ]; then
+        context=$(tac "$rollout" | jq -cnR '
+          first(inputs | select(contains("\"type\":\"token_count\"")) | fromjson?
+            | select(.type == "event_msg" and .payload.type == "token_count")
+            | .payload.info | select(.model_context_window)
+            | {total_input_tokens: .last_token_usage.input_tokens, context_window_size: .model_context_window})')
+      fi
+    fi
+    jq -cn --argjson title "''${title:-null}" --argjson context "''${context:-null}" \
+      '{title: $title, context_window: $context}'
+  '';
 
   # merged into config.toml, which keeps what codex writes there, e.g. the
   # hooks' trust in hooks.state
@@ -26,6 +53,10 @@ let
       hide_full_access_warning = true;
     };
     tui = {
+      terminal_title = [
+        "activity"
+        "thread-name"
+      ];
       status_line = [
         "model-with-reasoning"
         "current-dir"
@@ -111,6 +142,7 @@ let
 in
 {
   config = {
+    lib.agents.codexSessionMetadata = sessionMetadata;
     drift.scripts.codex = config.lib.home.toml.drift codexCfg codexCfgPath;
     home.sessionVariables = env;
     home = {

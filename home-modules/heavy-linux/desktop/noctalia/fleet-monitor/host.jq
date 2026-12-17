@@ -10,7 +10,7 @@
 # to its zellij pane (OSC 7501), the time since the report and the state (what
 # it waits for, if it says; with the progress, if reported), which, if it
 # shares the directory, a `*` follows while it holds that directory's lock; if
-# it has a status line, the tokens in the context window out of its size; its
+# it reports context usage, the tokens in the context window out of its size; its
 # title, if it reports one; and the report's message;
 # the tasks it reports (subagents, background commands) are its children, each
 # with the time since the report, its state and description

@@ -63,8 +63,8 @@ let
   # `PID<TAB>ID<TAB>WRAPPER<TAB>CWD<TAB>SESSION<TAB>PANE<TAB>LOCK<TAB>JSON`
   # (its id, empty until the agent reports its own, the zellij
   # session and pane it was started in, empty outside zellij, `lock` if it
-  # holds the lock of its directory, and the last input of claude's status line,
-  # see ../frontends/claude.nix, empty without one), which sessions.jq parses
+  # holds the lock of its directory, and the agent's title and context data,
+  # see ../frontends/{claude,codex}.nix, empty without it), which sessions.jq parses
   probe = pkgs.writeText "agent-sessions-probe" ''
     # agents started through the sandbox wrapper, see ../sandbox.nix; with
     # --unshare-pid, bwrap forks a copy of itself as pid 1 of the new namespace,
@@ -72,12 +72,16 @@ let
     # child, has the sandbox's filesystem as its root
     pgrep --ns $$ --nslist pid -u "$UID" -af '^agent-sandbox:' | while read -r pid name _; do
       dir=''${XDG_RUNTIME_DIR:-/run/user/$UID}/agent-sessions/$pid
+      case $name in
+        agent-sandbox:codex) metadata=$(${config.lib.agents.codexSessionMetadata} "$dir") ;;
+        *) metadata=$(cat "/proc/$(pgrep -P "$pid" | head -1)/root${config.lib.agents.claudeStatusLine}" 2>/dev/null | tr -d '\n') ;;
+      esac
       printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$pid" "$(${idOf ''"$dir"''})" \
         "''${name#agent-sandbox:}" "$(readlink "/proc/$pid/cwd")" \
         "$(awk -v RS='\0' -F= '$1 == "ZELLIJ_SESSION_NAME" { s = $2 } $1 == "ZELLIJ_PANE_ID" { p = $2 }
           END { print s "\t" p }' "/proc/$pid/environ")" \
         "$(ls "$dir" | grep -x lock)" \
-        "$(cat "/proc/$(pgrep -P "$pid" | head -1)/root${config.lib.agents.claudeStatusLine}" 2>/dev/null | tr -d '\n')"
+        "$metadata"
     done
   '';
 
