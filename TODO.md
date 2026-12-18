@@ -8,6 +8,7 @@ Items are numbered per section (A4, D12, ...). Section H collects everything tha
 - I. Considered and rejected
 - J. From the 2026-10-28 maintainability review
 - K. Post-quantum recipients for the secrets
+- L. Features on top of the fleet core
 
 ## H. Needs your decision
 
@@ -187,3 +188,13 @@ Read-only review of the whole repo, each proposal checked by an independent veri
   - Expose it in `keys`, make it the only kind of recipient in `secrets/secrets.nix`, and point `age.identityPaths` at FILE, on NixOS and in the standalone Home Manager profiles. Decide who can read FILE: NixOS decrypts as root at activation, while `agenix -e` runs as the user and needs `-i FILE`.
   - Rekey with `agenix -r`, using the SSH key for the last time; this covers J5. Then drop `quietAge` from `shared-modules/age.nix`.
   - Rotate the secrets themselves: the old ciphertexts stay in the git history.
+
+## L. Features on top of the fleet core
+
+The fleet core (`overlays/fleet`) carries the hosts' shared state, events and messages; these were left for after the features that moved onto it:
+
+- **L1. Fleet lock.** Lock every host at once.
+- **L2. Clipboard.** Share the clipboard between the hosts.
+- **L3. Open-on.** Open a URL or a file on another host, e.g. the active one.
+- **L4. Builder availability.** Publish which builders are up, for the distributed builds.
+- **L5. Deploy status.** Publish the configuration revision that each host runs.
