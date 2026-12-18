@@ -40,7 +40,7 @@ let
   '';
 
   # merged into config.toml, which keeps what codex writes there, e.g. the
-  # hooks' trust in hooks.state
+  # notices it has shown
   codexCfg = {
     hooks = agents.sessions.withHooks {
       # also runs before the plan mode prompt
@@ -139,7 +139,12 @@ let
   };
   codex = config.lib.agents.mkPackage {
     package = pkgs.codex;
-    args = [ "--dangerously-bypass-approvals-and-sandbox" ];
+    # hook trust is a hash of the hook, store paths included, so every
+    # rebuild would ask to trust them again; bwrap is the boundary anyway
+    args = [
+      "--dangerously-bypass-approvals-and-sandbox"
+      "--dangerously-bypass-hook-trust"
+    ];
     inherit env;
     extraRwDirs = [
       codexHome
