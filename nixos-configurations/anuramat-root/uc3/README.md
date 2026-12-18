@@ -54,8 +54,8 @@ uc3/
 The hub user (`consts.uc3.hub`) has a user manager of its own (linger).
 `uc3-master.service` is the shared ssh master, started on demand by
 `uc3-login` and never restarted by systemd; `uc3-poll.service` is the poller.
-The cluster's ssh settings, the askpass, `uc3-login` and its breaker are
-shared with the user's own ssh: `shared-modules/uc3`.
+The cluster's ssh settings, the askpass and `uc3-login` are shared with the
+user's own ssh: `shared-modules/uc3`. The breaker is the hub's alone.
 
 sshd runs every session of the hub user through `uc3-hub serve`, whatever the
 client asked for: that arrives as data (`SSH_ORIGINAL_COMMAND`), and goes to
@@ -103,7 +103,7 @@ On the physical hosts, `ssh uc3` logs in by itself
 before every connection to `uc3` (`Match originalhost uc3 exec`), which
 starts that host's own `uc3-master.service`, and ssh then finds the master.
 If the login fails, ssh goes on to connect by itself, and prompts on the
-terminal. `_uc3` is the same host without that hook: the login itself uses
+terminal; there is no breaker, as nothing retries but the user. `_uc3` is the same host without that hook: the login itself uses
 it. It is also the way to log in by hand: `ssh -o ControlPath=none _uc3`
 prompts on the terminal and joins no master.
 

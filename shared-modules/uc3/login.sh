@@ -4,7 +4,8 @@
 
 set -euo pipefail
 
-breaker=$STATE_DIRECTORY/login-disabled
+# the hub's alone (hub.py): its callers retry unattended, the user doesn't
+breaker=${UC3_BREAKER-}
 
 # the ssh master lives in uc3-master.service: it outlives its callers, and
 # systemd serializes its starts, so parallel cold starts share one login.
@@ -17,10 +18,10 @@ if [ -e "$breaker" ]; then
 fi
 systemctl --user start uc3-master && exit
 cat "$STATE_DIRECTORY/login.err" >&2
-if grep -q 'Permission denied' "$STATE_DIRECTORY/login.err"; then
+if ! grep -q 'Permission denied' "$STATE_DIRECTORY/login.err"; then
+	echo "uc3: ERROR: cluster unreachable" >&2
+elif [ "$breaker" != "" ]; then
 	date -Is >"$breaker"
 	echo "uc3: ERROR: login failed; logins disabled until $breaker is removed" >&2
-else
-	echo "uc3: ERROR: cluster unreachable" >&2
 fi
 exit 255

@@ -23,6 +23,8 @@ STATE = Path(
     os.environ.setdefault("STATE_DIRECTORY", str(Path.home() / ".local/state/uc3"))
 )
 RUN = Path(os.environ.get("RUNTIME_DIRECTORY", "/run/uc3"))
+# uc3-login's breaker
+os.environ["UC3_BREAKER"] = str(STATE / "login-disabled")
 # on the cluster: a line per command that a session ran, see run()
 CALLS = "~/.cache/uc3-hub/calls"
 # the commands that can run at once: they share a connection, which carries 10

@@ -46,7 +46,8 @@
       };
 
     # makes sure that the shared ssh master for `_uc3`, the cluster in the
-    # caller's ssh config, is up, see login.sh; needs STATE_DIRECTORY
+    # caller's ssh config, is up, see login.sh; needs STATE_DIRECTORY, and
+    # keeps a breaker at UC3_BREAKER, if that is set
     login = pkgs.writeShellApplication {
       name = "uc3-login";
       inherit (inputs.self.consts) excludeShellChecks;
