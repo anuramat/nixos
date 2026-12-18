@@ -1,0 +1,80 @@
+diff --git a/zellij-server/src/attention/program_status.rs b/zellij-server/src/attention/program_status.rs
+index 508e585..d4f29ab 100644
+--- a/zellij-server/src/attention/program_status.rs
++++ b/zellij-server/src/attention/program_status.rs
+@@ -178,6 +178,7 @@ pub fn parse(params: &[&[u8]], bell_terminated: bool) -> Option<ProgramStatusMes
+         title,
+         msg,
+         updated_ms: 0,
++        working_since_ms: None,
+     }))
+ }
+ 
+@@ -217,6 +218,7 @@ impl ProgramStatusRecords {
+                 if record.app.is_none() {
+                     record.app = self.inherited_app(&record.id);
+                 }
++                record.working_since_ms = self.working_since.get(&record_key(&record.id)).copied();
+                 record
+             })
+             .collect()
+@@ -642,4 +644,23 @@ mod tests {
+         records.apply(parse_body("state=done").unwrap(), 50_000);
+         assert_eq!(records.worked_ms(&None), None);
+     }
++
++    #[test]
++    fn records_tell_since_when_the_program_works() {
++        let mut records = ProgramStatusRecords::default();
++        let since = |records: &ProgramStatusRecords| -> Vec<Option<u64>> {
++            records.all().iter().map(|r| r.working_since_ms).collect()
++        };
++        records.apply(parse_body("state=working").unwrap(), 1_000);
++        records.apply(parse_body("state=blocked:kind=question").unwrap(), 4_000);
++        records.apply(parse_body("state=working:msg=YQ").unwrap(), 6_000);
++        assert_eq!(since(&records), vec![Some(1_000)], "new reports keep the clock");
++        records.apply(parse_body("state=working:id=a").unwrap(), 7_000);
++        assert_eq!(since(&records), vec![Some(1_000), Some(7_000)]);
++        records.apply(parse_body("state=done").unwrap(), 13_000);
++        records.apply(parse_body("state=idle:id=a").unwrap(), 13_000);
++        assert_eq!(since(&records), vec![None, None]);
++        records.apply(parse_body("state=working").unwrap(), 20_000);
++        assert_eq!(since(&records), vec![Some(20_000), None]);
++    }
+ }
+diff --git a/zellij-utils/src/attention.rs b/zellij-utils/src/attention.rs
+index eb4bb82..26973db 100644
+--- a/zellij-utils/src/attention.rs
++++ b/zellij-utils/src/attention.rs
+@@ -223,6 +223,10 @@ pub struct ProgramStatusRecord {
+     pub title: Option<String>,
+     pub msg: Option<String>,
+     pub updated_ms: u64,
++    // since when the program has been working or blocked without a break: not part of a report, but filled in by
++    // `ProgramStatusRecords::all`, so that `list-panes --json` shows it
++    #[serde(default, skip_serializing_if = "Option::is_none")]
++    pub working_since_ms: Option<u64>,
+ }
+ 
+ impl ProgramStatusRecord {
+diff --git a/zellij-utils/src/plugin_api/attention.rs b/zellij-utils/src/plugin_api/attention.rs
+index 3fad161..d3c64bc 100644
+--- a/zellij-utils/src/plugin_api/attention.rs
++++ b/zellij-utils/src/plugin_api/attention.rs
+@@ -241,6 +241,8 @@ impl From<ProtobufProgramStatusRecord> for ProgramStatusRecord {
+             title: record.title,
+             msg: record.msg,
+             updated_ms: record.updated_ms,
++            // plugins don't get it
++            working_since_ms: None,
+         }
+     }
+ }
+@@ -620,6 +622,7 @@ mod tests {
+             title: Some("t".to_owned()),
+             msg: Some("m".to_owned()),
+             updated_ms: 9,
++            working_since_ms: None,
+         };
+         let protobuf: ProtobufProgramStatusRecord = record.clone().into();
+         assert_eq!(ProgramStatusRecord::from(protobuf), record);

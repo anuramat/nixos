@@ -7,25 +7,28 @@
 # directory that sandboxed sessions were started in: its name, the project, in
 # the title color while one of them is working or blocked, with a row per
 # session as its children: its id (`-` without one); if it reports its status
-# to its zellij pane (OSC 7501), the state (what it waits for, if it says; the
-# time since the report while working; with the progress, if reported), which,
-# if it shares the directory, a `*` follows while it holds that directory's
-# lock; if it reports context usage, the tokens in the context window out of
-# its size; its title, if it reports one; and the report's message;
+# to its zellij pane (OSC 7501), the state (what it waits for, if it says; how
+# long it has been on the task while working; with the progress, if
+# reported), which, if it shares the directory, a `*` follows while it holds
+# that directory's lock; if it reports context usage, the tokens in the
+# context window out of its size; its title, if it reports one; and the
+# report's message;
 # the tasks it reports (subagents, background commands) are its children, each
 # with its state, likewise, and description
 
 include "sessions";
 
-# a report's state, with the time since the report while working, then $mark
+# a report's state, with how long it has been working (or blocked, without a
+# break) while working, then $mark; the zellij of a session started before
+# the field was added doesn't report it
 def state($mark):
-  (.state == "Working") as $working
+  (if .state == "Working" then .working_since_ms else null end) as $since
   | {
     text: ((if .state == "Blocked" then .kind // .state else .state end | ascii_downcase)
-      + (if $working then "({})" else "" end) + $mark + (.progress | if . then " \(.)%" else "" end)),
+      + (if $since then "({})" else "" end) + $mark + (.progress | if . then " \(.)%" else "" end)),
     style: ({Blocked: "error", Error: "error", Working: "on_surface"}[.state] // "outline")
   }
-  + if $working then {since: (.updated_ms / 1000 | floor)} else {} end;
+  + if $since then {since: ($since / 1000 | floor)} else {} end;
 
 def host:
   (.hardware // {}) as $hw

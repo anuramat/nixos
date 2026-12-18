@@ -103,6 +103,8 @@ let
       # a pane without a name of its own shows the title of the program's report with the id
       # `title` (OSC 7501) over the one that the program sets (OSC 0/2), which claude redraws
       # with a spinner, and only from its own idea of the session's title;
+      # `list-panes --json` has each report's `working_since_ms`, since when the program has been working or blocked,
+      # which zellij tracks, but otherwise only shows once it's done, as how long it worked;
       zellij-unwrapped =
         let
           bars = prev.pkgsCross.wasi32.rustPlatform.buildRustPackage {
@@ -129,6 +131,7 @@ let
               hash = "sha256-zfWLmRi62r++tOGYb2ROnB8KzdM10B8c3/IGP0Io4Gk=";
             })
             ./zellij-status-title.patch
+            ./zellij-working-since.patch
           ];
           postPatch = old.postPatch + ''
             cp ${bars}/bars.wasm zellij-utils/assets/plugins/
