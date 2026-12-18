@@ -103,6 +103,12 @@ let
       shell_snapshot = true; # persist shell
       memories = true;
       daemon_auto_start = false; # multiple instances share a single backend; NOTE causes problems because the sandbox wrapper is configured for a specific project
+      # messaging between sessions, and a view of them (/agents) like claude's
+      # agent view, which ../sessions does instead; subagents stay
+      agent_message_board = false;
+      agent_message_board_mcp = false;
+      wake_on_agent_messages = false;
+      tui_multi_backend = false;
     };
 
     desktop = {
