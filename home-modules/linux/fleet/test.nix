@@ -30,7 +30,15 @@ let
       security.polkit.enable = true;
       users.users.${user} = {
         isNormalUser = true;
+        # the agent user's name comes first
+        uid = 1000;
         linger = true;
+      };
+      # whose jobs the jobs publisher announces; the hosts let the primary
+      # user, a member of its group, read them
+      users.users.${inputs.self.consts.agent.username} = {
+        isNormalUser = true;
+        homeMode = "0755";
       };
       home-manager = {
         useGlobalPkgs = true;
@@ -55,8 +63,13 @@ let
                   command = "echo '{\"n\": 1}'";
                   interval = 5;
                 };
-                handlers.echo = ''cat >/tmp/echo-"$FLEET_FROM"'';
-                handlers.fail = "exit 1";
+                handlers = {
+                  echo = ''cat >/tmp/echo-"$FLEET_FROM"'';
+                  fail = "exit 1";
+                  # a line each, in one write
+                  "agent.message" = "${lib.getExe pkgs.jq} -c . >>/tmp/agent-message";
+                  notification = "${lib.getExe pkgs.jq} -c . >>/tmp/notification";
+                };
               };
             };
           };
@@ -145,6 +158,20 @@ pkgs.testers.runNixOSTest {
     with subtest("presence survives a restart of the daemon"):
         user_unit(a, "restart", "fleet")
         a.wait_until_succeeds("su ${user} -c 'XDG_RUNTIME_DIR=/run/user/1000 fleet get a/presence' | grep -q locked", timeout=30)
+
+    with subtest("a job's end goes to its owner and watchers, and to the active host's desktop"):
+        j = "${inputs.self.consts.agent.sharedDir}/jobs/t"
+        b.succeed(f"mkdir -p {j} && touch {j}/log && echo 'a test' >{j}/desc && echo a:p:1 >{j}/owner && echo a:p:2 >{j}/watchers")
+        b.succeed(f"echo 'success exited 0' >{j}/result")
+        a.wait_until_succeeds("grep -c job-finished /tmp/agent-message | grep -qx 2", timeout=30)
+        messages = [json.loads(m) for m in a.succeed("cat /tmp/agent-message").splitlines()]
+        assert sorted(m["id"] for m in messages) == ["1", "2"], messages
+        assert {m["project"] for m in messages} == {"p"}, messages
+        assert messages[0]["message"] == '<job-finished job="b:t" desc="a test">success exited 0</job-finished>', messages
+        # a is the active host, see above
+        a.wait_until_succeeds("test -s /tmp/notification", timeout=30)
+        notification = json.loads(a.succeed("cat /tmp/notification"))
+        assert notification == {"origin": "b", "title": "a test", "message": "b:t: success exited 0"}, notification
 
     with subtest("the monitor renders the replica"):
         rc, out = a.execute("su ${user} -c 'XDG_RUNTIME_DIR=/run/user/1000 fleet-monitor --json'")

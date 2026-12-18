@@ -6,16 +6,17 @@
 # (`consts.agent`), from the tailnet only; the credentials of the cluster
 # don't leave this host, and neither does the session that a caller says it
 # is (AGENT_SESSION), which the hub matches to the jobs that it submits; every
-# call is logged: `journalctl -t uc3-hub`; with UC3_HUB=wait, a session waits
-# for jobs to leave the queue instead; a poller keeps a snapshot of the idle
-# nodes and the queue, with the session of each job, in the hub user's
-# ~/.local/state/uc3/status, and the jobs that have left the queue in
-# `finished` next to it; the primary user, a member of the hub user's group,
-# publishes both to the fleet (overlays/fleet): the snapshot as
-# anuramat-root/uc3, for the fleet monitor, and each finished job as a
-# uc3.finished event and a message to the session that submitted it; and
-# tells the poller through /run/uc3 that the user is around, to see the
-# snapshot
+# call is logged: `journalctl -t uc3-hub`; with UC3_HUB=wait or watch, a
+# session waits for a job to leave the queue instead, or has its end
+# announced to it (`job wait` and `job watch`, see overlays/agent-job.nix);
+# a poller keeps a snapshot of the idle nodes and the queue, with the session
+# of each job, in the hub user's ~/.local/state/uc3/status, and the jobs that
+# have left the queue in `finished` next to it; the primary user, a member of
+# the hub user's group, publishes both to the fleet (overlays/fleet): the
+# snapshot as anuramat-root/uc3, for the fleet monitor, and each finished job
+# to the session that submitted it and the ones that watch it, and on the
+# active host's desktop; and tells the poller through /run/uc3 that the user
+# is around, to see the snapshot
 {
   config,
   inputs,
@@ -68,12 +69,14 @@ let
     }
   '';
   # anuramat-root/uc3: {at, err, snapshot}, the snapshot, its time and the
-  # last fetch's error; the ids of the finished jobs that it has announced
-  # are in $XDG_STATE_HOME/fleet/uc3-notified
+  # last fetch's error; and each finished job announced to its owner and
+  # watchers, see fleet-job-finished; the ids of the ones announced so far are
+  # in $XDG_STATE_HOME/fleet/uc3-notified
   publish = pkgs.writeShellApplication {
     name = "fleet-uc3";
     inherit (inputs.self.consts) excludeShellChecks;
     runtimeInputs = with pkgs; [
+      config.home-manager.users.${inputs.self.consts.user.username}.lib.fleet.jobFinished
       coreutils
       fleet
       gnugrep
@@ -93,18 +96,11 @@ let
       [ -e "$notified" ] || first=1
       touch "$notified"
       finished=$(cat "$state/finished" 2>/dev/null || :)
-      [ -n "''${first-}" ] || while IFS='|' read -r id result code owner name; do
+      [ -n "''${first-}" ] || while IFS='|' read -r id result code sessions name; do
         [ -n "$id" ] || continue
         ! grep -qxF "$id" "$notified" || continue
-        jq -n --arg id "$id" --arg state "$result" --arg code "$code" --arg owner "$owner" --arg name "$name" \
-          '{$id, $state, exitcode: $code, owner: ($owner | if . == "" then null end), $name}' |
-          fleet emit uc3.finished || echo "uc3 $id: failed to emit uc3.finished" >&2
-        [ -n "$owner" ] || continue
-        IFS=: read -r to project session <<<"$owner"
-        # queued, unless delivered at once, is just as good
-        jq -n --arg project "$project" --arg id "$session" --arg job "$id" --arg name "$name" --arg result "$result $code" \
-          '{$project, $id, message: "<uc3-finished job=\"\($job)\" name=\"\($name)\">\($result)</uc3-finished>"}' |
-          fleet send -t 0 "$to" agent.message || (($? == 1)) || echo "uc3 $id: its owner $owner refused the message" >&2
+        # shellcheck disable=SC2086 # a word per session
+        fleet-job-finished "uc3:$id" "$result $code" "$name" $sessions
       done <<<"$finished"
       cut -d '|' -f 1 <<<"$finished" >"$notified"
 

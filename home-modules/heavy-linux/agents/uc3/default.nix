@@ -25,16 +25,6 @@ let
     ];
     text = builtins.readFile ./uc3cp.sh;
   };
-  # waits at the hub for jobs to leave the queue
-  uc3wait = pkgs.writeShellApplication {
-    name = "uc3wait";
-    runtimeInputs = [ pkgs.openssh ];
-    text = ''
-      export UC3_HUB=wait
-      # shellcheck disable=SC2029 # the hub takes the ids as they are
-      exec ssh uc3 "$@"
-    '';
-  };
 in
 {
   lib.uc3.stateDir = "${config.xdg.stateHome}/uc3";
@@ -44,7 +34,7 @@ in
   # what the agents are told; to them, `uc3` is the hub (see ../sandbox.nix)
   agents.skills.uc3 = {
     description = "bwUniCluster 3.0 (`uc3`), a Slurm cluster; running commands on it, moving files, and waiting for jobs; read before using it";
-    commands = [ uc3wait ];
+    commands = [ pkgs.agent-job ];
     text = ''
       `ssh uc3 COMMAND` runs COMMAND on a login node of bwUniCluster 3.0,
       under the user's account, and exits with its status. COMMAND is
@@ -86,18 +76,22 @@ in
 
       The cluster forbids polling its scheduler: you MUST NOT run
       `squeue`, `sacct`, `scontrol` or the like in a loop, and never more
-      often than every 30 seconds. To wait for jobs:
+      often than every 30 seconds. To `job`, the command for the jobs on
+      the user's hosts (see the jobs skill), a job that you submit is
+      `uc3:JOBID`; it asks the hub that every session goes through, which
+      follows the queue anyway, so that costs the cluster nothing:
 
-      - `uc3wait JOBID...` returns once none of the jobs is in the queue
-        any more, and prints `JOBID|STATE|EXITCODE` for each; exit 0 means
-        that all of them completed. It asks the hub that every session
-        goes through, which follows the queue anyway, so it costs the
-        cluster nothing.
       - When a job that you submitted leaves the queue, your session gets
-        a message `<uc3-finished job="JOBID" name="NAME">STATE
-        EXITCODE</uc3-finished>`, within a minute or so, the way
-        `agent-send` messages arrive; so you needn't keep a `uc3wait`
-        running just to learn that a job has ended.
+        a message `<job-finished job="uc3:JOBID" desc="NAME">STATE
+        EXITCODE</job-finished>`, NAME being the job's, within a minute or
+        so, the way `agent-send` messages arrive; so you needn't wait for
+        it just to learn that it has ended.
+      - `job wait uc3:JOBID` returns once the job has left the queue, and
+        prints `job uc3:JOBID: STATE EXITCODE`, a line per element of an
+        array; exit 0 means that it completed, 2 that there's no such job.
+      - `job watch uc3:JOBID` has its end sent to your session too, e.g.
+        for a job that another session submitted.
+      - `job stop uc3:JOBID` cancels it.
       - The user sees the queue too, with your session next to the jobs
         that you submitted.
     '';

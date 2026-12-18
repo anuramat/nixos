@@ -19,7 +19,7 @@ ssh uc3 'sbatch job.sh'
 ssh uc3 'bash -s' <script.sh
 tar c -C proj . | ssh uc3 'mkdir -p ~/agent/repo && tar x -C ~/agent/repo'
 rsync -a proj/ uc3:agent/repo/
-uc3wait 1234567 1234568              # until the jobs have left the queue
+job wait uc3:1234567                # until the job has left the queue
 uc3cp uc3:agent/results .            # bulk download over croc
 uc3cp data uc3:agent                 # and upload
 ```
@@ -35,7 +35,9 @@ uc3 COMMAND` in every respect but these:
   45 seconds if it vanished without a word (the remote command may keep
   running, as with ssh);
 - the agents don't poll the scheduler (the cluster forbids intervals under 30
-  seconds): `uc3wait JOBID...` waits on the hub's snapshot instead.
+  seconds): `job wait uc3:JOBID` waits on the hub's snapshot instead, and
+  `job watch uc3:JOBID` has the job's end announced to another session too
+  (`overlays/agent-job.nix`).
 
 What agents are told is the `uc3` skill
 (`../../../home-modules/heavy-linux/agents/uc3/default.nix`).
@@ -59,7 +61,7 @@ sshd runs every session of the hub user through `uc3-hub serve`, whatever the
 client asked for: that arrives as data (`SSH_ORIGINAL_COMMAND`), and goes to
 the cluster as it is. Two variables are accepted from the client:
 `AGENT_SESSION`, the session that the caller says it is, and `UC3_HUB`, a
-request other than a command (`wait`).
+request other than a command (`wait` or `watch`).
 
 ## Whose job is it
 
@@ -86,10 +88,12 @@ has to remove.
 
 The snapshot is `~/.local/state/uc3/status` in the hub user's home, with the
 last fetch's error in `status.err`. The jobs that have left the queue go to
-`finished`, as `JOBID|STATE|EXITCODE|OWNER|NAME`, once the accounting has a
-final state for them (`gone` has the others). The primary user publishes
+`finished`, as `JOBID|STATE|EXITCODE|SESSIONS|NAME`, once the accounting has
+a final state for them (`gone` has the others), SESSIONS being the owner and
+the sessions that watch the job (`watchers`). The primary user publishes
 both to the fleet (`default.nix`): the snapshot for the fleet monitor, and
-each finished job to the session that submitted it; and tells the poller
+each finished job to those sessions, and on the active host's desktop
+(`fleet-job-finished`, `home-modules/linux/fleet`); and tells the poller
 through `/run/uc3` while the user is at some host.
 
 ## The user's own ssh
@@ -166,8 +170,9 @@ Only the command line is logged, not what it reads or writes: a remote shell
 3. From outside the tailnet, the agents' key is refused.
 4. `ssh uc3 'sbatch --hold -p dev_cpu -t 1 --wrap true'` shows up in
    `fleet-monitor` under uc3 with the session next to it within a minute;
-   `scancel` it, and `uc3wait ID` returns `ID|CANCELLED...|0:0` with status
-   1, and the session gets a `<uc3-finished>` message.
+   `job stop uc3:ID`, and `job wait uc3:ID` prints `job uc3:ID: CANCELLED
+   0:0` with status 1, the session gets a `<job-finished>` message, and the
+   desktop a notification.
 5. `ssh uc3 'cat ~/some.bin' | sha256sum` matches the remote file;
    `ssh uc3 'echo out; echo err >&2' 2>/dev/null` prints only `out`.
 6. With the VPN down: "cluster unreachable", no hang, no prompt.

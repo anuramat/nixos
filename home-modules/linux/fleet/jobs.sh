@@ -5,9 +5,9 @@
 # owner}], eta, desc and owner being set by `job run` (overlays/agent-job.nix)
 # for the jobs in the directory JOBS; units are read from the world-readable
 # cgroupfs, so it needs neither the agent's user bus nor its ssh key; and each
-# job that has finished since the last run is announced: a job.finished event,
-# and a message to the session that ran it, if one did; the ones seen so far
-# are in $XDG_STATE_HOME/fleet/jobs-notified, as NAME MTIME of their result
+# job that has finished since the last run is announced to its owner and
+# watchers (`job watch`), see fleet-job-finished; the ones seen so far are in
+# $XDG_STATE_HOME/fleet/jobs-notified, as NAME MTIME of their result
 agent=$1 jobs=$2
 # jobs exist only on agent hosts, the only ones with an agent user
 u=$(id -u "$agent" 2>/dev/null) || {
@@ -26,16 +26,9 @@ results=$(for r in "$jobs"/*/result; do
 done | sort)
 [ "${first-}" != "" ] || comm -13 "$notified" <(echo "$results") | while read -r name _; do
 	[ "$name" != "" ] || continue
-	result=$(head -1 "$jobs/$name/result") owner=$(head -1 "$jobs/$name/owner" 2>/dev/null) || :
-	jq -n --arg host "$host" --arg name "$name" --arg result "$result" --arg owner "$owner" \
-		'{$host, $name, $result, owner: ($owner | if . == "" then null end)}' | fleet emit job.finished \
-		|| echo "job $name: failed to emit job.finished" >&2
-	[ "$owner" != "" ] || continue
-	IFS=: read -r to project id <<<"$owner"
-	# queued, unless delivered at once, is just as good
-	jq -n --arg project "$project" --arg id "$id" --arg job "$host:$name" --arg result "$result" \
-		'{$project, $id, message: "<job-finished job=\"\($job)\">\($result)</job-finished>"}' \
-		| fleet send -t 0 "$to" agent.message || (($? == 1)) || echo "job $name: its owner $owner refused the message" >&2
+	j=$jobs/$name
+	mapfile -t sessions < <(cat "$j/owner" "$j/watchers" 2>/dev/null | sort -u)
+	fleet-job-finished "$host:$name" "$(head -1 "$j/result")" "$(head -1 "$j/desc" 2>/dev/null)" "${sessions[@]}"
 done
 echo "$results" >"$notified"
 

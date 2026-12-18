@@ -43,7 +43,7 @@ in
         the job's progress shows that the estimate is off by more than ~20%,
         you SHOULD update it.
       - `job wait [-f] HOST:NAME` blocks until the job ends and prints
-        `job NAME: RESULT`. Exit 0 = success, 1 = failed or cancelled,
+        `job HOST:NAME: RESULT`. Exit 0 = success, 1 = failed or cancelled,
         2 = no such job, 3 = lost (e.g. reboot), 4 = ssh failed (retry).
         `-f` also streams new log lines.
       - `job stop HOST:NAME` cancels it.
@@ -51,10 +51,15 @@ in
         `HOST:PROJECT:ID`: it can be asked about a job that is in your way,
         with `agent-send HOST:PROJECT:ID`.
       - When a job ends, the session that ran it gets a message
-        `<job-finished job="HOST:NAME">RESULT</job-finished>`, the way
-        `agent-send` messages arrive, also if its host was offline then and
-        is back within a day; so you needn't keep a `job wait` running just
-        to learn that a job has ended.
+        `<job-finished job="HOST:NAME" desc="DESC">RESULT</job-finished>`,
+        the way `agent-send` messages arrive, also if its host was offline
+        then and is back within a day; so you needn't keep a `job wait`
+        running just to learn that a job has ended.
+      - `job watch HOST:NAME` has that message sent to your session too,
+        e.g. for a job that is in your way; for one that has ended, it
+        prints how, as `job wait` does.
+      - `job wait`, `job watch` and `job stop` also take `uc3:JOBID`, a job
+        on bwUniCluster 3.0 (see the uc3 skill).
 
       `${username}` can't read the user's home, so you MUST stage everything the
       job needs in D first. The sandbox can read `${sharedDir}` but

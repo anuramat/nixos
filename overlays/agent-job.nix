@@ -5,10 +5,13 @@
 # `eta` (seconds since the epoch) and `owner` (the session that ran it, see
 # home-modules/heavy-linux/agents/sessions/, as HOST:PROJECT:ID, which the
 # sandbox's ssh sends as AGENT_SESSION; none for a job run outside of one), shown by
-# the fleet monitor, and `work`,
+# the fleet monitor, `watchers` (the other sessions that its end is announced
+# to, see home-modules/linux/fleet/jobs.sh), and `work`,
 # the working dir, staged by the caller (e.g. `rsync ... HOST:DIR/work`) or
 # created by `job run`; CMD gets a dir of its own, so that its files (e.g. a
-# `nix build` out-link named `result`) can't clobber job's
+# `nix build` out-link named `result`) can't clobber job's; a job on
+# bwUniCluster, submitted with sbatch, is `uc3:JOBID` to `wait`, `watch` and
+# `stop`, which go to the uc3 hub (nixos-configurations/anuramat-root/uc3)
 { inputs, ... }:
 final: _prev:
 let
@@ -26,7 +29,7 @@ let
       openssh
     ];
     text = ''
-      usage="usage: job run HOST:NAME -d DESC [-e WHEN] -- CMD... | job eta HOST:NAME WHEN | job wait [-f] HOST:NAME | job stop HOST:NAME"
+      usage="usage: job run HOST:NAME -d DESC [-e WHEN] -- CMD... | job eta HOST:NAME WHEN | job wait [-f] JOB | job watch JOB | job stop JOB, JOB being HOST:NAME or uc3:JOBID"
       die() {
         echo "job: $*" >&2
         exit 1
@@ -45,6 +48,24 @@ let
       # passing just NAME
       if [[ $(id -un) != ${username} ]]; then
         [[ ''${1-} == *:* ]] || die "$usage"
+        # but a job on bwUniCluster: the uc3 hub waits for it, and keeps its
+        # watchers
+        if [[ $1 == uc3:* ]]; then
+          case $sub in
+          wait | watch)
+            ((''${#opts[@]} == 0)) || die "-f: a uc3 job's log is on the cluster"
+            cmd=(env UC3_HUB="$sub" ssh uc3 "''${1#uc3:}")
+            ;;
+          stop) cmd=(ssh uc3 scancel "''${1#uc3:}") ;;
+          *) die "$usage" ;;
+          esac
+          "''${cmd[@]}" || {
+            rc=$?
+            ((rc != 255)) || rc=4 # ssh itself failed, or the hub can't reach the cluster
+            exit "$rc"
+          }
+          exit
+        fi
         # shellcheck disable=SC2029 # expanded locally on purpose, then %q-quoted
         ssh "''${1%%:*}" "$(printf '%q ' job "$sub" "''${opts[@]}" "''${1#*:}" "''${@:2}")" || {
           rc=$?
@@ -60,6 +81,15 @@ let
       [[ $name =~ ^[a-z0-9][a-z0-9-]*$ ]] || die "bad name: $name"
       D=${sharedDir}/jobs/$name
       unit=job-$name
+      job=$(uname -n):$name
+      # how the job ended, as `job wait` reports it
+      ended() {
+        read -r result <"$D/result"
+        echo "job $job: $result"
+        # a cancelled job is "success killed TERM"
+        [[ $result == "success exited 0" ]]
+        exit
+      }
 
       case $sub in
       run)
@@ -99,7 +129,7 @@ let
         ;;
       wait)
         if [ ! -e "$D/log" ]; then
-          echo "job $name: no such job"
+          echo "job $job: no such job"
           exit 2
         fi
         cgroup=/sys/fs/cgroup/user.slice/user-$UID.slice/user@$UID.service/app.slice/$unit.service
@@ -122,13 +152,21 @@ let
           poll || rc=$?
         fi
         if ((rc)); then
-          echo "job $name: lost"
+          echo "job $job: lost"
           exit 3
         fi
-        read -r result <"$D/result"
-        echo "job $name: $result"
-        # a cancelled job is "success killed TERM"
-        [[ $result == "success exited 0" ]]
+        ended
+        ;;
+      watch)
+        if [ ! -e "$D/log" ]; then
+          echo "job $job: no such job"
+          exit 2
+        fi
+        [ -n "''${AGENT_SESSION-}" ] || die "only a session can watch a job"
+        printf '%s\n' "$AGENT_SESSION" >>"$D/watchers"
+        # one that ended before may have been announced without it
+        [ ! -e "$D/result" ] || ended
+        echo "job $job: watched"
         ;;
       *)
         die "$usage"

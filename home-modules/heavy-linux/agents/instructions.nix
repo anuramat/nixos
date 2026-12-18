@@ -228,7 +228,7 @@ in
           - If user asks you to send something over Telegram, `tgfy` command is implied; it is also for anything the user wants to keep or receive in Telegram, e.g. files or reports. Usage: `echo 'text message' | tgfy file1.txt file2.png`. Attachments are optional.
         '';
         claude = ''
-          - Commands that wait for something outside your control, e.g. `hostrun`, `job wait` or `uc3wait`, can take minutes to hours: run them with Bash `run_in_background`, to be notified when they end. You MUST NOT poll with foreground `sleep`.
+          - Commands that wait for something outside your control, e.g. `hostrun` or `job wait`, can take minutes to hours: run them with Bash `run_in_background`, to be notified when they end. You MUST NOT poll with foreground `sleep`.
         '';
       };
       Sandbox = {

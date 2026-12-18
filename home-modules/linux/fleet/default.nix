@@ -29,6 +29,10 @@ let
     key = "${config.home.homeDirectory}/.ssh/id_ed25519";
     inherit (config.fleet) publishers handlers;
   };
+  jobFinished = script "fleet-job-finished" [
+    pkgs.fleet
+    pkgs.jq
+  ] ./job-finished.sh;
   zellij = script "fleet-zellij" (with pkgs; [
     config.programs.zellij.package
     coreutils
@@ -87,8 +91,9 @@ in
 
   config = lib.mkMerge [
     {
-      # for the agents' sessions, which also need a fresh view of it
-      lib.fleet = { inherit zellij; };
+      # zellij: for the agents' sessions, which also need a fresh view of it;
+      # jobFinished: for the uc3 hub's publisher
+      lib.fleet = { inherit jobFinished zellij; };
     }
     (lib.mkIf (osConfig != null) {
       home.packages = [ pkgs.fleet ];
@@ -125,8 +130,8 @@ in
             lib.getExe (
               script "fleet-jobs" (with pkgs; [
                 coreutils
-                fleet
                 findutils
+                jobFinished
                 jq
                 procps
               ]) ./jobs.sh

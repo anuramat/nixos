@@ -2,7 +2,8 @@
 # hub user's ssh sessions, and `uc3-hub poll` the poller; they share the state
 # directory: `status` and `status.err`, the snapshot and the last line of the
 # last fetch's error; `calls`, `sids` and `owners`, see owners(); `gone` and
-# `finished`, see finish(); `slots`, a lock per command that runs; and what
+# `finished`, see finish(); `watchers`, see watch(); `slots`, a lock per
+# command that runs; and what
 # uc3-login keeps there; and the runtime directory: `poke`, touched to have
 # the poller fetch soon, and `watched`, touched by the fleet's side
 # (default.nix) while the user is around
@@ -81,6 +82,12 @@ def queued():
     return [line.split("|")[0] for line in jobs]
 
 
+def part(i, j):
+    # whether the job i is the queue's j or in it: an element of an array is
+    # also in the snapshot as part of a range
+    return i in (j, j.split("_")[0]) or i.split("_")[0] == j.split("_")[0] and "[" in j
+
+
 def fail(rc, message):
     print(f"uc3: ERROR: {message}", file=sys.stderr)
     return rc
@@ -132,21 +139,16 @@ def run(cmd, session):
 
 def wait(cmd, _session):
     # returns once none of the jobs is in a snapshot taken since, with what
-    # the accounting says of them
+    # the accounting says of them, as `job wait` reports a job's end
     ids = cmd.split()
     if not ids or not all(re.fullmatch(r"\d+(_\d+)?", i) for i in ids):
-        return fail(2, "usage: uc3wait JOBID...")
+        return fail(2, "usage: job wait uc3:JOBID")
     since = time.time()
     (RUN / "poke").touch()
     poll = select.poll()
     poll.register(1, 0)
     err = ""
-    # an element of an array is also in the snapshot as part of a range
-    while mtime("status") < since or any(
-        i in (j, j.split("_")[0]) or i.split("_")[0] == j.split("_")[0] and "[" in j
-        for i in ids
-        for j in queued()
-    ):
+    while mtime("status") < since or any(part(i, j) for i in ids for j in queued()):
         # sleeps, unless the caller is gone, see supervise()
         if poll.poll(5000):
             return 141
@@ -179,8 +181,44 @@ def wait(cmd, _session):
         if out.returncode or states and all(s in FINAL for s in states):
             break
         time.sleep(10)
-    print(out.stdout, end="", flush=True)
-    return out.returncode or int(not states or any(s != "COMPLETED" for s in states))
+    if not out.returncode and not states:
+        print(f"job uc3:{cmd}: no such job")
+        return 2
+    for line in out.stdout.splitlines():
+        if line.count("|") == 2:
+            # e.g. `CANCELLED by UID`
+            i, state, code = line.split("|")
+            print(f"job uc3:{i}: {state.split()[0]} {code}", flush=True)
+    return out.returncode or int(any(s != "COMPLETED" for s in states))
+
+
+def watch(cmd, session):
+    # adds the session to the ones that the job's end goes to, see finish(),
+    # as `ID SESSION TIME` in `watchers`; or, if it has ended, says how;
+    # waits for a snapshot taken since, if the job isn't in the one there is
+    if not re.fullmatch(r"\d+(_\d+)?", cmd):
+        return fail(2, "usage: job watch uc3:JOBID")
+    if not session:
+        return fail(2, "only a session can watch a job")
+    since = time.time()
+    (RUN / "poke").touch()
+    while True:
+        # finish() saves `finished` under the same lock
+        with open(STATE / "watchers", "a") as watchers:
+            fcntl.flock(watchers, fcntl.LOCK_EX)
+            if ended := [e for e in entries("finished") if e.split("|")[0] == cmd]:
+                _, state, code, _ = ended[-1].split("|", 3)
+                print(f"job uc3:{cmd}: {state} {code}")
+                return int(state != "COMPLETED")
+            gone = [e.split("|")[0] for e in entries("gone")]
+            if any(part(cmd, j) for j in queued() + gone):
+                watchers.write(f"{cmd} {session} {int(time.time())}\n")
+                print(f"job uc3:{cmd}: watched")
+                return 0
+        if mtime("status") >= since:
+            print(f"job uc3:{cmd}: no such job")
+            return 2
+        time.sleep(1)
 
 
 def serve():
@@ -196,7 +234,7 @@ def serve():
     syslog.openlog("uc3-hub", syslog.LOG_PID)
     syslog.syslog(f"{client} {session or '-'} {verb} {cmd!r}")
     started = time.monotonic()
-    rc = {"run": run, "wait": wait}.get(
+    rc = {"run": run, "wait": wait, "watch": watch}.get(
         verb, lambda *_: fail(2, f"unknown request: {verb}")
     )(cmd, session)
     syslog.syslog(f"rc={rc} dur={time.monotonic() - started:.0f}s")
@@ -250,8 +288,10 @@ def finish(old, new):
     # the jobs that have left the queue, from the snapshots before and after
     # a fetch, with what the accounting says of them: `gone` has the ones
     # that it has no final state for yet, as `ID|OWNER|NAME`, and `finished`
-    # the ones that it has, as `ID|STATE|EXITCODE|OWNER|NAME`, the last
-    # FINISHED of them; a range of array elements leaves when they start
+    # the ones that it has, as `ID|STATE|EXITCODE|SESSIONS|NAME`, the last
+    # FINISHED of them, SESSIONS being the owner and the watchers, which
+    # leave `watchers` then, but for the ones of a whole array, which stay
+    # for a month; a range of array elements leaves when they start
     left = {i for i in old if "[" not in i} - set(new)
     gone = {i: rest for i, *rest in (line.split("|", 2) for line in entries("gone"))}
     gone |= {i: old[i] for i in left}
@@ -268,19 +308,41 @@ def finish(old, new):
         stderr=subprocess.DEVNULL,
         text=True,
     )
-    done = [
-        f"{i}|{state.split()[0]}|{code}|{'|'.join(gone.pop(i))}"
+    ended = [
+        (i, state.split()[0], code)
         for i, state, code in (
             line.split("|") for line in out.stdout.splitlines() if line.count("|") == 2
         )
         if i in gone and state.split() and state.split()[0] in FINAL
     ]
-    save("gone", "".join(f"{i}|{'|'.join(rest)}\n" for i, rest in gone.items()))
-    if done:
-        save(
-            "finished",
-            "".join(f"{line}\n" for line in (entries("finished") + done)[-FINISHED:]),
+    # watch() reads `finished` and appends to `watchers` under the same lock,
+    # so this is rewritten in place
+    with open(STATE / "watchers", "a") as kept:
+        fcntl.flock(kept, fcntl.LOCK_EX)
+        watchers = rows("watchers")
+        done = []
+        for i, state, code in ended:
+            owner, name = gone.pop(i)
+            seen = [s for w, s, _ in watchers if w in (i, i.split("_")[0])]
+            sessions = " ".join(dict.fromkeys([owner, *seen] if owner else seen))
+            done.append(f"{i}|{state}|{code}|{sessions}|{name}")
+        ids = {i for i, *_ in ended}
+        kept.truncate(0)
+        kept.write(
+            "".join(
+                f"{w} {s} {at}\n"
+                for w, s, at in watchers
+                if w not in ids and time.time() - int(at) < 30 * 86400
+            )
         )
+        save("gone", "".join(f"{i}|{'|'.join(rest)}\n" for i, rest in gone.items()))
+        if done:
+            save(
+                "finished",
+                "".join(
+                    f"{line}\n" for line in (entries("finished") + done)[-FINISHED:]
+                ),
+            )
 
 
 def entries(name):
