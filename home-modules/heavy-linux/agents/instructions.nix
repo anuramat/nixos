@@ -99,9 +99,10 @@ in
           says otherwise. If the user then asks for incremental changes, and
           your commit hasn't been pushed yet, you SHOULD amend it instead of
           adding a second commit, as long as the result still makes sense as
-          a single commit. Before amending, you MUST check that your commit
-          is still the tip of its branch: another session may have committed
-          on top of it in the meantime.
+          a single commit. You amend it with a fixup commit (see below), not
+          `git commit --amend`, which amends whatever commit is the tip:
+          another session may have committed on top of yours in the
+          meantime.
 
           You MUST NOT push, let alone force-push, unless the user explicitly
           tells you to, and you SHOULD NOT suggest pushing. If the user asks

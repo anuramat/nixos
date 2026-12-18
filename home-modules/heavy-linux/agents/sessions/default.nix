@@ -487,14 +487,18 @@ let
   # `agent-land`: under the lock, lands the branch of the worktree that it
   # runs in on the branch that the repo has checked out, then removes both;
   # the commits since the one that the branch was created at are rebased, so
-  # that a commit that another session has amended meanwhile isn't replayed;
-  # a branch that rewrites that commit instead replaces it, if it's still the
-  # tip; it can run again after a rebase conflict
+  # that a commit that another session has amended meanwhile isn't replayed,
+  # and it can run again after a rebase conflict; then the fixup!, amend! and
+  # squash! commits are squashed into the ones that they name, landed or
+  # not, and the commits on top of those are replayed, as `git rebase
+  # --autosquash` does; a squash that conflicts is undone
   land = pkgs.writeShellApplication {
     name = "agent-land";
     runtimeInputs = with pkgs; [
       coreutils
+      gawk
       git
+      gnused
       lock
     ];
     text = ''
@@ -509,13 +513,31 @@ let
       base=$(git reflog --format=%H "refs/heads/$branch" | tail -1)
       agent-lock
       target=$(git -C "$repo" symbolic-ref --short HEAD)
-      if git merge-base --is-ancestor "$base" HEAD; then
-        git merge-base --is-ancestor "$target" HEAD || git rebase -q --onto "$target" "$base"
+      onto=$(git rev-parse "$target")
+      if ! git merge-base --is-ancestor "$onto" HEAD; then
+        git merge-base --is-ancestor "$base" HEAD ||
+          die "$branch rewrites $base: amend a commit with a fixup instead, git commit --fixup=COMMIT"
+        git rebase -q --onto "$onto" "$base"
+      fi
+      fixups=$(git log --format=%s "$onto..HEAD" | sed -nE 's/^(fixup|amend|squash)! //p' | sort -u)
+      if [ -z "$fixups" ]; then
         git -C "$repo" merge -q --ff-only "$branch"
-      elif [ "$(git -C "$repo" rev-parse HEAD)" = "$base" ]; then
-        git -C "$repo" reset -q --keep "$branch"
       else
-        die "$branch rewrites $base, which is no longer the tip of $target: land the change as a new commit"
+        # the oldest of the latest commits with those subjects, if all have one
+        named=$(awk -F '\t' 'NR == FNR { want[$0]; n++; next }
+          $2 in want { last = $1; delete want[$2]; if (!--n) exit } END { if (!n) print last }' \
+          <(echo "$fixups") <(git log --format='%H%x09%s' HEAD))
+        [ -n "$named" ] || die "a fixup in $branch names a subject that no commit before it has"
+        unsquashed=$(git rev-parse HEAD)
+        GIT_SEQUENCE_EDITOR=: GIT_EDITOR=: git rebase -q -i --autosquash --rebase-merges \
+          "$(git rev-parse -q --verify "$named^" || echo --root)" || {
+          git rebase --abort
+          die 'squashing a fixup conflicts with the commits on top of the one it names: land the change as a new commit'
+        }
+        if [ "$(git -C "$repo" rev-parse HEAD)" != "$onto" ] || ! git -C "$repo" reset -q --keep "$branch"; then
+          git reset -q --hard "$unsquashed"
+          die "$target can't move to $branch, see above: run it again once it can"
+        fi
       fi
       git -C "$repo" worktree remove "$wt"
       git -C "$repo" branch -qd "$branch"
@@ -709,10 +731,14 @@ in
           out, fast-forwards that branch to yours, and removes the worktree
           and your branch. After a rebase conflict, you resolve it, `git
           rebase --continue`, and run it again.
-        - To amend a commit that has already landed, you do it in a new
-          worktree: `agent-land` then moves the repo's branch to yours, as
-          long as that commit is still its tip; otherwise you land the
-          change as a new commit.
+        - To amend a commit, landed or not, you commit the change with `git
+          commit --fixup=COMMIT`, or, to replace its message too, `git
+          commit -m "amend! SUBJECT" -m "NEW MESSAGE"`, SUBJECT being
+          COMMIT's: `agent-land` squashes it into COMMIT, and replays the
+          commits on top of that, e.g. other sessions'. If that conflicts,
+          it fails, and you land the change as a new commit instead, with a
+          subject of its own. In the repo directly, you squash it yourself:
+          `GIT_SEQUENCE_EDITOR=: git rebase -i --autosquash COMMIT^`.
 
         You MUST NOT remove the worktrees and the branches of other
         sessions, nor commit, revert, or overwrite the uncommitted changes
