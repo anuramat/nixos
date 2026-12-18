@@ -1,13 +1,13 @@
 # a VM test of the fleet core's Nix side: the hub's module
 # (nixos-configurations/anuramat-root/fleet) on anuramat-root, and this
 # module, with the fleet monitor's, on two hosts, a and b; built on demand:
-# `nix build .#fleet-test`; each host generates its key at boot, and the
-# test hands the public ones to the hub, which it starts then
+# `nix build .#fleet-test`; both hosts sign with nixpkgs' snake-oil ed25519
+# key
 { inputs, pkgs }:
 let
   inherit (pkgs) lib;
   user = inputs.self.consts.user.username;
-  home = "/home/${user}";
+  snakeOil = import "${pkgs.path}/nixos/tests/ssh-keys.nix" pkgs;
   # the fleet of the test, for the modules
   testInputs = inputs // {
     self = inputs.self // {
@@ -16,11 +16,13 @@ let
         "b"
         inputs.self.consts.fleet.host
       ] (_: { });
+      keys = lib.genAttrs [ "a" "b" ] (_: {
+        clientKeys = [ snakeOil.snakeOilEd25519PublicKey ];
+      });
     };
   };
   monitor = ../../heavy-linux/desktop/noctalia/fleet-monitor;
   daemonHost =
-    name:
     { config, ... }:
     {
       imports = [ inputs.home-manager.nixosModules.home-manager ];
@@ -29,20 +31,6 @@ let
       users.users.${user} = {
         isNormalUser = true;
         linger = true;
-      };
-      systemd.services.fleet-test-key = {
-        wantedBy = [ "multi-user.target" ];
-        before = [ "user@1000.service" ];
-        serviceConfig = {
-          Type = "oneshot";
-          RemainAfterExit = true;
-        };
-        path = [ pkgs.openssh ];
-        script = ''
-          install -d -o ${user} -m 700 ${home}/.ssh
-          ssh-keygen -q -t ed25519 -N "" -C ${name} -f ${home}/.ssh/id_ed25519
-          chown ${user} ${home}/.ssh/id_ed25519*
-        '';
       };
       home-manager = {
         useGlobalPkgs = true;
@@ -58,6 +46,7 @@ let
             options.programs.noctalia.settings = lib.mkOption { type = lib.types.anything; };
             config = {
               home.stateVersion = config.system.stateVersion;
+              home.file.".ssh/id_ed25519".source = snakeOil.snakeOilEd25519PrivateKey;
               lib.shellcheck.excludeShellChecks = [ ];
               lib.agents.sessions.jq = ../../heavy-linux/agents/sessions;
               programs.zellij.enable = true;
@@ -83,14 +72,9 @@ pkgs.testers.runNixOSTest {
       # it's opened on the tailnet's interface only
       networking.firewall.allowedTCPPorts = [ inputs.self.consts.fleet.port ];
       users.users.${user}.isNormalUser = true;
-      # the keys of the test's hosts, once they've made them
-      systemd.services.fleet-hub = {
-        wantedBy = lib.mkForce [ ];
-        serviceConfig.ExecStart = lib.mkForce "${lib.getExe pkgs.fleet} hub --listen [::]:${toString inputs.self.consts.fleet.port} --keys /etc/fleet-keys.json";
-      };
     };
-    a = daemonHost "a";
-    b = daemonHost "b";
+    a = daemonHost;
+    b = daemonHost;
   };
   testScript = ''
     import json
@@ -107,11 +91,7 @@ pkgs.testers.runNixOSTest {
         m.succeed(f"su ${user} -c 'XDG_RUNTIME_DIR=/run/user/1000 systemctl --user {action} {unit}'")
 
     start_all()
-    keys = {}
-    for name, m in [("a", a), ("b", b)]:
-        m.wait_for_unit("fleet-test-key.service")
-        keys[name] = [m.succeed("cat ${home}/.ssh/id_ed25519.pub").strip()]
-    hub.succeed(f"echo {json.dumps(json.dumps(keys))} >/etc/fleet-keys.json && systemctl start fleet-hub")
+    hub.wait_for_unit("fleet-hub.service")
     for m in [a, b]:
         m.wait_for_unit("user@1000.service")
         m.wait_until_succeeds("su ${user} -c 'XDG_RUNTIME_DIR=/run/user/1000 fleet status' | grep -q '\"connected\":true'", timeout=60)
