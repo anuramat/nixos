@@ -27,7 +27,7 @@ let
     config.agents.instructions
     |> lib.mapAttrsToList (name: s: s // { inherit name; })
     |> lib.sort (a: b: a.order < b.order)
-    |> map (s: "## ${s.name}\n\n${s.text}${lib.optionalString (agent == "claude") s.claude}")
+    |> map (s: "## ${s.name}\n\n${s.text}${s.${agent}}")
     |> lib.concatStringsSep "\n"
     |> (s: "# Global instructions\n\n${s}");
 in
@@ -43,12 +43,15 @@ in
           # the definitions of other modules, e.g. bullets, are appended as
           # they are
           text = mkOption { type = types.separatedString ""; };
-          claude = mkOption {
+        }
+        // lib.genAttrs [ "claude" "codex" ] (
+          agent:
+          mkOption {
             type = types.separatedString "";
             default = "";
-            description = "appended to the text for claude";
-          };
-        };
+            description = "appended to the text for ${agent}";
+          }
+        );
       }
     );
     description = "the sections of the agents' global instructions, by heading";

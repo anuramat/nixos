@@ -166,5 +166,10 @@ in
       };
     }
     // agents.mkSkillLinks "codex";
+    # spawn_agent's description forbids subagents unless AGENTS.md asks for
+    # them; this leaves them to codex's judgment, as claude's are to claude's
+    agents.instructions.Environment.codex = ''
+      - You MAY spawn subagents whenever you judge that delegation or parallel work helps, without being asked to, and set their `model` to what the subtask needs.
+    '';
   };
 }
