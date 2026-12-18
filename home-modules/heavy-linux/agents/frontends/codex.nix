@@ -17,7 +17,7 @@ let
   # OSC 7501. Use the saved thread name and token count for the picker and
   # fleet monitor. The session hook supplies the thread id.
   sessionMetadata = pkgs.writeShellScript "codex-session-metadata" ''
-    id=$(cat "$1/id" 2>/dev/null)
+    id=$(cat "$1/session" 2>/dev/null)
     [[ $id =~ ^[0-9a-f-]{36}$ ]] || exit 0
     codex_home=${lib.escapeShellArg codexHome}
     title=$(tac "$codex_home/session_index.jsonl" 2>/dev/null | jq -cnR --arg id "$id" '

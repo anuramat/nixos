@@ -31,7 +31,7 @@ def caller(pid):
 def session(pid):
     # the id of the session in that sandbox, as it was told it, if it has one,
     # see ../sessions
-    path = f"{os.environ['XDG_RUNTIME_DIR']}/agent-sessions/{pid}/sid"
+    path = f"{os.environ['XDG_RUNTIME_DIR']}/agent-sessions/{pid}/id"
     with contextlib.suppress(OSError), open(path) as f:
         return f.read().strip()
     return ""

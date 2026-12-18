@@ -224,7 +224,7 @@ in
           - If you need tools that are not available on the system, you SHOULD use `nix run nixpkgs#package_name -- arg1 ...`.
           - Don't run `find` and similar commands on paths like `/` or `/nix/store` -- those are huge.
           - nixpkgs search: `nh search $PACKAGE_NAME`; prefer this over `nix search`, which is slower
-          - The hosts' GPUs and CPUs are shared with other agents' long-running jobs (`${sharedDir}/jobs`): you MUST NOT start a GPU or CPU-heavy run that the user hasn't asked for -- a question ("would it be worth it?") is not a request -- and before one, you SHOULD check that nothing else is running (e.g. `/sys/class/drm/card*/device/gpu_busy_percent`).
+          - The hosts' GPUs and CPUs are shared with other sessions' long-running jobs (`${sharedDir}/jobs`): you MUST NOT start a GPU or CPU-heavy run that the user hasn't asked for -- a question ("would it be worth it?") is not a request -- and before one, you SHOULD check that nothing else is running (e.g. `/sys/class/drm/card*/device/gpu_busy_percent`).
           - If user asks you to send something over Telegram, `tgfy` command is implied; it is also for anything the user wants to keep or receive in Telegram, e.g. files or reports. Usage: `echo 'text message' | tgfy file1.txt file2.png`. Attachments are optional.
         '';
         claude = ''

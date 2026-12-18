@@ -20,7 +20,7 @@ exercised end to end in a sandbox, without a switch:
   handler with `RELAY_PID`, `RELAY_CALLER` and `RELAY_CWD`.
 - A fake session in pane N: `env ZELLIJ_SESSION_NAME=s ZELLIJ_PANE_ID=N bash
   -c 'cd DIR && exec -a agent-sandbox:claude python3 -c "import time;
-  time.sleep(600)"'`, with `$XDG_RUNTIME_DIR/agent-sessions/PID/{inbox/,id}`
+  time.sleep(600)"'`, with `$XDG_RUNTIME_DIR/agent-sessions/PID/{inbox/,session}`
   under a scratch `XDG_RUNTIME_DIR`. Not `sleep`: coreutils is multicall,
   and dies on the fake argv0. The sandbox's own pid 1 matches the probe
   too, with the real cwd: keep the fakes in scratch directories, and create
