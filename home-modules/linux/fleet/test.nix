@@ -74,9 +74,20 @@ pkgs.testers.runNixOSTest {
       users.users.${user}.isNormalUser = true;
     };
     a = daemonHost;
-    b = daemonHost;
+    # it suspends, which neither virtio-fs nor 9p supports, so it shares no
+    # directory with the host, the store included; home-manager's activation
+    # writes to the store
+    b = {
+      imports = [ daemonHost ];
+      virtualisation = {
+        useNixStoreImage = true;
+        writableStore = true;
+        sharedDirectories = lib.mkForce { };
+      };
+    };
   };
   testScript = ''
+    import datetime
     import json
 
     hub = ${builtins.replaceStrings [ "-" ] [ "_" ] inputs.self.consts.fleet.host}
@@ -121,13 +132,6 @@ pkgs.testers.runNixOSTest {
         user_unit(b, "start", "fleet")
         b.wait_until_succeeds("grep -q queued /tmp/echo-a", timeout=30)
 
-    with subtest("a host that suspends is offline at once"):
-        b.succeed("systemd-inhibit --list --no-pager | grep -q fleet")
-        fleet(b, "pretend-sleep")
-        a.wait_until_succeeds("! su ${user} -c 'XDG_RUNTIME_DIR=/run/user/1000 fleet get fleet/online' | grep -q '\"b\":{'", timeout=3)
-        fleet(b, "pretend-sleep --end")
-        a.wait_until_succeeds("su ${user} -c 'XDG_RUNTIME_DIR=/run/user/1000 fleet get fleet/online' | grep -q '\"b\":{'", timeout=30)
-
     with subtest("the active host follows presence"):
         rc, out = fleet(b, "active")
         assert out.strip() == "", out
@@ -150,5 +154,14 @@ pkgs.testers.runNixOSTest {
         assert sections["a"]["offline"] is False, sections["a"]
         assert {"text": "active", "style": "primary"} in sections["a"]["cells"], sections["a"]
         assert sections["${inputs.self.consts.fleet.host}"]["offline"] is True, sections
+
+    # last: the guest hangs while it resumes its devices, so b stays suspended
+    # until it's killed
+    with subtest("a host that suspends is offline at once"):
+        b.succeed("systemd-inhibit --list --no-pager | grep -q fleet")
+        b.succeed("systemctl suspend")
+        a.wait_until_succeeds("! su ${user} -c 'XDG_RUNTIME_DIR=/run/user/1000 fleet get fleet/online' | grep -q '\"b\":{'", timeout=3)
+        retry(lambda _: "suspended" in b.send_monitor_command("info status"), timeout=datetime.timedelta(seconds=30))
+        b.crash()
   '';
 }

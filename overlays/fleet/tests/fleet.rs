@@ -1,9 +1,13 @@
 //! a hub and several daemons in-process, over localhost, driven through the
-//! `fleet` binary; with the timings shrunk, so that a tick is 100 ms
+//! `fleet` binary; with the timings shrunk, so that a tick is 100 ms; the
+//! suspend's daemon runs in a process of its own, with a mock logind on a bus
+//! of its own (dbus-daemon)
 
 use std::collections::BTreeMap;
 use std::future::Future;
+use std::io::Read;
 use std::net::SocketAddr;
+use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -90,9 +94,11 @@ impl Fleet {
         }
     }
 
-    /// a daemon of `host`, with the publishers and handlers in `extra`
-    async fn daemon(&self, host: &str, hub: SocketAddr, extra: Value) -> Daemon {
+    /// a daemon's config, with the publishers and handlers in `extra`; clears
+    /// the socket of the one before
+    fn config(&self, host: &str, hub: SocketAddr, extra: Value) -> Value {
         let dir = self.dir(host);
+        std::fs::remove_file(dir.join("fleet.sock")).ok();
         let mut config = json!({
             "host": host,
             "hub": hub.to_string(),
@@ -105,23 +111,142 @@ impl Fleet {
                 "backoff_max_ms": 200, "handler_timeout_ms": 3000,
             },
         });
+        let Value::Object(extra) = extra else {
+            panic!("extra isn't an object: {extra}")
+        };
+        config.as_object_mut().unwrap().extend(extra);
         config
-            .as_object_mut()
-            .unwrap()
-            .extend(extra.as_object().unwrap().clone());
-        let config: Config = serde_json::from_value(config).unwrap();
-        let socket = dir.join("fleet.sock");
-        std::fs::remove_file(&socket).ok();
+    }
+
+    /// a daemon of `host`, with the publishers and handlers in `extra`
+    async fn daemon(&self, host: &str, hub: SocketAddr, extra: Value) -> Daemon {
+        let config: Config = serde_json::from_value(self.config(host, hub, extra)).unwrap();
         let task = tokio::spawn(async move {
             fleet::daemon::run(config).await.unwrap();
         });
+        self.started(host, Box::new(AbortOnDrop(task))).await
+    }
+
+    /// a daemon of `host` in a process of its own, whose system bus is `bus`
+    async fn daemon_with_logind(&self, host: &str, hub: SocketAddr, bus: &str) -> Daemon {
+        let path = self.dir(host).join("config.json");
+        let config = self.config(host, hub, json!({"logind": true}));
+        std::fs::write(&path, config.to_string()).unwrap();
+        let child = Command::new(env!("CARGO_BIN_EXE_fleet"))
+            .args(["daemon", "--config"])
+            .arg(&path)
+            .env("DBUS_SYSTEM_BUS_ADDRESS", bus)
+            .kill_on_drop(true)
+            .spawn()
+            .unwrap();
+        self.started(host, Box::new(child)).await
+    }
+
+    async fn started(&self, host: &str, guard: Box<dyn Send + Sync>) -> Daemon {
         let d = Daemon {
-            socket,
-            dir,
-            _task: AbortOnDrop(task),
+            socket: self.dir(host).join("fleet.sock"),
+            dir: self.dir(host),
+            _guard: guard,
         };
         eventually("the socket", || async { d.socket.exists() }).await;
         d
+    }
+}
+
+/// a bus of its own, with a logind on it that hands out inhibitors, and
+/// announces suspends when told to
+struct Logind {
+    address: String,
+    conn: zbus::Connection,
+    inhibitors: Inhibitors,
+    _bus: tokio::process::Child,
+}
+
+/// the arguments of each inhibitor's call, and our end of its fd
+type Inhibitors = Arc<Mutex<Vec<([String; 4], UnixStream)>>>;
+
+struct Manager(Inhibitors);
+
+#[zbus::interface(name = "org.freedesktop.login1.Manager")]
+impl Manager {
+    fn inhibit(&self, what: &str, who: &str, why: &str, mode: &str) -> zbus::zvariant::OwnedFd {
+        let (ours, theirs) = UnixStream::pair().unwrap();
+        ours.set_nonblocking(true).unwrap();
+        self.0
+            .lock()
+            .unwrap()
+            .push(([what, who, why, mode].map(str::to_owned), ours));
+        std::os::fd::OwnedFd::from(theirs).into()
+    }
+}
+
+impl Logind {
+    async fn start(dir: &Path) -> Self {
+        let socket = dir.join("bus");
+        let config = dir.join("bus.conf");
+        std::fs::write(
+            &config,
+            format!(
+                r#"<busconfig>
+  <listen>unix:path={}</listen>
+  <auth>EXTERNAL</auth>
+  <policy context="default">
+    <allow send_destination="*" eavesdrop="true"/>
+    <allow eavesdrop="true"/>
+    <allow own="*"/>
+  </policy>
+</busconfig>"#,
+                socket.display()
+            ),
+        )
+        .unwrap();
+        let bus = Command::new("dbus-daemon")
+            .arg("--nofork")
+            .arg(format!("--config-file={}", config.display()))
+            .kill_on_drop(true)
+            .spawn()
+            .expect("dbus-daemon on PATH");
+        eventually("the bus", || async { socket.exists() }).await;
+        let address = format!("unix:path={}", socket.display());
+        let inhibitors = Inhibitors::default();
+        let conn = zbus::connection::Builder::address(address.as_str())
+            .unwrap()
+            .name("org.freedesktop.login1")
+            .unwrap()
+            .serve_at("/org/freedesktop/login1", Manager(inhibitors.clone()))
+            .unwrap()
+            .build()
+            .await
+            .unwrap();
+        Self {
+            address,
+            conn,
+            inhibitors,
+            _bus: bus,
+        }
+    }
+
+    async fn prepare_for_sleep(&self, start: bool) {
+        self.conn
+            .emit_signal(
+                None::<&str>,
+                "/org/freedesktop/login1",
+                "org.freedesktop.login1.Manager",
+                "PrepareForSleep",
+                &(start,),
+            )
+            .await
+            .unwrap();
+    }
+
+    /// whether each inhibitor handed out is still held, i.e. its fd open
+    fn held(&self) -> Vec<bool> {
+        self.inhibitors
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|(_, ours)| !matches!((&*ours).read(&mut [0]), Ok(0)))
+            .collect()
     }
 }
 
@@ -133,7 +258,8 @@ struct Hub {
 struct Daemon {
     socket: PathBuf,
     dir: PathBuf,
-    _task: AbortOnDrop<()>,
+    /// the daemon's task, or its process
+    _guard: Box<dyn Send + Sync>,
 }
 
 struct Out {
@@ -780,12 +906,19 @@ async fn resume_within_and_past_the_ring() {
 async fn a_suspend_says_bye() {
     let f = Fleet::new(&["a", "b"]);
     let hub = f.hub(tuning()).await;
-    let a = f.daemon("a", hub.addr, json!({})).await;
+    let logind = Logind::start(f.dir.path()).await;
+    let a = f.daemon_with_logind("a", hub.addr, &logind.address).await;
     let b = f.daemon("b", hub.addr, json!({})).await;
     eventually("online", || async { b.online().await == ["a", "b"] }).await;
+    // a delay inhibitor, taken once it follows the signal
+    eventually("the inhibitor", || async { logind.held() == [true] }).await;
+    assert_eq!(
+        logind.inhibitors.lock().unwrap()[0].0,
+        ["sleep", "fleet", "goes offline before a suspend", "delay"]
+    );
     // set just before the suspend, still pending: it goes with the bye
     a.set("last", &json!(1)).await;
-    a.ok(&["pretend-sleep"], "").await;
+    logind.prepare_for_sleep(true).await;
     let started = Instant::now();
     eventually("a offline", || async { b.online().await == ["b"] }).await;
     assert!(
@@ -794,12 +927,21 @@ async fn a_suspend_says_bye() {
         started.elapsed()
     );
     assert_eq!(b.value("a/last").await, json!(1));
-    // and stays so until the resume
+    // released, so that logind suspends without waiting out its delay
+    eventually("the inhibitor released", || async {
+        logind.held() == [false]
+    })
+    .await;
+    // and stays offline until the resume
     sleep(DROP).await;
     assert_eq!(a.status().await["connected"], json!(false));
     assert_eq!(b.online().await, ["b"]);
-    a.ok(&["pretend-sleep", "--end"], "").await;
+    logind.prepare_for_sleep(false).await;
     eventually("a back", || async { b.online().await == ["a", "b"] }).await;
+    eventually("the inhibitor taken again", || async {
+        logind.held() == [false, true]
+    })
+    .await;
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

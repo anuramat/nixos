@@ -98,7 +98,8 @@ decoded traffic.
   framing, the signatures
 - `src/state.rs`: ownership and the active host
 - `tests/fleet.rs`: a hub and daemons in-process over localhost, with a
-  counting proxy for the wire's cost
+  counting proxy for the wire's cost, and a mock logind on a bus of its own
+  (`dbus-daemon` on `PATH`) for the suspend
 
 ## Development
 

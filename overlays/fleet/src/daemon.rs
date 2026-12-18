@@ -344,10 +344,6 @@ impl Daemon {
                     });
                 }
             }
-            Request::Sleep { start } => {
-                self.sleep(start, oneshot::channel().0);
-                out.send(ok()).ok();
-            }
         }
     }
 

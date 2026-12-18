@@ -16,6 +16,8 @@ final: _prev: {
       ];
     };
     cargoLock.lockFile = ./Cargo.lock;
+    # the tests' mock logind is on a bus of its own
+    nativeCheckInputs = [ final.dbus ];
     meta.mainProgram = "fleet";
   };
 }

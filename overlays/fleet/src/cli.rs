@@ -88,12 +88,6 @@ pub enum Cmd {
         #[arg(long)]
         debug: bool,
     },
-    /// acts as if a suspend started, or, with --end, ended; for the tests
-    #[command(hide = true)]
-    PretendSleep {
-        #[arg(long)]
-        end: bool,
-    },
 }
 
 /// runs the command, returning the exit status
@@ -205,7 +199,6 @@ async fn client(cmd: Cmd) -> anyhow::Result<u8> {
             Request::Status { debug },
             if debug { Answer::Stream } else { Answer::Line },
         ),
-        Cmd::PretendSleep { end } => (Request::Sleep { start: !end }, Answer::Ok),
         Cmd::Hub { .. } | Cmd::Daemon { .. } => unreachable!("not a client"),
     };
     let (mut lines, _w) = connect(&req).await?;

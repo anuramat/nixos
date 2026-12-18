@@ -36,9 +36,6 @@ pub enum Request {
     Active,
     /// the connection's state, then, with `debug`, the traffic
     Status { debug: bool },
-    /// pretends a suspend (`start`) or a resume, as logind announces them;
-    /// for the tests
-    Sleep { start: bool },
 }
 
 /// the default ttl of a message type, in seconds
