@@ -40,6 +40,10 @@ let
             [ "$title" = "$(cat "$dir/title" 2>/dev/null)" ] || { mkdir -p "$dir" && printf '%s\n' "$title" >"$dir/title"; }
             # zellij takes up to 192 bytes
             printf '\033]7501;state=idle:id=title:title=%s\033\\' "$(printf '%s' "$title" | jq -Rrj '.[:48] | @base64')" >/proc/$PPID/fd/1
+          else
+            # e.g. `/rename auto` before the hook's first title: a stale
+            # /rename title would keep the hook from making one
+            rm -f "$dir/title"
           fi
 
           starship module directory
