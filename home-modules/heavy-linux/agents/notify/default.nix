@@ -20,6 +20,9 @@ let
       libnotify
     ];
     text = ''
+      # none from the sessions in the tab `spawned`, which other agents
+      # started, see ../sessions
+      ! ${lib.getExe config.lib.agents.sessions.spawned} "$RELAY_PID" || exit 0
       die() {
         echo "notify: $*" >&2
         exit 1

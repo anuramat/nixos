@@ -2,7 +2,6 @@
 # logs the call, runs the handler on the caller's stdio, stops it once the
 # caller hangs up, and passes its exit status back
 import contextlib
-import hashlib
 import os
 import select
 import socket
@@ -30,11 +29,11 @@ def caller(pid):
 
 
 def session(pid):
-    # the id of the session in that sandbox, if it has one, see ../sessions
-    path = f"{os.environ['XDG_RUNTIME_DIR']}/agent-sessions/{pid}/id"
-    with contextlib.suppress(OSError), open(path, "rb") as f:
-        if own := f.read():
-            return hashlib.sha256(own).hexdigest()[:4]
+    # the id of the session in that sandbox, as it was told it, if it has one,
+    # see ../sessions
+    path = f"{os.environ['XDG_RUNTIME_DIR']}/agent-sessions/{pid}/sid"
+    with contextlib.suppress(OSError), open(path) as f:
+        return f.read().strip()
     return ""
 
 
