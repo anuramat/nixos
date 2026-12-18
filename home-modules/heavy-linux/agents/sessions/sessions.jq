@@ -7,8 +7,9 @@ def project: sub("/+$"; "") | sub(".*/"; "");
 # (the sha256 of the agent's own session id, null without one), `name` (the
 # wrapper), `cwd`, `project`, `pane` (its zellij SESSION:PANE), `lock` (`lock`
 # if it holds the lock of its directory, and empty otherwise), `context`
-# (context window usage) and `title` (the saved Codex thread name, if
-# available)
+# (context window usage), `title` (the saved Codex thread name, if
+# available) and `activity` (what Codex says it's doing in the current turn,
+# see ../frontends/codex.nix)
 def sessions:
   map(((.[7] | fromjson?) // {}) as $metadata | {
     pid: .[0],
@@ -19,6 +20,7 @@ def sessions:
     pane: "\(.[4]):\(.[5])",
     lock: .[6],
     title: $metadata.title,
+    activity: $metadata.activity,
     context: ($metadata.context_window | if . then {total_input_tokens, context_window_size} end)
   });
 
@@ -50,15 +52,17 @@ def matching($id):
 
 # the sessions, each with `status` and `tasks`, the reports of the program in
 # its pane on itself and on its tasks (subagents, background commands), and
-# `title`, which Claude reports with the id `title` (see ../frontends/claude.nix).
+# `title`, which Claude reports with the id `title` (see ../frontends/claude.nix);
+# a status without a message takes the session's `activity` as one.
 # $zellij is what home-modules/linux/fleet publishes.
 def reports($zellij):
   ($zellij | map({key: .name, value: .panes}) | from_entries) as $panes
   | map((.pane | capture("^(?<s>.*):(?<p>[^:]*)$")) as $at
     | ($panes[$at.s][$at.p] // []) as $r
+    | .activity as $activity
     | . + {
       # the report on the program as a whole has no id, unlike the ones on its tasks
-      status: ($r | map(select(.id | not)) | first),
+      status: ($r | map(select(.id | not)) | first | if . and $activity then .msg //= $activity end),
       tasks: ($r | map(select(.id and .id != "title"))),
       title: (($r | map(select(.id == "title")) | first | .title) // .title)
     });

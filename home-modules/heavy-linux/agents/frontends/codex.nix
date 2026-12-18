@@ -14,8 +14,10 @@ let
   notify = agents.notifyHooks "codex" { inherit dir; };
 
   # Codex sends the animated title to the pane (OSC 0) and its state via
-  # OSC 7501. Use the saved thread name and token count for the picker and
-  # fleet monitor. The session hook supplies the thread id.
+  # OSC 7501. Use the saved thread name, token count and activity (the header
+  # of the latest reasoning summary in the current turn, which codex's status
+  # line shows while it works, and claude reports as its message) for the
+  # picker and fleet monitor. The session hook supplies the thread id.
   sessionMetadata = pkgs.writeShellScript "codex-session-metadata" ''
     id=$(cat "$1/session" 2>/dev/null)
     [[ $id =~ ^[0-9a-f-]{36}$ ]] || exit 0
@@ -23,7 +25,7 @@ let
     title=$(tac "$codex_home/session_index.jsonl" 2>/dev/null | jq -cnR --arg id "$id" '
       first(inputs | fromjson? | select(.id == $id) | .thread_name) | select(length > 0)')
 
-    context=null
+    context=null activity=null
     if [ -r "$codex_home/state_5.sqlite" ]; then
       rollout=$(${lib.getExe pkgs.sqlite} -readonly "$codex_home/state_5.sqlite" \
         "SELECT rollout_path FROM threads WHERE id = '$id';")
@@ -33,10 +35,15 @@ let
             | select(.type == "event_msg" and .payload.type == "token_count")
             | .payload.info | select(.model_context_window)
             | {total_input_tokens: .last_token_usage.input_tokens, context_window_size: .model_context_window})')
+        # none once the turn has ended, or before its first summary
+        activity=$(tac "$rollout" | jq -cnR '
+          first(inputs | select(test("\"type\":\"(reasoning|task_started|task_complete|turn_aborted)\"")) | fromjson? | .payload
+            | select(.type == "reasoning" and (.summary | length > 0) or (.type | IN("task_started", "task_complete", "turn_aborted"))))
+          | select(.type == "reasoning") | .summary[-1].text | split("\n")[0] | ltrimstr("**") | rtrimstr("**")')
       fi
     fi
-    jq -cn --argjson title "''${title:-null}" --argjson context "''${context:-null}" \
-      '{title: $title, context_window: $context}'
+    jq -cn --argjson title "''${title:-null}" --argjson context "''${context:-null}" --argjson activity "''${activity:-null}" \
+      '{title: $title, context_window: $context, activity: $activity}'
   '';
 
   # merged into config.toml, which keeps what codex writes there, e.g. the
