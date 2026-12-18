@@ -10,7 +10,7 @@
 # `err` (the last fetch's error) and `offline` (the host isn't connected to
 # the hub, which greys out the section):
 #   NODE = { cells: [CELL], children: [NODE], key? }
-#   CELL = { text, style?, width? } | { since } | { until }
+#   CELL = { text, style?, width?, since? } | { since } | { until }
 # a section's cells go to its header, after its name, and each child is a row,
 # followed by its own children, indented; the widget can fold a node that has
 # children, and remembers it by the node's `key`, by default its first cell's
@@ -18,11 +18,12 @@
 # color role (default on_surface), `width` the length in characters that
 # `text` is wrapped at, unless it's the row's last cell, which is wrapped at
 # the end of the row; `since` and `until` are seconds since the epoch,
-# rendered relative to now
+# rendered relative to now, a `since` in place of the `{}` in its cell's
+# `text`, if it has one
 # the color roles, by their meaning in the monitor:
 #   primary             title: section names, the projects with sessions
-#                       that are working or blocked, the active host
-#   outline             muted: metadata (times, battery, groups, presence)
+#                       that are working or blocked
+#   outline             muted: metadata (times, battery, groups)
 #                       and inactive states (offline hosts' sections)
 #   on_surface_variant  secondary: descriptions and side details
 #   on_surface          body: plain cells
@@ -122,7 +123,7 @@ let
               |> builtins.toJSON
               |> lib.escapeShellArg
             } \
-            --arg active "$(fleet active)" --arg cut "$cut" --arg uc3 ${inputs.self.consts.uc3.hub.host}
+            --arg cut "$cut" --arg uc3 ${inputs.self.consts.uc3.hub.host}
         }
         color=
         [ ! -t 1 ] || color=color

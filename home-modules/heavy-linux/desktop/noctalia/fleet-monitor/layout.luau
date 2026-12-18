@@ -43,9 +43,14 @@ local function block(text, n, pad)
   return table.concat(lines, "\n")
 end
 
--- the text of a cell and its color: the time since, or the time left until (or how long it's overdue), or text
+-- the text of a cell and its color: the time since (in place of the `{}` in its text, if it has one), or the time
+-- left until (or how long it's overdue), or text
 local function cellText(c, now)
-  if c.since then return duration(now - c.since), "outline" end
+  if c.since then
+    local d = duration(now - c.since)
+    if c.text then return (c.text:gsub("{}", d)), c.style or "on_surface" end
+    return d, "outline"
+  end
   if c["until"] then
     local left = c["until"] - now
     if left >= 0 then return eta(left), "outline" end

@@ -179,7 +179,6 @@ pkgs.testers.runNixOSTest {
         sections = {s["name"]: s for s in json.loads(out)}
         assert set(sections) == {"a", "b", "${inputs.self.consts.fleet.host}", "uc3", "tokens"}, sections
         assert sections["a"]["offline"] is False, sections["a"]
-        assert {"text": "active", "style": "primary"} in sections["a"]["cells"], sections["a"]
         assert sections["${inputs.self.consts.fleet.host}"]["offline"] is True, sections
 
     # last: the guest hangs while it resumes its devices, so b stays suspended
