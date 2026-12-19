@@ -71,21 +71,24 @@ let
   };
 
   # claude titles a session once, from its first prompt; this hook, for
-  # UserPromptSubmit, has haiku title it again with every prompt, from the
-  # user's last ones; a prompt doesn't wait for that: its title is made in
-  # the background, and appended to `titles`, in the session's directory
-  # next to its transcript, which the status line takes it from; claude only
-  # takes a title from a hook's output, so it gets the session's title with
-  # the next prompt; after a /rename, which stays until `/rename auto`,
-  # /clear or /branch, the session's title isn't one of `titles`, and the
-  # hook does nothing: a session that these start has a title already, the
-  # one of the session that /clear cleared, or the one that claude gives a
-  # fork, which this hook, for SessionStart too, puts in `titles`
+  # UserPromptSubmit and Stop, has it titled again whenever it has got new
+  # requests (see ./title.nix): the user's prompts, with this one, which may
+  # not be in the transcript yet, the user's answers to its questions, and
+  # the messages from other sessions, whether they woke it (a task
+  # notification, queued if it was busy) or came with a hook, at the end of a
+  # turn too; a prompt doesn't wait for that: its title is made in the
+  # background, and appended to `titles`, in the session's directory next to
+  # its transcript, which the status line takes it from; claude only takes a
+  # title from a hook's output, so it gets the session's title with the next
+  # prompt; after a /rename, which stays until `/rename auto`, /clear or
+  # /branch, the session's title isn't one of `titles`, and the hook does
+  # nothing: a session that these start has a title already, the one of the
+  # session that /clear cleared, or the one that claude gives a fork, which
+  # this hook, for SessionStart too, puts in `titles`
   title = pkgs.writeShellApplication {
     name = "claude-title";
     runtimeInputs = with pkgs; [
       coreutils
-      gawk
       gnugrep
       jq
     ];
@@ -93,11 +96,12 @@ let
       # `claude -p` runs its prompt through the hooks too
       [ "''${CLAUDE_CODE_ENTRYPOINT-}" = cli ] || exit 0
       hook=$(cat)
+      event=$(jq -r .hook_event_name <<<"$hook")
       transcript=$(jq -r .transcript_path <<<"$hook")
       dir=''${transcript%.jsonl}
       titles=$dir/titles
       mkdir -p "$dir"
-      if [ "$(jq -r .hook_event_name <<<"$hook")" = SessionStart ]; then
+      if [ "$event" = SessionStart ]; then
         # the hook's input has the session's title only if it was set
         current=$(jq -r '.session_title // empty' <<<"$hook")
         [ -z "$current" ] || printf '%s\n' "$current" >"$titles"
@@ -105,25 +109,26 @@ let
       fi
       if [ -s "$dir/title" ]; then
         grep -qxFf "$dir/title" "$titles" || exit 0
-        jq -R '{hookSpecificOutput: {hookEventName: "UserPromptSubmit", sessionTitle: .}}' "$dir/title"
+        [ "$event" != UserPromptSubmit ] ||
+          jq -R '{hookSpecificOutput: {hookEventName: "UserPromptSubmit", sessionTitle: .}}' "$dir/title"
       fi
-      system='You name the sessions of a coding agent. The user message holds the prompts that a user sent to the agent in one session, oldest first, each in <prompt> tags. Reply with a title that says what the session is about now, in 2 to 6 words, like "Fix flaky darktable benchmark": if the subject has changed, name only the latest one; a short reply or a side question does not change it. Reply with the title only, on one line, without quotes, a colon or a period.'
       # claude waits for whatever holds the hook's output
       (
-        # claude adds what it finds in its directory, like the state of a git
-        # repo, to the request, which makes for worse titles
-        cd /
-        # the user's last prompts, with this one, which may not be in the
-        # transcript yet; without settings, so without hooks, and without
-        # tools, which take up most of a request
-        { grep -hsF '"origin":{"kind":"human"}' "$transcript" || :; } |
-          jq -rs --arg prompt "$(jq -r .prompt <<<"$hook")" '
-            map(select(.type == "user" and .origin.kind == "human").message.content | strings) - [$prompt] + [$prompt]
-            | .[-10:][] | "<prompt>\(.[:1000])</prompt>"' |
-          ${lib.getExe pkgs.claude-code} -p --model haiku --no-session-persistence --setting-sources "" --tools "" \
-            --system-prompt "$system" |
-          # the first line with a word, trimmed
-          awk 'NF { $1 = $1; print; exit }' >>"$titles"
+        { grep -hsF -e '"origin":{"kind":"' -e '"hook_additional_context"' -e '"hook_blocking_error"' \
+          -e '"toolUseResult":{"questions"' "$transcript" || :; } |
+          jq -s --arg prompt "$(jq -r '.prompt // empty' <<<"$hook")" '${agents.title.jq}
+            map(if .attachment.type == "hook_additional_context" then .attachment.content[] | delivered
+              # the reason that a Stop hook gave to go on
+              elif .attachment.type == "hook_blocking_error" then .attachment.blockingError.blockingError | strings | delivered
+              # the answers to AskUserQuestion, with the questions
+              elif .toolUseResult.answers then .toolUseResult as $r | $r.answers | to_entries[]
+                | [.key, "Answer: \(.value)", ($r.annotations[.key].notes | strings | "Note: \(.)")] | join("\n")
+              # a prompt, or one queued while claude was busy
+              elif (.origin // .attachment.origin).kind | IN("human", "task-notification")
+              then .message.content // .attachment.prompt | strings | prompt
+              else empty end)
+            + [$prompt | select(. != "") | prompt]' |
+          ${lib.getExe agents.title.script} "$dir"
       ) </dev/null &>/dev/null &
     '';
   };
@@ -144,6 +149,7 @@ let
     Stop = [
       notify.stop
       agents.sessions.waiter
+      titleHook
     ];
     PreToolUse = [
       (

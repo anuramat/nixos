@@ -7,7 +7,7 @@ def project: sub("/+$"; "") | sub(".*/"; "");
 # (the sha256 of the agent's own session id, null without one), `name` (the
 # wrapper), `cwd`, `project`, `pane` (its zellij SESSION:PANE), `lock` (`lock`
 # if it holds the lock of its directory, and empty otherwise), `context`
-# (context window usage), `title` (the saved Codex thread name, if
+# (context window usage), `title` (the Codex session's title, if
 # available) and `activity` (what Codex says it's doing in the current turn,
 # see ../frontends/codex.nix)
 def sessions:

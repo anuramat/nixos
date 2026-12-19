@@ -184,13 +184,16 @@ only meaningful on top of `base`.
   it; it is released at the end of the holder's turn, and taken away only from
   a holder that reports being idle to its zellij pane; hence the sandbox
   wrappers refuse to start in a terminal outside zellij.
-- Claude titles a session once, so a `UserPromptSubmit` hook
-  (`agents/frontends/claude.nix`) has haiku title it again with every prompt,
-  in the background, and a `/rename` stops it until `/rename auto`, `/clear`
-  or `/branch`. Claude takes a title only from a hook's output, so its own is a
-  prompt behind; the status line picks the session's title, writes it to a
-  file next to the transcript for every other reader, and reports it to the
-  zellij pane (OSC 7501), whose frame shows it (a patch in `overlays/`).
+- Claude and Codex title a session once, so their `UserPromptSubmit` and
+  `Stop` hooks (`agents/frontends/{claude,codex}.nix`) have haiku title it
+  again (`agents/frontends/title.nix`), in the background, whenever it has
+  got new requests: the user's prompts and the `<agent-message>`s from other
+  sessions, not the other notifications; a `/rename` stops it (in Claude until
+  `/rename auto`, `/clear` or `/branch`). Claude takes a title only from a
+  hook's output, so its own is a prompt behind; its status line picks the
+  session's title, writes it to a file next to the transcript for every other
+  reader, and reports it to the zellij pane (OSC 7501), whose frame shows it
+  (a patch in `overlays/`); Codex's hook reports it itself.
 - The Codex wrappers intentionally pass dangerous approval/sandbox flags to the
   wrapped tool, while the wrapper itself uses bubblewrap. Distinguish Codex's
   own sandbox from this outer wrapper.

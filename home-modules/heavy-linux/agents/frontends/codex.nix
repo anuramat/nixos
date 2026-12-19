@@ -13,8 +13,73 @@ let
   dir = ''"$(printf '%s' "$hook" | jq -r .cwd)"'';
   notify = agents.notifyHooks "codex" { inherit dir; };
 
+  # codex names a thread once, from its first prompt, and only /rename, from
+  # within, renames it; this hook, for UserPromptSubmit and Stop, has the
+  # session titled again like ./claude.nix does (see ./title.nix), from the
+  # user's prompts, with this one, which may not be in the rollout yet, and
+  # the messages from other sessions, whether they came as a prompt (`codex
+  # queue`) or with a hook, in `titles`, in $CODEX_HOME/titles/THREAD, unless
+  # the thread was renamed; it reports the session's title to the zellij pane
+  # (OSC 7501, see statusLine in ./claude.nix), which shows it over the one
+  # that codex sets, from the thread's name, through codex's stdout: the
+  # hooks' parent is codex itself, as its app server isn't a daemon
+  # (`features.daemon_auto_start`)
+  title = pkgs.writeShellApplication {
+    name = "codex-title";
+    runtimeInputs = with pkgs; [
+      coreutils
+      gnugrep
+      jq
+    ];
+    text = ''
+      hook=$(cat)
+      id=$(jq -r .session_id <<<"$hook")
+      dir=$CODEX_HOME/titles/$id
+      mkdir -p "$dir"
+      # codex's terminal
+      exec 3>"/proc/$PPID/fd/1"
+      report() {
+        # zellij takes up to 192 bytes
+        printf '\033]7501;state=idle:id=title:title=%s\033\134' "$(printf '%s' "$1" | jq -Rrj '.[:48] | @base64')" >&3
+      }
+      current=$(${lib.getExe sessionTitle} "$id")
+      [ -z "$current" ] || report "$current"
+      # renamed
+      [ "$({ grep -sF "\"$id\"" "$CODEX_HOME/session_index.jsonl" || :; } | wc -l)" -le 1 ] || exit 0
+      # codex waits for whatever holds the hook's output
+      (
+        { grep -hsF -e '"UserMessage"' -e '"role":"developer"' "$(jq -r .transcript_path <<<"$hook")" || :; } |
+          jq -s --arg prompt "$(jq -r '.prompt // empty' <<<"$hook")" '${agents.title.jq}
+            map(if .payload.item.type == "UserMessage" then .payload.item.content[] | select(.type == "text").text | prompt
+              elif .payload.type == "message" and .payload.role == "developer" then .payload.content[].text // empty | delivered
+              else empty end)
+            + [$prompt | select(. != "") | prompt]' |
+          ${lib.getExe agents.title.script} "$dir" |
+          while read -r t; do report "$t"; done
+      ) </dev/null &>/dev/null &
+    '';
+  };
+
+  # `codex-session-title THREAD`: the session's title: the name that its
+  # thread was renamed to, else the hook's last title, else the thread's name
+  sessionTitle = pkgs.writeShellApplication {
+    name = "codex-session-title";
+    runtimeInputs = with pkgs; [
+      coreutils
+      gnugrep
+      jq
+    ];
+    text = ''
+      # codex writes the index once it has named a thread
+      { grep -sF "\"$1\"" "$CODEX_HOME/session_index.jsonl" || :; } |
+        jq -rnR --arg id "$1" --arg titled "$(tail -n 1 "$CODEX_HOME/titles/$1/titles" 2>/dev/null)" '
+          [inputs | fromjson? | select(.id == $id) | .thread_name] | if length > 1 or $titled == "" then last else $titled end
+          | strings | select(length > 0)'
+    '';
+  };
+
   # Codex sends the animated title to the pane (OSC 0) and its state via
-  # OSC 7501. Use the saved thread name, token count and activity (the header
+  # OSC 7501. Use the session's title, token count and activity (the header
   # of the latest reasoning summary in the current turn, which codex's status
   # line shows while it works, and claude reports as its message) for the
   # picker and fleet monitor. The session hook supplies the thread id.
@@ -22,8 +87,7 @@ let
     id=$(cat "$1/session" 2>/dev/null)
     [[ $id =~ ^[0-9a-f-]{36}$ ]] || exit 0
     codex_home=${lib.escapeShellArg codexHome}
-    title=$(tac "$codex_home/session_index.jsonl" 2>/dev/null | jq -cnR --arg id "$id" '
-      first(inputs | fromjson? | select(.id == $id) | .thread_name) | select(length > 0)')
+    title=$(CODEX_HOME=$codex_home ${lib.getExe sessionTitle} "$id" | jq -R .)
 
     context=null activity=null
     if [ -r "$codex_home/state_5.sqlite" ]; then
@@ -46,12 +110,23 @@ let
       '{title: $title, context_window: $context, activity: $activity}'
   '';
 
+  titleHook.hooks = [
+    {
+      command = lib.getExe title;
+      type = "command";
+    }
+  ];
+
   # merged into config.toml, which keeps what codex writes there, e.g. the
   # notices it has shown
   codexCfg = {
     hooks = agents.sessions.withHooks {
+      UserPromptSubmit = [ titleHook ];
       # also runs before the plan mode prompt
-      Stop = [ notify.stop ];
+      Stop = [
+        notify.stop
+        titleHook
+      ];
       PreToolUse = [
         (notify.ask ".tool_input.questions[0].question" // { matcher = "^request_user_input"; })
       ];
