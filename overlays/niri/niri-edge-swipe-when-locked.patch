@@ -242,7 +242,7 @@ index d26dc16..5d6d4b1 100644
                      top: None,
                      left: None,
 diff --git a/src/input/mod.rs b/src/input/mod.rs
-index 599ed70..3935b7b 100644
+index 90518d0..4be9386 100644
 --- a/src/input/mod.rs
 +++ b/src/input/mod.rs
 @@ -8,7 +8,7 @@ use calloop::timer::{TimeoutAction, Timer};
@@ -254,7 +254,7 @@ index 599ed70..3935b7b 100644
  };
  use niri_ipc::LayoutSwitchTarget;
  use smithay::backend::input::{
-@@ -4712,7 +4712,7 @@ impl State {
+@@ -4771,7 +4771,7 @@ impl State {
                  } else {
                      let action = touchscreen_edge_swipe_action(&self.niri.config.borrow(), zone);
  
@@ -263,7 +263,7 @@ index 599ed70..3935b7b 100644
                          if self.niri.config.borrow().gestures.debug_log {
                              info!(
                                  "gesture-debug: edge-swipe trigger zone={zone:?} action={action:?}"
-@@ -4721,7 +4721,7 @@ impl State {
+@@ -4780,7 +4780,7 @@ impl State {
  
                          // do_action() cancels active touches, releasing any grabs;
                          // run it before installing the swallow grab below.
@@ -272,7 +272,7 @@ index 599ed70..3935b7b 100644
  
                          // Swallow the rest of this gesture so surfaces under the finger
                          // don't receive a stray drag. End the touch the client has
-@@ -5185,18 +5185,24 @@ fn allowed_when_locked(action: &Action) -> bool {
+@@ -5244,18 +5244,24 @@ fn allowed_when_locked(action: &Action) -> bool {
      )
  }
  
@@ -308,7 +308,7 @@ index 599ed70..3935b7b 100644
      }
  }
  
-@@ -5695,15 +5701,15 @@ mod tests {
+@@ -5754,15 +5760,15 @@ mod tests {
  
          assert_eq!(
              touchscreen_edge_swipe_action(&config, SwipeZone::Bottom),

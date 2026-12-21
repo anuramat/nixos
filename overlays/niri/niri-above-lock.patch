@@ -84,10 +84,10 @@ index 767a6b0..27259f5 100644
                  resolved.baba_is_float = x;
              }
 diff --git a/src/niri.rs b/src/niri.rs
-index 6dc14a5..197567a 100644
+index e74d969..bb2d7f5 100644
 --- a/src/niri.rs
 +++ b/src/niri.rs
-@@ -3316,6 +3316,26 @@ impl Niri {
+@@ -3319,6 +3319,26 @@ impl Niri {
          if self.exit_confirm_dialog.is_open() {
              return rv;
          } else if self.is_locked() {
@@ -114,7 +114,7 @@ index 6dc14a5..197567a 100644
              let Some(state) = self.output_state.get(output) else {
                  return rv;
              };
-@@ -4266,8 +4286,21 @@ impl Niri {
+@@ -4269,8 +4289,21 @@ impl Niri {
              }
          }
  
