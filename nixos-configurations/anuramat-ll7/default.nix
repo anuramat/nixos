@@ -64,7 +64,7 @@
         patches = (old.patches or [ ]) ++ [ ./tlp-performance-on-battery.patch ];
       });
       settings = {
-        PLATFORM_PROFILE_ON_BAT = "quiet"; # balanced profile, despite the name
+        PLATFORM_PROFILE_ON_BAT = "low-power"; # balanced profile, despite the name
         # RUNTIME_PM_ON_AC=on would keep the dGPU awake on AC: directly, and through
         # its HDMI audio function, a runtime PM consumer of the GPU; the Thunderbolt
         # xHCI needs listing too, since TLP denylists xhci_hcd by default
@@ -77,7 +77,6 @@
   # is "PROFILE SOURCE", with 0 = performance or AC, 1 = balanced or battery
   systemd.services.fnq-revert = {
     description = "Revert fn+q to the platform profile set by TLP";
-    after = [ "tlp.service" ];
     wantedBy = [ "multi-user.target" ];
     path = [ pkgs.inotify-tools ];
     script = ''
@@ -86,7 +85,7 @@
         case "$(cat /run/tlp/last_pwr)" in
           "0 1") want=balanced ;;
           0*) want=performance ;;
-          1*) want=quiet ;;
+          1*) want=low-power ;;
           *) continue ;;
         esac
         if [ "$(cat "$profile")" != "$want" ]; then
