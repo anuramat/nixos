@@ -24,128 +24,14 @@ Keep the color scheme that the apprt reports in the App, apart from
 the conditional state, and read it for the reply; whenever it changes,
 report it to every surface that has mode 2031 on.
 
-Along with that, on GTK, apply window-theme to the style manager on
-every config change, not only at startup, so that a reload that
-changes it (or, for auto and ghostty, the background) changes the
-color scheme too; and keep the soft reloads that ghostty does by
-itself, e.g. for a conditional theme after a change of the color
-scheme, from showing the "Reloaded the configuration" toast, which a
-theme change would otherwise show twice.
-
-Fixes #13604, first reported in discussion #13448. This is pull
+Fixes #13604, first reported in discussion #13448. This is commit
+c2c0789a ("Use performAllAction for color scheme reports") of pull
 request #13605.
 
 Patch-Type: fix
 
-diff -ru a/src/apprt/gtk/class/application.zig b/src/apprt/gtk/class/application.zig
---- a/src/apprt/gtk/class/application.zig	2026-12-04 20:39:26.824784565 +0100
-+++ b/src/apprt/gtk/class/application.zig	2026-12-04 20:39:26.829714050 +0100
-@@ -195,6 +195,9 @@
-         /// only be set by the main loop thread.
-         running: bool = false,
- 
-+        /// Whether the current configuration reload is a soft reload.
-+        config_reload_soft: bool = false,
-+
-         /// The timer used to quit the application after the last window is
-         /// closed. Even if there is no quit delay set, this is the state
-         /// used to determine to close the app.
-@@ -245,6 +248,11 @@
-         return gobject.ext.cast(Self, app).?;
-     }
- 
-+    /// Returns whether the current configuration reload is soft.
-+    pub fn configReloadIsSoft(self: *Self) bool {
-+        return self.private().config_reload_soft;
-+    }
-+
-     /// Creates a new Application instance.
-     ///
-     /// This does a lot more work than a typical class instantiation,
-@@ -1284,6 +1292,10 @@
-         const priv = self.private();
-         priv.config.unref();
-         priv.config = config.ref();
-+
-+        // Apply GTK appearance settings from the new config.
-+        self.syncStyleManager();
-+
-         self.as(gobject.Object).notifyByPspec(properties.config.impl.param_spec);
- 
-         // Show our errors if we have any
-@@ -1425,15 +1437,12 @@
-         }
-     }
- 
--    /// Setup the style manager on startup. The primary task here is to
--    /// setup our initial light/dark mode based on the configuration and
--    /// setup listeners for changes to the style manager.
--    fn startupStyleManager(self: *Self) void {
-+    /// Sync the configured window theme.
-+    fn syncStyleManager(self: *Self) void {
-         const priv = self.private();
-         const config = priv.config.get();
--
--        // Setup our initial light/dark
-         const style = self.as(adw.Application).getStyleManager();
-+
-         style.setColorScheme(switch (config.@"window-theme") {
-             .auto, .ghostty => auto: {
-                 const lum = config.background.toTerminalRGB().perceivedLuminance();
-@@ -1446,6 +1455,16 @@
-             .dark => .force_dark,
-             .light => .force_light,
-         });
-+    }
-+
-+    /// Setup the style manager on startup. The primary task here is to
-+    /// setup our initial light/dark mode based on the configuration and
-+    /// setup listeners for changes to the style manager.
-+    fn startupStyleManager(self: *Self) void {
-+        const style = self.as(adw.Application).getStyleManager();
-+
-+        // Setup our initial light/dark.
-+        self.syncStyleManager();
- 
-         // Setup color change notifications
-         _ = gobject.Object.signals.notify.connect(
-@@ -2842,6 +2861,13 @@
-         };
-         defer config.unref();
- 
-+        // Track whether this config propagation came from an internal soft
-+        // reload so windows can avoid showing a duplicate reload toast.
-+        const priv = self.private();
-+        const previous_soft = priv.config_reload_soft;
-+        priv.config_reload_soft = opts.soft;
-+        defer priv.config_reload_soft = previous_soft;
-+
-         // Update the proper target. This will trigger a `config_change`
-         // apprt action which will propagate the config properly to our
-         // property system.
-diff -ru a/src/apprt/gtk/class/window.zig b/src/apprt/gtk/class/window.zig
---- a/src/apprt/gtk/class/window.zig	2026-12-04 20:39:26.824855017 +0100
-+++ b/src/apprt/gtk/class/window.zig	2026-12-04 20:39:26.829893200 +0100
-@@ -1129,10 +1129,12 @@
-         self: *Self,
-     ) callconv(.c) void {
-         const priv = self.private();
--        if (priv.config) |config_obj| {
--            const config = config_obj.get();
--            if (config.@"app-notifications".@"config-reload") {
--                self.addToast(i18n._("Reloaded the configuration"));
-+        if (!Application.default().configReloadIsSoft()) {
-+            if (priv.config) |config_obj| {
-+                const config = config_obj.get();
-+                if (config.@"app-notifications".@"config-reload") {
-+                    self.addToast(i18n._("Reloaded the configuration"));
-+                }
-             }
-         }
- 
-diff -ru a/src/apprt/structs.zig b/src/apprt/structs.zig
---- a/src/apprt/structs.zig	2026-12-04 20:39:26.824899449 +0100
-+++ b/src/apprt/structs.zig	2026-12-04 20:39:26.829977796 +0100
+--- a/src/apprt/structs.zig
++++ b/src/apprt/structs.zig
 @@ -224,7 +224,7 @@
  };
  
@@ -155,9 +41,8 @@ diff -ru a/src/apprt/structs.zig b/src/apprt/structs.zig
      light = 0,
      dark = 1,
  };
-diff -ru a/src/App.zig b/src/App.zig
---- a/src/App.zig	2026-12-04 20:39:26.824613751 +0100
-+++ b/src/App.zig	2026-12-04 20:39:26.828744831 +0100
+--- a/src/App.zig
++++ b/src/App.zig
 @@ -60,6 +60,11 @@
  last_notification_time: ?std.Io.Timestamp = null,
  last_notification_digest: u64 = 0,
@@ -182,9 +67,8 @@ diff -ru a/src/App.zig b/src/App.zig
      const new_scheme: configpkg.ConditionalState.Theme = switch (scheme) {
          .light => .light,
          .dark => .dark,
-diff -ru a/src/input/Binding.zig b/src/input/Binding.zig
---- a/src/input/Binding.zig	2026-12-04 20:39:26.824917145 +0100
-+++ b/src/input/Binding.zig	2026-12-04 20:39:26.830132413 +0100
+--- a/src/input/Binding.zig
++++ b/src/input/Binding.zig
 @@ -962,6 +962,9 @@
      /// this will report performable as false.
      deactivate_all_key_tables,
@@ -203,9 +87,8 @@ diff -ru a/src/input/Binding.zig b/src/input/Binding.zig
              .copy_to_clipboard,
              .copy_url_to_clipboard,
              .copy_title_to_clipboard,
-diff -ru a/src/input/command.zig b/src/input/command.zig
---- a/src/input/command.zig	2026-12-04 20:39:26.825007451 +0100
-+++ b/src/input/command.zig	2026-12-04 20:39:26.830314424 +0100
+--- a/src/input/command.zig
++++ b/src/input/command.zig
 @@ -748,6 +748,7 @@
          => comptime &.{},
  
@@ -214,9 +97,8 @@ diff -ru a/src/input/command.zig b/src/input/command.zig
          .ignore,
          .unbind,
          => comptime &.{},
-diff -ru a/src/Surface.zig b/src/Surface.zig
---- a/src/Surface.zig	2026-12-04 20:39:26.824639446 +0100
-+++ b/src/Surface.zig	2026-12-04 20:39:26.854157313 +0100
+--- a/src/Surface.zig
++++ b/src/Surface.zig
 @@ -675,6 +675,7 @@
              .size = size,
              .full_config = config,
@@ -250,9 +132,8 @@ diff -ru a/src/Surface.zig b/src/Surface.zig
          .csi, .esc => |data| {
              // We need to send the CSI/ESC sequence as a single write request.
              // If you split it across two then the shell can interpret it
-diff -ru a/src/termio/Options.zig b/src/termio/Options.zig
---- a/src/termio/Options.zig	2026-12-04 20:39:26.825033628 +0100
-+++ b/src/termio/Options.zig	2026-12-04 20:39:26.830357654 +0100
+--- a/src/termio/Options.zig
++++ b/src/termio/Options.zig
 @@ -1,5 +1,6 @@
  //! The options that are used to configure a terminal IO implementation.
  
@@ -270,9 +151,8 @@ diff -ru a/src/termio/Options.zig b/src/termio/Options.zig
  /// The backend for termio that implements where reads/writes are sourced.
  backend: termio.Backend,
  
-diff -ru a/src/termio/Termio.zig b/src/termio/Termio.zig
---- a/src/termio/Termio.zig	2026-12-04 20:39:26.825045402 +0100
-+++ b/src/termio/Termio.zig	2026-12-04 20:39:26.830399939 +0100
+--- a/src/termio/Termio.zig
++++ b/src/termio/Termio.zig
 @@ -37,6 +37,9 @@
  /// The derived configuration for this termio implementation.
  config: DerivedConfig,

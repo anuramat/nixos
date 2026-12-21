@@ -1,0 +1,71 @@
+gtk: apply window-theme on config reload
+
+The GTK apprt applies window-theme to the style manager only at
+startup, so a config reload that changes window-theme (or, for auto
+and ghostty, the background) leaves the color scheme as it was until
+ghostty restarts: the windows' light or dark style, and the color
+scheme that ghostty reports to programs (DSR 996, mode 2031). The
+documentation of window-theme doesn't say that it needs a restart.
+
+To reproduce: start ghostty with `window-theme = light`, change it to
+`window-theme = dark` in the config file, and reload the config
+("Reload Configuration" in the context menu): the windows stay light.
+
+Apply window-theme to the style manager on every config change, as at
+startup.
+
+This is commit e814f2ed ("Update GTK window theme on config reload")
+of pull request #13605, which has since dropped it: upstream did the
+same in 6ba2c2b2 ("app: add window theme switching action").
+
+Patch-Type: fix
+
+--- a/src/apprt/gtk/class/application.zig
++++ b/src/apprt/gtk/class/application.zig
+@@ -1284,6 +1284,10 @@
+         const priv = self.private();
+         priv.config.unref();
+         priv.config = config.ref();
++
++        // Apply GTK appearance settings from the new config.
++        self.syncStyleManager();
++
+         self.as(gobject.Object).notifyByPspec(properties.config.impl.param_spec);
+ 
+         // Show our errors if we have any
+@@ -1425,15 +1429,12 @@
+         }
+     }
+ 
+-    /// Setup the style manager on startup. The primary task here is to
+-    /// setup our initial light/dark mode based on the configuration and
+-    /// setup listeners for changes to the style manager.
+-    fn startupStyleManager(self: *Self) void {
++    /// Sync the configured window theme.
++    fn syncStyleManager(self: *Self) void {
+         const priv = self.private();
+         const config = priv.config.get();
+-
+-        // Setup our initial light/dark
+         const style = self.as(adw.Application).getStyleManager();
++
+         style.setColorScheme(switch (config.@"window-theme") {
+             .auto, .ghostty => auto: {
+                 const lum = config.background.toTerminalRGB().perceivedLuminance();
+@@ -1446,6 +1447,16 @@
+             .dark => .force_dark,
+             .light => .force_light,
+         });
++    }
++
++    /// Setup the style manager on startup. The primary task here is to
++    /// setup our initial light/dark mode based on the configuration and
++    /// setup listeners for changes to the style manager.
++    fn startupStyleManager(self: *Self) void {
++        const style = self.as(adw.Application).getStyleManager();
++
++        // Setup our initial light/dark.
++        self.syncStyleManager();
+ 
+         // Setup color change notifications
+         _ = gobject.Object.signals.notify.connect(

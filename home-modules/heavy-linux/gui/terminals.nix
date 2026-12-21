@@ -9,14 +9,18 @@
 let
   # built with our nixpkgs, unlike pkgs.ghostty, which is built with the pin of ghostty's flake:
   # the GL drivers it loads are the system's, and don't load into a process with an older glibc;
-  # emoji presentation: use the (monochrome) emoji font instead of the embedded color one;
   # color scheme report: with a single theme, programs asking for the color scheme (DSR 996,
-  # mode 2031) are always told "light"; the patch is
-  # https://github.com/ghostty-org/ghostty/pull/13605, rebased onto the pin
+  # mode 2031) are always told "light"; GTK applies window-theme only at startup, not on a
+  # reload; a reload that changes the color scheme shows the reload toast twice; the three
+  # patches are the commits of https://github.com/ghostty-org/ghostty/pull/13605, rebased
+  # onto the pin (the window-theme one has since left the PR, as upstream did the same);
+  # emoji presentation: use the (monochrome) emoji font instead of the embedded color one
   ghostty = (inputs.ghostty.overlays.default pkgs pkgs).ghostty.overrideAttrs {
     patches = [
+      ./ghostty-system-color-scheme.patch
+      ./ghostty-window-theme-reload.patch
+      ./ghostty-soft-reload-toast.patch
       ./ghostty-emoji.patch
-      ./ghostty-color-scheme-report.patch
     ];
   };
   # with prime offload, glvnd picks the nvidia EGL, whose dmabufs the iGPU compositor rejects: black window;

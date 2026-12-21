@@ -1,0 +1,85 @@
+gtk: don't show the config reload toast for soft reloads
+
+A window shows the "Reloaded the configuration" toast on every config
+change that reaches it, also on one from a soft reload, which ghostty
+does by itself to apply the conditional state of the config, e.g.
+after a change of the color scheme. Once a reload applies window-theme
+(ghostty-window-theme-reload.patch, "gtk: apply window-theme on config
+reload"), a reload that changes the color scheme therefore shows the
+toast twice: once for the reload, and once for the soft reload that
+the new color scheme triggers. The documentation of app-notifications
+describes `config-reload` as a notification shown "when the
+configuration is reloaded".
+
+To reproduce, with that patch: start ghostty with
+`window-theme = light`, change it to `window-theme = dark` in the
+config file, and reload the config ("Reload Configuration" in the
+context menu): the toast shows twice. Changing window-theme from
+system to dark while the system is dark shows it once, as the color
+scheme stays.
+
+Track whether the config being applied comes from a soft reload, and
+show the toast only when it doesn't.
+
+This is commit bd76b1a4 ("Prevent duplicate config reload toast on
+theme change") of pull request #13605.
+
+Patch-Type: fix
+
+--- a/src/apprt/gtk/class/application.zig
++++ b/src/apprt/gtk/class/application.zig
+@@ -195,6 +195,9 @@
+         /// only be set by the main loop thread.
+         running: bool = false,
+ 
++        /// Whether the current configuration reload is a soft reload.
++        config_reload_soft: bool = false,
++
+         /// The timer used to quit the application after the last window is
+         /// closed. Even if there is no quit delay set, this is the state
+         /// used to determine to close the app.
+@@ -245,6 +248,11 @@
+         return gobject.ext.cast(Self, app).?;
+     }
+ 
++    /// Returns whether the current configuration reload is soft.
++    pub fn configReloadIsSoft(self: *Self) bool {
++        return self.private().config_reload_soft;
++    }
++
+     /// Creates a new Application instance.
+     ///
+     /// This does a lot more work than a typical class instantiation,
+@@ -2853,6 +2861,13 @@
+         };
+         defer config.unref();
+ 
++        // Track whether this config propagation came from an internal soft
++        // reload so windows can avoid showing a duplicate reload toast.
++        const priv = self.private();
++        const previous_soft = priv.config_reload_soft;
++        priv.config_reload_soft = opts.soft;
++        defer priv.config_reload_soft = previous_soft;
++
+         // Update the proper target. This will trigger a `config_change`
+         // apprt action which will propagate the config properly to our
+         // property system.
+--- a/src/apprt/gtk/class/window.zig
++++ b/src/apprt/gtk/class/window.zig
+@@ -1129,10 +1129,12 @@
+         self: *Self,
+     ) callconv(.c) void {
+         const priv = self.private();
+-        if (priv.config) |config_obj| {
+-            const config = config_obj.get();
+-            if (config.@"app-notifications".@"config-reload") {
+-                self.addToast(i18n._("Reloaded the configuration"));
++        if (!Application.default().configReloadIsSoft()) {
++            if (priv.config) |config_obj| {
++                const config = config_obj.get();
++                if (config.@"app-notifications".@"config-reload") {
++                    self.addToast(i18n._("Reloaded the configuration"));
++                }
+             }
+         }
+ 
