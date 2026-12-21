@@ -8,11 +8,6 @@ dialog does, but dt_styles_update() deleted every item whose num was
 not in the list as given, so the item was deleted from the style
 instead of reset.
 
-A related bug: an item added to the style from the image took its num
-from the style's highest one plus one, which is NULL in a style left
-empty, so the dialog no longer lists it as an item of the style, while
-hovering the style in the styles module still shows it.
-
 To reproduce:
 
 1. Create a style from the history of an image, with only its exposure
@@ -22,14 +17,10 @@ To reproduce:
    styles module; tick "reset" for exposure, and save.
 3. Edit the style again: exposure is no longer in the style, and is
    listed only as a module of the image.
-4. Tick "include" for it, and save: the next edit still doesn't list
-   it as an item of the style, as the style was left empty, although
-   hovering the style shows exposure in it.
 
 Keep the items to reset when deleting the ones that were left out, and
 reset their parameters: along with the update from the image's item
-when "update" is ticked too, or else in the style's own item. Number an
-item added to an empty style 0.
+when "update" is ticked too, or else in the style's own item.
 
 Patch-Type: fix
 
@@ -54,20 +45,7 @@ Patch-Type: fix
          g_strlcat(query, tmp, sizeof(query));
        }
        // update only, so we want to insert the new style item
-@@ -343,10 +344,9 @@
-                  "  (styleid, num, module, operation, op_params, enabled, blendop_params,"
-                  "   blendop_version, multi_priority, multi_name, multi_name_hand_edited)"
-                  " SELECT %d,"
--                 "    (SELECT num+1 "
-+                 "    (SELECT IFNULL(MAX(num) + 1, 0)"
-                  "     FROM data.style_items"
--                 "     WHERE styleid=%d"
--                 "     ORDER BY num DESC LIMIT 1), "
-+                 "     WHERE styleid=%d), "
-                  "   module, operation, %s, enabled,"
-                  "   blendop_params, blendop_version,"
-                  "   multi_priority, multi_name, multi_name_hand_edited"
-@@ -355,6 +355,11 @@
+@@ -355,6 +356,11 @@
                   id, id, autoinit?"NULL":"op_params", imgid, abs(item_updated));
          // clang-format on
        }
@@ -79,7 +57,7 @@ Patch-Type: fix
  
        if(*query) DT_DEBUG_SQLITE3_EXEC(dt_database_get(darktable.db), query, NULL, NULL, NULL);
  
-@@ -442,7 +447,8 @@
+@@ -442,7 +448,8 @@
      for(GList *list = filter; list; list = g_list_next(list))
      {
        if(list != filter) g_strlcat(include, ",", sizeof(include));

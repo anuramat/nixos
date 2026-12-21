@@ -1,0 +1,39 @@
+styles: number an item added to an empty style
+
+An item that the dialog that edits a style adds to the style from the
+image took its num from the style's highest one plus one, which is
+NULL in a style left empty, so the dialog no longer lists it as an
+item of the style, while hovering the style in the styles module still
+shows it.
+
+To reproduce:
+
+1. Create a style from the history of an image, with only its exposure
+   item included.
+2. Select that image alone, edit the style from the styles module, tick
+   "reset" for exposure, and save: this deletes exposure from the style
+   (a bug of its own), which is left empty.
+3. Edit the style again, tick "include" for exposure, now listed only
+   as a module of the image, and save.
+4. Edit the style again: it still doesn't list exposure as an item of
+   the style, although hovering the style shows exposure in it.
+
+Number an item added to an empty style 0.
+
+Patch-Type: fix
+
+--- a/src/common/styles.c
++++ b/src/common/styles.c
+@@ -344,10 +344,9 @@
+                  "  (styleid, num, module, operation, op_params, enabled, blendop_params,"
+                  "   blendop_version, multi_priority, multi_name, multi_name_hand_edited)"
+                  " SELECT %d,"
+-                 "    (SELECT num+1 "
++                 "    (SELECT IFNULL(MAX(num) + 1, 0)"
+                  "     FROM data.style_items"
+-                 "     WHERE styleid=%d"
+-                 "     ORDER BY num DESC LIMIT 1), "
++                 "     WHERE styleid=%d), "
+                  "   module, operation, %s, enabled,"
+                  "   blendop_params, blendop_version,"
+                  "   multi_priority, multi_name, multi_name_hand_edited"

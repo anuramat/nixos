@@ -134,11 +134,14 @@ let
           (old: {
             patches = (old.patches or [ ]) ++ [
               ./darktable-lua-info-rows.patch
+              # resetting a module when editing a style deletes it from the style
+              ./darktable-style-edit-reset.patch
+              # a module added to an emptied style gets no number, and the edit dialog no longer
+              # lists it in the style
+              ./darktable-style-item-numbering.patch
               # lens correction from the metadata that Nikon Z bodies embed (verified on Z5II and
               # Z8 files)
               ./darktable-nikon-lens-correction.patch
-              # resetting a module when editing a style deletes it from the style
-              ./darktable-style-reset.patch
               # lens correction and denoise (profiled) enabled on every image
               ./darktable-auto-presets.patch
               # a "script" sort order: the order of the images that a Lua script passes to
