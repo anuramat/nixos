@@ -34,7 +34,11 @@ in
       hash = "sha256-y3uog71j6ka44GFgGx2wPfQgVPGFX2/2khIxbxb/yuM=";
     };
     vendorHash = "sha256-JWx2ONL6FDcmD8TGF8sHSAGzx4qrbxjXqzj/z6L5Bco=";
-    patches = [ ./local-trust.patch ];
+    patches = [
+      ./disable-repo-config.patch
+      ./workflow-run-explicit-file.patch
+      ./workflow-run-read-only.patch
+    ];
     subPackages = [ "." ];
     ldflags = [
       "-s"

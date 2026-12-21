@@ -1,49 +1,21 @@
-Let a repository's .asc files take effect only when asked for
+Run a workflow only from a file given with --file
 
-Two changes, so that the files that a repository has in `.asc/` don't
-take effect just because asc runs in it:
-
-- With ASC_DISABLE_REPO_CONFIG=1, asc doesn't look for a repo-local
-  `.asc/config.json` in the working directory and its parents: it
-  reads ASC_CONFIG_PATH if that's set, else the global config.
-- `asc workflow run` executes a workflow only from a file given with
-  `--file`, also for `.asc/workflow.json`, which it used to run by
-  default; a dry run still takes the default. In read-only mode
-  (ASC_READ_ONLY or --read-only), it refuses to execute a workflow at
-  all, as its steps are arbitrary shell commands. The command's help
-  says so, and its examples pass `--file`.
+`asc workflow run` executes a workflow only from a file given with
+`--file`, also for `.asc/workflow.json`, which it used to run by
+default, so that a repository's `.asc/workflow.json` doesn't run just
+because asc runs in it; a dry run still takes the default. The help of
+`asc workflow` and of `asc workflow run` says so, and the examples
+pass `--file`.
 
 The use case is a package of asc with the issues of a security review
-of it fixed: one that sets ASC_DISABLE_REPO_CONFIG=1, so the contents of
-a repository can't change asc's configuration or run commands through
-it.
+of it fixed: a repository's workflow file can't run commands through
+asc unless it's named explicitly.
 
 Patch-Type: feature
 
---- a/internal/config/config.go
-+++ b/internal/config/config.go
-@@ -340,6 +340,10 @@
- 		return path, err
- 	}
- 
-+	if os.Getenv("ASC_DISABLE_REPO_CONFIG") == "1" {
-+		return GlobalPath()
-+	}
-+
- 	localPath, err := findLocalConfigPath()
- 	if err != nil {
- 		return "", err
 --- a/internal/cli/workflow/workflow.go
 +++ b/internal/cli/workflow/workflow.go
-@@ -15,6 +15,7 @@
- 	"github.com/peterbourgon/ff/v3/ffcli"
- 
- 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
-+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/readonly"
- 	wf "github.com/rudrankriyam/App-Store-Connect-CLI/internal/workflow"
- )
- 
-@@ -34,7 +35,7 @@
+@@ -34,7 +34,7 @@
  
  Security note:
    Workflows intentionally execute arbitrary shell commands.
@@ -52,7 +24,7 @@ Patch-Type: feature
    Treat .asc/workflow.json like code: review it before running.
    Be careful with --file: it can point to any path, not just .asc/workflow.json.
    Steps inherit your process environment; be careful with secrets.
-@@ -201,18 +202,18 @@
+@@ -201,18 +201,18 @@
  
  Security note:
    Workflows intentionally execute arbitrary shell commands.
@@ -76,19 +48,16 @@ Patch-Type: feature
    asc workflow run --file ./release-workflow.json beta --resume beta-20260312T120000Z-deadbeef`,
  		FlagSet:   fs,
  		UsageFunc: d.DefaultUsageFunc,
-@@ -225,6 +226,15 @@
- 			paramArgs, err := parseRunTailArgs(d, args[1:], fs)
- 			if err != nil {
+@@ -227,6 +227,12 @@
  				return err
-+			}
-+
+ 			}
+ 
 +			if !*dryRun {
-+				if err := readonly.Check(ctx, "execute", "workflow"); err != nil {
-+					return err
-+				}
 +				if !shared.FlagProvided(fs, "file") || strings.TrimSpace(*filePath) == "" {
 +					return d.UsageError("workflow run requires --file for execution; choose a trusted workflow")
 +				}
- 			}
- 
++			}
++
  			absPath, err := d.Abs(strings.TrimSpace(*filePath))
+ 			if err != nil {
+ 				return fmt.Errorf("workflow run: resolve path: %w", err)

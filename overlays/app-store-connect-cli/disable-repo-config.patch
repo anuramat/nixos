@@ -1,0 +1,29 @@
+Add ASC_DISABLE_REPO_CONFIG to ignore a repo-local config
+
+asc reads ASC_CONFIG_PATH if that's set, else the first
+`.asc/config.json` that it finds in the working directory and its
+parents, else the global config. With ASC_DISABLE_REPO_CONFIG=1, it
+doesn't look for a repo-local `.asc/config.json`: it reads
+ASC_CONFIG_PATH if that's set, else the global config, so that a
+repository's `.asc/config.json` doesn't take effect just because asc
+runs in it.
+
+The use case is a package of asc with the issues of a security review
+of it fixed: it sets ASC_DISABLE_REPO_CONFIG=1, so the contents of a
+repository can't change asc's configuration.
+
+Patch-Type: feature
+
+--- a/internal/config/config.go
++++ b/internal/config/config.go
+@@ -340,6 +340,10 @@
+ 		return path, err
+ 	}
+ 
++	if os.Getenv("ASC_DISABLE_REPO_CONFIG") == "1" {
++		return GlobalPath()
++	}
++
+ 	localPath, err := findLocalConfigPath()
+ 	if err != nil {
+ 		return "", err
