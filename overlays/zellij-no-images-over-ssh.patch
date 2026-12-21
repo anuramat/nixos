@@ -7,6 +7,9 @@ SSH is too slow. Inside zellij the programs can't tell this themselves,
 as the SSH variables in their environment are those of the session's
 creator, not of the attached client.
 
+It needs zellij-new-pane-image-support.patch: without it, panes opened
+after the client attached still claim support for both.
+
 Patch-Type: feature
 
 --- a/zellij-client/src/lib.rs

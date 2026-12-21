@@ -1,0 +1,93 @@
+Add a "reject group" rating shortcut, on shift+r
+
+Add "reject group" to the rating shortcuts, on shift+r by default: it
+rejects the images to act on with all of their groups, also the groups
+that aren't collapsed, and the groups of the images that actions take
+alone.
+
+The use case is rejecting a whole group at once while the other
+actions take the image that is shown alone.
+
+Patch-Type: feature
+
+--- a/src/common/ratings.c
++++ b/src/common/ratings.c
+@@ -32,6 +32,8 @@
+ #define DT_RATINGS_DOWNGRADE -2
+ #define DT_RATINGS_REJECT -3
+ #define DT_RATINGS_UNREJECT -4
++// the action element after the ones of dt_view_image_over_t
++#define DT_RATINGS_ELEMENT_REJECT_GROUP (DT_VIEW_REJECT + 1)
+ 
+ typedef struct dt_undo_ratings_t
+ {
+@@ -284,6 +286,29 @@
+   DT_ACTION_EFFECT_DOWNGRADE = DT_ACTION_EFFECT_DEFAULT_DOWN,
+ };
+ 
++// the images to act on with all of their groups, also the groups that aren't collapsed, and
++// the ones of the images that actions take alone
++static GList *_ratings_act_on_groups()
++{
++  GList *imgs = NULL;
++  gchar *ids = dt_act_on_get_query(FALSE);
++  // clang-format off
++  gchar *query = g_strdup_printf("SELECT id"
++                                 " FROM main.images"
++                                 " WHERE group_id IN"
++                                 "  (SELECT group_id FROM main.images WHERE id IN (%s))",
++                                 ids);
++  // clang-format on
++  sqlite3_stmt *stmt;
++  DT_DEBUG_SQLITE3_PREPARE_V2(dt_database_get(darktable.db), query, -1, &stmt, NULL);
++  while(sqlite3_step(stmt) == SQLITE_ROW)
++    imgs = g_list_prepend(imgs, GINT_TO_POINTER(sqlite3_column_int(stmt, 0)));
++  sqlite3_finalize(stmt);
++  g_free(query);
++  g_free(ids);
++  return imgs;
++}
++
+ static float _action_process_rating(gpointer target,
+                                     dt_action_element_t element,
+                                     const dt_action_effect_t effect,
+@@ -294,7 +319,7 @@
+   if(DT_PERFORM_ACTION(move_size))
+   {
+     dt_gui_cursor_set_busy();
+-    if(element != DT_VIEW_REJECT)
++    if(element < DT_VIEW_REJECT)
+     {
+       switch(effect)
+       {
+@@ -315,6 +340,12 @@
+     }
+ 
+     GList *imgs = dt_act_on_get_images(FALSE, TRUE, FALSE);
++    if(element == DT_RATINGS_ELEMENT_REJECT_GROUP)
++    {
++      g_list_free(imgs);
++      imgs = _ratings_act_on_groups();
++      element = DT_VIEW_REJECT;
++    }
+     dt_ratings_apply_on_list(imgs, element, TRUE);
+ 
+     // if we are in darkroom we show a message as there might be no
+@@ -384,6 +415,7 @@
+       { N_("four"  ), dt_action_effect_rating },
+       { N_("five"  ), dt_action_effect_rating },
+       { N_("reject"), dt_action_effect_activate },
++      { N_("reject group"), dt_action_effect_activate },
+       { NULL } };
+ 
+ const dt_action_def_t dt_action_def_rating
+--- a/src/libs/tools/ratings.c
++++ b/src/libs/tools/ratings.c
+@@ -115,6 +115,7 @@
+   dt_shortcut_register(ac, 4, 0, GDK_KEY_4, 0);
+   dt_shortcut_register(ac, 5, 0, GDK_KEY_5, 0);
+   dt_shortcut_register(ac, 6, 0, GDK_KEY_r, 0);
++  dt_shortcut_register(ac, 7, 0, GDK_KEY_r, GDK_SHIFT_MASK);
+ 
+ }
+ 

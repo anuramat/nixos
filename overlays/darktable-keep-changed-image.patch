@@ -1,0 +1,171 @@
+Keep a changed image shown while its group has another image
+
+While the group of the active image has another image, a change of the
+active image doesn't take it out of the collection: the reload that
+the change asks for waits until an image at another place of the
+filmstrip is active. So an image of a group that a filter starts to
+hide, like one that gets rejected while the rejected images are
+hidden, stays, in the filmstrip too, with grouping on or off, until
+another one is shown, and the next and the previous image are the ones
+around it.
+
+An active image that leaves the collection anyway stays shown like an
+image picked in the group strip, in place of the image that the
+collection then has for its collapsed group; when it has none, the
+next image is shown, as before.
+
+Needs darktable-group-strip.patch.
+
+The use case is culling a group image by image while a filter hides
+some images, e.g. the rejected ones, or all but the ones with a blue
+label: without it, rejecting the image of the group that the filmstrip
+shows, or otherwise making the filter hide it, moved on to the next
+image of the filmstrip, so the other images of the group had to be
+rated before it.
+
+Patch-Type: feature
+
+--- a/src/common/collection.c
++++ b/src/common/collection.c
+@@ -71,6 +71,8 @@
+ static void _dt_collection_filmroll_imported_callback(gpointer instance,
+                                                       const uint8_t id,
+                                                       gpointer user_data);
++static void _dt_collection_active_images_callback(gpointer instance,
++                                                  gpointer user_data);
+ 
+ /* determine image offset of specified imgid for the given collection */
+ static int dt_collection_image_offset_with_collection(const dt_collection_t *collection,
+@@ -107,6 +109,8 @@
+ 
+   DT_CONTROL_SIGNAL_CONNECT(DT_SIGNAL_IMAGE_IMPORT, _dt_collection_recount_callback_2, collection);
+   DT_CONTROL_SIGNAL_CONNECT(DT_SIGNAL_FILMROLLS_IMPORTED, _dt_collection_filmroll_imported_callback, collection);
++  if(!clone)
++    DT_CONTROL_SIGNAL_CONNECT(DT_SIGNAL_ACTIVE_IMAGES_CHANGE, _dt_collection_active_images_callback, collection);
+   return collection;
+ }
+ 
+@@ -2675,11 +2679,72 @@
+   }
+ }
+ 
++// the images that a reload waits for, and the place that they were changed at: the image that
++// the active one was in place of
++static GList *_waiting_imgs = NULL;
++static dt_imgid_t _waiting_place = NO_IMGID;
++
++// whether the reload that a change of images asks for waits: the active image is one of them,
++// and its group has another image. Whatever the filters make of it, the image then stays
++// where it is in the collection, until an image at another place is active
++static gboolean _reload_waits(const dt_collection_properties_t changed_property,
++                              GList *list)
++{
++  const GSList *active = darktable.view_manager ? darktable.view_manager->active_images : NULL;
++  if(changed_property == DT_COLLECTION_PROP_UNDEF || !active || !g_list_find(list, active->data))
++    return FALSE;
++  sqlite3_stmt *stmt;
++  // clang-format off
++  DT_DEBUG_SQLITE3_PREPARE_V2(dt_database_get(darktable.db),
++                              "SELECT 1"
++                              " FROM main.images"
++                              " WHERE group_id = (SELECT group_id FROM main.images WHERE id = ?1)"
++                              "   AND id != ?1",
++                              -1, &stmt, NULL);
++  // clang-format on
++  DT_DEBUG_SQLITE3_BIND_INT(stmt, 1, GPOINTER_TO_INT(active->data));
++  const gboolean waits = sqlite3_step(stmt) == SQLITE_ROW;
++  sqlite3_finalize(stmt);
++  return waits;
++}
++
++static gboolean _waiting_reload(gpointer user_data)
++{
++  if(_waiting_imgs)
++    dt_collection_update_query(darktable.collection, DT_COLLECTION_CHANGE_RELOAD,
++                               DT_COLLECTION_PROP_UNDEF, NULL);
++  return G_SOURCE_REMOVE;
++}
++
++static void _dt_collection_active_images_callback(gpointer instance, gpointer user_data)
++{
++  const GSList *active = darktable.view_manager->active_images;
++  if(_waiting_imgs
++     && !(active && dt_gui_group_strip_anchor(GPOINTER_TO_INT(active->data)) == _waiting_place))
++    g_idle_add(_waiting_reload, NULL);
++}
++
+ void dt_collection_update_query(const dt_collection_t *collection,
+                                 const dt_collection_change_t query_change,
+                                 const dt_collection_properties_t changed_property,
+                                 GList *list)
+ {
++  if(!collection->clone)
++  {
++    if(query_change == DT_COLLECTION_CHANGE_RELOAD && _reload_waits(changed_property, list))
++    {
++      // the changed images still get shown as they are now
++      _waiting_imgs = g_list_concat(_waiting_imgs, g_list_copy(list));
++      _waiting_place =
++        dt_gui_group_strip_anchor(GPOINTER_TO_INT(darktable.view_manager->active_images->data));
++      DT_CONTROL_SIGNAL_RAISE(DT_SIGNAL_COLLECTION_CHANGED, query_change, changed_property,
++                              list, -1);
++      return;
++    }
++    list = g_list_concat(list, _waiting_imgs);
++    _waiting_imgs = NULL;
++  }
++
+   int next = -1;
+   if(!collection->clone && query_change == DT_COLLECTION_CHANGE_NEW_QUERY
+      && darktable.gui)
+--- a/src/dtgtk/thumbtable.c
++++ b/src/dtgtk/thumbtable.c
+@@ -2081,16 +2081,24 @@
+     // in filmstrip mode, let's first ensure the offset is the right
+     // one. Otherwise we move to it
+     int old_offset = -1;
++    // the row of the active image may have changed, without the offset showing that
++    gboolean active_moved = FALSE;
+     if(table->mode == DT_THUMBTABLE_MODE_FILMSTRIP
+        && darktable.view_manager->active_images)
+     {
+-      // an active image that was never here is shown in place of the one that the collection
+-      // has for its group
+-      const dt_imgid_t active =
+-        dt_gui_group_strip_anchor(GPOINTER_TO_INT(darktable.view_manager->active_images->data));
+-      const int tmpoff = _thumbtable_get_thumb(table, active)
+-        ? active
+-        : dt_collection_group_image(active);
++      // an active image that isn't in the collection, also one that has just left it, is shown
++      // in place of the one that the collection has for its group
++      dt_gui_gtk_t *gui = darktable.gui;
++      const dt_imgid_t shown = GPOINTER_TO_INT(darktable.view_manager->active_images->data);
++      const dt_imgid_t group_image = dt_collection_group_image(dt_gui_group_strip_anchor(shown));
++      if(dt_is_valid_imgid(group_image) && group_image != dt_gui_group_strip_anchor(shown))
++      {
++        gui->group_strip_picked = shown;
++        gui->group_strip_anchor = group_image;
++        active_moved = TRUE;
++      }
++      const dt_imgid_t active = dt_gui_group_strip_anchor(shown);
++      const int tmpoff = _thumbtable_get_thumb(table, active) ? active : group_image;
+       if(dt_is_valid_imgid(tmpoff) && tmpoff != table->offset_imgid)
+       {
+         old_offset = table->offset_imgid;
+@@ -2099,6 +2107,7 @@
+           table->offset = active_rowid;
+         table->offset_imgid = tmpoff;
+         dt_thumbtable_full_redraw(table, TRUE);
++        active_moved = TRUE;
+       }
+     }
+     dt_imgid_t newid = table->offset_imgid;
+@@ -2232,7 +2241,7 @@
+ 
+     dt_thumbtable_full_redraw(table, TRUE);
+ 
+-    if(offset_changed)
++    if(offset_changed || active_moved)
+       dt_view_lighttable_change_offset(darktable.view_manager, FALSE, table->offset_imgid);
+     else
+     {

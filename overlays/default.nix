@@ -61,13 +61,15 @@ let
 
       yazi-unwrapped = prev.yazi-unwrapped.overrideAttrs (old: {
         patches = old.patches or [ ] ++ [
-          # over plain ssh images are too slow, so they're drawn as text blocks
-          ./yazi-ssh-text-previews.patch
           # previewers also run when the preview pane is hidden, drawing to an empty area
           ./yazi-hidden-preview.patch
-          # plugins can't sort files, so the `sort exif-*` modes order them by whatever the exif
-          # plugin puts in the directory size map, the only per-file data plugins can hand to the sorter
-          ./yazi-exif-sort.patch
+          # over plain ssh images are too slow, so they're drawn as text blocks
+          ./yazi-ssh-text-previews.patch
+          # plugins can't sort files, so `sort exif-date` orders them by whatever the exif plugin
+          # puts in the directory size map, the only per-file data plugins can hand to the sorter
+          ./yazi-exif-date-sort.patch
+          # `sort exif-shutter` likewise, for the shutter count
+          ./yazi-exif-shutter-sort.patch
         ];
       });
 
@@ -113,10 +115,10 @@ let
               url = "https://github.com/zellij-org/zellij/commit/ad3041d6dc1fcb223dd993e73e0a0c6041523470.diff";
               hash = "sha256-zfWLmRi62r++tOGYb2ROnB8KzdM10B8c3/IGP0Io4Gk=";
             })
+            ./zellij-new-pane-image-support.patch
             ./zellij-status-title.patch
             ./zellij-working-since.patch
             ./zellij-no-images-over-ssh.patch
-            ./zellij-new-pane-image-support.patch
           ];
           postPatch = old.postPatch + ''
             cp ${bars}/bars.wasm zellij-utils/assets/plugins/
@@ -139,33 +141,41 @@ let
               # a module added to an emptied style gets no number, and the edit dialog no longer
               # lists it in the style
               ./darktable-style-item-numbering.patch
-              # lens correction from the metadata that Nikon Z bodies embed (verified on Z5II and
-              # Z8 files)
-              ./darktable-nikon-lens-correction.patch
-              # lens correction and denoise (profiled) enabled on every image
-              ./darktable-auto-presets.patch
-              # a "script" sort order: the order of the images that a Lua script passes to
-              # darktable.gui.libs.filtering.script_order
-              ./darktable-sort-by-script.patch
-              # darktable.collection[i] in Lua ran the whole query of the collection for one image
-              ./darktable-lua-collection-index.patch
-              # a strip above the filmstrip with the group of the active image; clicking an image
-              # there, or stepping to it with up/down, shows it, also one that the collapsed group
-              # hides, while the filmstrip and the selection stay where they are; actions take an
-              # image shown in the full preview, culling or the darkroom alone, also when its group
-              # is collapsed, and when that makes a filter hide it, it stays where it is until
-              # another image is shown, as long as its group has another image; shift+r rejects
-              # the whole group
-              ./darktable-group-strip.patch
-              # showing an image in the full preview took 0.2 s on a 3200x2000 screen, most of it
-              # in the filter that scales the thumbnail
-              ./darktable-preview-scaling.patch
               # a yes/no dialog, like the one of "discard history", took a hidden window for its
               # parent, a closed context menu of the mask manager, and crashed in GDK
               ./darktable-dialog-parent.patch
               # dragging a timeline selection past the last image ended it at the last capture time
               # from when darktable started, before its start once newer images were imported
               ./darktable-timeline-bounds.patch
+              # lens correction from the metadata that Nikon Z bodies embed (verified on Z5II and
+              # Z8 files)
+              ./darktable-nikon-lens-correction.patch
+              # lens correction enabled on every image
+              ./darktable-auto-lens-correction.patch
+              # denoise (profiled) enabled on every image
+              ./darktable-auto-denoise.patch
+              # a "script" sort order: the order of the images that a Lua script passes to
+              # darktable.gui.libs.filtering.script_order
+              ./darktable-sort-by-script.patch
+              # darktable.collection[i] in Lua ran the whole query of the collection for one image
+              ./darktable-lua-collection-index.patch
+              # actions take an image shown in the full preview, culling or the darkroom alone, also
+              # when its group is collapsed
+              ./darktable-act-on-shown-image.patch
+              # shift+r rejects the images to act on with all of their groups
+              ./darktable-reject-group.patch
+              # a strip above the filmstrip with the group of the active image; clicking an image
+              # there shows it, also one that the collapsed group hides, while the filmstrip and the
+              # selection stay where they are
+              ./darktable-group-strip.patch
+              # up and down step through the group strip in the full preview and culling
+              ./darktable-group-strip-keys.patch
+              # an image that a change makes a filter hide stays where it is until another image is
+              # shown, as long as its group has another image
+              ./darktable-keep-changed-image.patch
+              # showing an image in the full preview took 0.2 s on a 3200x2000 screen, most of it
+              # in the filter that scales the thumbnail
+              ./darktable-preview-scaling.patch
             ];
           });
 

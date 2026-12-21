@@ -23,7 +23,7 @@ Patch-Type: fix
 
 --- a/zellij-server/src/tab/mod.rs
 +++ b/zellij-server/src/tab/mod.rs
-@@ -3508,6 +3508,12 @@
+@@ -3507,6 +3507,12 @@
                  )) as Box<dyn Pane>
              },
          };
@@ -36,7 +36,7 @@ Patch-Type: fix
  
          if let Some(borderless) = borderless {
              new_pane.set_borderless(borderless);
-@@ -3636,6 +3642,12 @@
+@@ -3635,6 +3641,12 @@
                  )) as Box<dyn Pane>
              },
          };
@@ -49,7 +49,7 @@ Patch-Type: fix
  
          if let Some(borderless) = borderless {
              new_pane.set_borderless(borderless);
-@@ -3754,6 +3766,12 @@
+@@ -3753,6 +3765,12 @@
                  )) as Box<dyn Pane>
              },
          };
@@ -62,7 +62,7 @@ Patch-Type: fix
  
          if start_suppressed {
              // this pane needs to start in the background (suppressed), only accessible if a plugin takes it out
-@@ -3935,6 +3953,12 @@
+@@ -3934,6 +3952,12 @@
                  )) as Box<dyn Pane>
              },
          };

@@ -1,0 +1,68 @@
+Step through the group strip with the up and down keys
+
+In the full preview and culling, the up and down keys step to the
+previous and the next image of the group strip, as clicking them there
+does, instead of doing what left and right do. Needs
+darktable-group-strip.patch.
+
+Patch-Type: feature
+
+--- a/src/libs/tools/filmstrip.c
++++ b/src/libs/tools/filmstrip.c
+@@ -196,6 +196,16 @@
+   return FALSE;
+ }
+ 
++// pick the image before (step < 0) or after the active one in the group
++static void _group_step(dt_lib_module_t *self, const int step)
++{
++  dt_lib_filmstrip_t *d = self->data;
++  GList *l = d->group_thumbs;
++  while(l && !((dt_thumbnail_t *)l->data)->active) l = g_list_next(l);
++  if(l) l = step < 0 ? g_list_previous(l) : g_list_next(l);
++  if(l) _group_pick(l->data);
++}
++
+ // the pointer moved between a thumbnail and the space around them, or entered or left the strip
+ static gboolean _group_crossing(GtkWidget *widget,
+                                 GdkEventCrossing *event,
+@@ -349,6 +359,7 @@
+ 
+   /* initialize view manager proxy */
+   darktable.view_manager->proxy.filmstrip.module = self;
++  darktable.view_manager->proxy.filmstrip.group_step = _group_step;
+ 
+ 
+   /* register action and attach it to self->widget so the quick-shortcut
+--- a/src/views/lighttable.c
++++ b/src/views/lighttable.c
+@@ -988,15 +988,17 @@
+           || layout == DT_LIGHTTABLE_LAYOUT_CULLING
+           || layout == DT_LIGHTTABLE_LAYOUT_CULLING_DYNAMIC)
+   {
++    // up and down step through the group of the active image, in its strip above the filmstrip
++    dt_view_manager_t *vm = darktable.view_manager;
+     dt_culling_move_t move = DT_CULLING_MOVE_NONE;
+     if(action == _ACTION_TABLE_MOVE_LEFTRIGHT && effect == DT_ACTION_EFFECT_PREVIOUS)
+       move = DT_CULLING_MOVE_LEFT;
+     else if(action == _ACTION_TABLE_MOVE_UPDOWN && effect == DT_ACTION_EFFECT_NEXT)
+-      move = DT_CULLING_MOVE_UP;
++      vm->proxy.filmstrip.group_step(vm->proxy.filmstrip.module, -1);
+     else if(action == _ACTION_TABLE_MOVE_LEFTRIGHT && effect == DT_ACTION_EFFECT_NEXT)
+       move = DT_CULLING_MOVE_RIGHT;
+     else if(action == _ACTION_TABLE_MOVE_UPDOWN && effect == DT_ACTION_EFFECT_PREVIOUS)
+-      move = DT_CULLING_MOVE_DOWN;
++      vm->proxy.filmstrip.group_step(vm->proxy.filmstrip.module, 1);
+     else if(action == _ACTION_TABLE_MOVE_PAGE && effect == DT_ACTION_EFFECT_NEXT)
+       move = DT_CULLING_MOVE_PAGEUP;
+     else if(action == _ACTION_TABLE_MOVE_PAGE && effect == DT_ACTION_EFFECT_PREVIOUS)
+--- a/src/views/view.h
++++ b/src/views/view.h
+@@ -310,6 +310,7 @@
+     struct
+     {
+       struct dt_lib_module_t *module;
++      void (*group_step)(struct dt_lib_module_t *module, const int step);
+     } filmstrip;
+ 
+     /* darkroom view proxy object */

@@ -13,156 +13,21 @@ filmstrip (its highlight and its scroll position) and the selection
 stay on the image that it is in place of, and the full preview,
 culling and the darkroom step to the next and the previous image from
 there; the full preview and culling show it until the row of that
-image leaves the view. In the full preview and culling, the up and
-down keys step to the previous and the next image of the strip the
-same way, instead of doing what left and right do.
+image leaves the view.
 
-While the group of the active image has another image, a change of the
-active image doesn't take it out of the collection: the reload that
-the change asks for waits until an image at another place of the
-filmstrip is active. So an image of a group that a filter starts to
-hide, like one that gets rejected while the rejected images are
-hidden, stays, in the filmstrip too, with grouping on or off, until
-another one is shown, and the next and the previous image are the ones
-around it.
+Actions take the image that is hovered in the strip alone, like an
+active image, which darktable-act-on-shown-image.patch makes them take
+alone; this patch needs that one. An image picked in the strip is
+active, so actions take it alone too.
 
-An active image that leaves the collection anyway stays shown like a
-picked one, in place of the image that the collection then has for its
-collapsed group; when it has none, the next image is shown, as before.
-
-Actions (ratings, labels, removal, ...) take an active image, which is
-one that the full preview, culling or the darkroom shows, and the
-image that is hovered in the strip, alone: a collapsed group gets them
-as a whole only through a thumbnail of the lighttable or the filmstrip
-that isn't of an active image. Shift+r, "reject group" in the rating
-shortcuts, rejects the images to act on with all of their groups in
-any case.
-
-The use case is culling a group image by image while a filter hides
-some images, e.g. the rejected ones, or all but the ones with a blue
-label: without it, rejecting the image of the group that the filmstrip
-shows, or otherwise making the filter hide it, moved on to the next
-image of the filmstrip, so the other images of the group had to be
-rated before it.
+The use case is culling the images of a group one by one, without
+expanding the group.
 
 Patch-Type: feature
 
-diff --git a/src/common/act_on.c b/src/common/act_on.c
-index 3d15ce0..4600db4 100644
---- a/src/common/act_on.c
-+++ b/src/common/act_on.c
-@@ -20,6 +20,7 @@
- #include "common/collection.h"
- #include "common/darktable.h"
- #include "common/debug.h"
-+#include "common/grouping.h"
- #include "common/image.h"
- #include "common/image_cache.h"
- #include "common/selection.h"
-@@ -67,6 +68,7 @@ static void _insert_in_list(GList **list,
-     if(!darktable.gui
-        || !darktable.gui->grouping
-        || darktable.gui->expanded_group_id == img_group_id
-+       || dt_grouping_acts_alone(imgid)
-        || !dt_selection_get_collection(darktable.selection))
-     {
-       if(!g_list_find_custom(*list, GINT_TO_POINTER(imgid), _find_custom))
-diff --git a/src/common/collection.c b/src/common/collection.c
-index 09dfc9b..d59092a 100644
 --- a/src/common/collection.c
 +++ b/src/common/collection.c
-@@ -71,6 +71,8 @@ static void _dt_collection_recount_callback_2(gpointer instance,
- static void _dt_collection_filmroll_imported_callback(gpointer instance,
-                                                       const uint8_t id,
-                                                       gpointer user_data);
-+static void _dt_collection_active_images_callback(gpointer instance,
-+                                                  gpointer user_data);
- 
- /* determine image offset of specified imgid for the given collection */
- static int dt_collection_image_offset_with_collection(const dt_collection_t *collection,
-@@ -107,6 +109,8 @@ const dt_collection_t *dt_collection_new(const dt_collection_t *clone)
- 
-   DT_CONTROL_SIGNAL_CONNECT(DT_SIGNAL_IMAGE_IMPORT, _dt_collection_recount_callback_2, collection);
-   DT_CONTROL_SIGNAL_CONNECT(DT_SIGNAL_FILMROLLS_IMPORTED, _dt_collection_filmroll_imported_callback, collection);
-+  if(!clone)
-+    DT_CONTROL_SIGNAL_CONNECT(DT_SIGNAL_ACTIVE_IMAGES_CHANGE, _dt_collection_active_images_callback, collection);
-   return collection;
- }
- 
-@@ -2675,11 +2679,72 @@ static void _get_query_part(const dt_collection_properties_t property,
-   }
- }
- 
-+// the images that a reload waits for, and the place that they were changed at: the image that
-+// the active one was in place of
-+static GList *_waiting_imgs = NULL;
-+static dt_imgid_t _waiting_place = NO_IMGID;
-+
-+// whether the reload that a change of images asks for waits: the active image is one of them,
-+// and its group has another image. Whatever the filters make of it, the image then stays
-+// where it is in the collection, until an image at another place is active
-+static gboolean _reload_waits(const dt_collection_properties_t changed_property,
-+                              GList *list)
-+{
-+  const GSList *active = darktable.view_manager ? darktable.view_manager->active_images : NULL;
-+  if(changed_property == DT_COLLECTION_PROP_UNDEF || !active || !g_list_find(list, active->data))
-+    return FALSE;
-+  sqlite3_stmt *stmt;
-+  // clang-format off
-+  DT_DEBUG_SQLITE3_PREPARE_V2(dt_database_get(darktable.db),
-+                              "SELECT 1"
-+                              " FROM main.images"
-+                              " WHERE group_id = (SELECT group_id FROM main.images WHERE id = ?1)"
-+                              "   AND id != ?1",
-+                              -1, &stmt, NULL);
-+  // clang-format on
-+  DT_DEBUG_SQLITE3_BIND_INT(stmt, 1, GPOINTER_TO_INT(active->data));
-+  const gboolean waits = sqlite3_step(stmt) == SQLITE_ROW;
-+  sqlite3_finalize(stmt);
-+  return waits;
-+}
-+
-+static gboolean _waiting_reload(gpointer user_data)
-+{
-+  if(_waiting_imgs)
-+    dt_collection_update_query(darktable.collection, DT_COLLECTION_CHANGE_RELOAD,
-+                               DT_COLLECTION_PROP_UNDEF, NULL);
-+  return G_SOURCE_REMOVE;
-+}
-+
-+static void _dt_collection_active_images_callback(gpointer instance, gpointer user_data)
-+{
-+  const GSList *active = darktable.view_manager->active_images;
-+  if(_waiting_imgs
-+     && !(active && dt_gui_group_strip_anchor(GPOINTER_TO_INT(active->data)) == _waiting_place))
-+    g_idle_add(_waiting_reload, NULL);
-+}
-+
- void dt_collection_update_query(const dt_collection_t *collection,
-                                 const dt_collection_change_t query_change,
-                                 const dt_collection_properties_t changed_property,
-                                 GList *list)
- {
-+  if(!collection->clone)
-+  {
-+    if(query_change == DT_COLLECTION_CHANGE_RELOAD && _reload_waits(changed_property, list))
-+    {
-+      // the changed images still get shown as they are now
-+      _waiting_imgs = g_list_concat(_waiting_imgs, g_list_copy(list));
-+      _waiting_place =
-+        dt_gui_group_strip_anchor(GPOINTER_TO_INT(darktable.view_manager->active_images->data));
-+      DT_CONTROL_SIGNAL_RAISE(DT_SIGNAL_COLLECTION_CHANGED, query_change, changed_property,
-+                              list, -1);
-+      return;
-+    }
-+    list = g_list_concat(list, _waiting_imgs);
-+    _waiting_imgs = NULL;
-+  }
-+
-   int next = -1;
-   if(!collection->clone && query_change == DT_COLLECTION_CHANGE_NEW_QUERY
-      && darktable.gui)
-@@ -2982,6 +3047,28 @@ int dt_collection_image_offset(const dt_imgid_t imgid)
+@@ -2982,6 +2982,28 @@
    return dt_collection_image_offset_with_collection(darktable.collection, imgid);
  }
  
@@ -191,11 +56,9 @@ index 09dfc9b..d59092a 100644
  static gboolean _property_is_collection_criterion
    (dt_collection_t *collection,
     const enum dt_collection_properties_t prop)
-diff --git a/src/common/collection.h b/src/common/collection.h
-index 28f7587..b31e02e 100644
 --- a/src/common/collection.h
 +++ b/src/common/collection.h
-@@ -250,6 +250,10 @@ void dt_collection_hint_message(const dt_collection_t *collection);
+@@ -250,6 +250,10 @@
  /** returns the image offset in the collection */
  int dt_collection_image_offset(dt_imgid_t imgid);
  
@@ -206,142 +69,32 @@ index 28f7587..b31e02e 100644
  /* serialize and deserialize into a string. */
  void dt_collection_deserialize(const char *buf, const gboolean filtering);
  int dt_collection_serialize(char *buf, int bufsize, const gboolean filtering);
-diff --git a/src/common/grouping.c b/src/common/grouping.c
-index c45354f..7574755 100644
 --- a/src/common/grouping.c
 +++ b/src/common/grouping.c
-@@ -24,6 +24,7 @@
- #include "common/selection.h"
- #include "control/signal.h"
- #include "gui/gtk.h"
-+#include "views/view.h"
+@@ -197,7 +197,8 @@
  
- #ifdef USE_LUA
- #include "lua/call.h"
-@@ -194,6 +195,12 @@ dt_imgid_t dt_grouping_change_representative(const dt_imgid_t image_id)
-   return image_id;
- }
- 
-+gboolean dt_grouping_acts_alone(const dt_imgid_t imgid)
-+{
+ gboolean dt_grouping_acts_alone(const dt_imgid_t imgid)
+ {
+-  return g_slist_find(darktable.view_manager->active_images, GINT_TO_POINTER(imgid)) != NULL;
 +  return imgid == darktable.gui->group_strip_hovered
 +    || g_slist_find(darktable.view_manager->active_images, GINT_TO_POINTER(imgid));
-+}
-+
+ }
+ 
  /** get images of the group */
- GList *dt_grouping_get_group_images(const dt_imgid_t imgid)
- {
-@@ -203,7 +210,8 @@ GList *dt_grouping_get_group_images(const dt_imgid_t imgid)
-   {
-     const dt_imgid_t img_group_id = image->group_id;
-     dt_image_cache_read_release(image);
--    if(darktable.gui && darktable.gui->grouping && darktable.gui->expanded_group_id != img_group_id)
-+    if(darktable.gui && darktable.gui->grouping && darktable.gui->expanded_group_id != img_group_id
-+       && !dt_grouping_acts_alone(imgid))
-     {
-       sqlite3_stmt *stmt;
-       DT_DEBUG_SQLITE3_PREPARE_V2(dt_database_get(darktable.db),
-@@ -235,6 +243,7 @@ void dt_grouping_add_grouped_images(GList **images)
-       const dt_imgid_t img_group_id = image->group_id;
-       dt_image_cache_read_release(image);
-       if(darktable.gui && darktable.gui->grouping && darktable.gui->expanded_group_id != img_group_id
-+         && !dt_grouping_acts_alone(GPOINTER_TO_INT(imgs->data))
-          && dt_selection_get_collection(darktable.selection))
-       {
-         sqlite3_stmt *stmt;
-diff --git a/src/common/grouping.h b/src/common/grouping.h
-index 371a71c..34b3e3b 100644
 --- a/src/common/grouping.h
 +++ b/src/common/grouping.h
-@@ -33,6 +33,10 @@ dt_imgid_t dt_grouping_remove_from_group(const dt_imgid_t image_id);
- /** make an image the representative of the group it is in. returns the new group_id. */
+@@ -34,7 +34,7 @@
  dt_imgid_t dt_grouping_change_representative(const dt_imgid_t image_id);
  
-+/** whether actions take the image alone, also when its group is collapsed: it's an active
+ /** whether actions take the image alone, also when its group is collapsed: it's an active
+-    one */
 +    one, or hovered in the group strip */
-+gboolean dt_grouping_acts_alone(const dt_imgid_t imgid);
-+
+ gboolean dt_grouping_acts_alone(const dt_imgid_t imgid);
+ 
  /** get images of the group */
- GList *dt_grouping_get_group_images(const dt_imgid_t imgid);
- 
-diff --git a/src/common/ratings.c b/src/common/ratings.c
-index 5b3d752..4c67aa6 100644
---- a/src/common/ratings.c
-+++ b/src/common/ratings.c
-@@ -32,6 +32,8 @@
- #define DT_RATINGS_DOWNGRADE -2
- #define DT_RATINGS_REJECT -3
- #define DT_RATINGS_UNREJECT -4
-+// the action element after the ones of dt_view_image_over_t
-+#define DT_RATINGS_ELEMENT_REJECT_GROUP (DT_VIEW_REJECT + 1)
- 
- typedef struct dt_undo_ratings_t
- {
-@@ -284,6 +286,29 @@ enum
-   DT_ACTION_EFFECT_DOWNGRADE = DT_ACTION_EFFECT_DEFAULT_DOWN,
- };
- 
-+// the images to act on with all of their groups, also the groups that aren't collapsed, and
-+// the ones of the images that actions take alone
-+static GList *_ratings_act_on_groups()
-+{
-+  GList *imgs = NULL;
-+  gchar *ids = dt_act_on_get_query(FALSE);
-+  // clang-format off
-+  gchar *query = g_strdup_printf("SELECT id"
-+                                 " FROM main.images"
-+                                 " WHERE group_id IN"
-+                                 "  (SELECT group_id FROM main.images WHERE id IN (%s))",
-+                                 ids);
-+  // clang-format on
-+  sqlite3_stmt *stmt;
-+  DT_DEBUG_SQLITE3_PREPARE_V2(dt_database_get(darktable.db), query, -1, &stmt, NULL);
-+  while(sqlite3_step(stmt) == SQLITE_ROW)
-+    imgs = g_list_prepend(imgs, GINT_TO_POINTER(sqlite3_column_int(stmt, 0)));
-+  sqlite3_finalize(stmt);
-+  g_free(query);
-+  g_free(ids);
-+  return imgs;
-+}
-+
- static float _action_process_rating(gpointer target,
-                                     dt_action_element_t element,
-                                     const dt_action_effect_t effect,
-@@ -294,7 +319,7 @@ static float _action_process_rating(gpointer target,
-   if(DT_PERFORM_ACTION(move_size))
-   {
-     dt_gui_cursor_set_busy();
--    if(element != DT_VIEW_REJECT)
-+    if(element < DT_VIEW_REJECT)
-     {
-       switch(effect)
-       {
-@@ -315,6 +340,12 @@ static float _action_process_rating(gpointer target,
-     }
- 
-     GList *imgs = dt_act_on_get_images(FALSE, TRUE, FALSE);
-+    if(element == DT_RATINGS_ELEMENT_REJECT_GROUP)
-+    {
-+      g_list_free(imgs);
-+      imgs = _ratings_act_on_groups();
-+      element = DT_VIEW_REJECT;
-+    }
-     dt_ratings_apply_on_list(imgs, element, TRUE);
- 
-     // if we are in darkroom we show a message as there might be no
-@@ -384,6 +415,7 @@ const dt_action_element_def_t _action_elements_rating[]
-       { N_("four"  ), dt_action_effect_rating },
-       { N_("five"  ), dt_action_effect_rating },
-       { N_("reject"), dt_action_effect_activate },
-+      { N_("reject group"), dt_action_effect_activate },
-       { NULL } };
- 
- const dt_action_def_t dt_action_def_rating
-diff --git a/src/dtgtk/culling.c b/src/dtgtk/culling.c
-index ef389db..fc9e42e 100644
 --- a/src/dtgtk/culling.c
 +++ b/src/dtgtk/culling.c
-@@ -1144,9 +1144,7 @@ static void _dt_filmstrip_change(gpointer instance,
+@@ -1144,9 +1144,7 @@
    dt_culling_t *table = (dt_culling_t *)user_data;
    if(!gtk_widget_get_visible(table->widget)) return;
  
@@ -352,7 +105,7 @@ index ef389db..fc9e42e 100644
  }
  
  // get the class name associated with the overlays mode
-@@ -1526,6 +1524,11 @@ static gboolean _thumbs_recreate_list_at(dt_culling_t *table,
+@@ -1526,6 +1524,11 @@
    g_list_free(table->list);
    table->list = NULL;
  
@@ -364,7 +117,7 @@ index ef389db..fc9e42e 100644
    if(table->navigate_inside_selection)
    {
      // in this mode, we have "gaps" between rowid because of unselected images
-@@ -1572,7 +1575,7 @@ static gboolean _thumbs_recreate_list_at(dt_culling_t *table,
+@@ -1572,7 +1575,7 @@
    while(sqlite3_step(stmt) == SQLITE_ROW)
    {
      const int nrow = sqlite3_column_int(stmt, 0);
@@ -373,7 +126,7 @@ index ef389db..fc9e42e 100644
      const gboolean selected = (nid == sqlite3_column_int(stmt, 3));
  
      // first, we search if the thumb is already here
-@@ -1635,7 +1638,7 @@ static gboolean _thumbs_recreate_list_at(dt_culling_t *table,
+@@ -1635,7 +1638,7 @@
    {
      const dt_thumbnail_t *thumb = table->list->data;
      table->offset_imgid = thumb->imgid;
@@ -382,7 +135,7 @@ index ef389db..fc9e42e 100644
    }
    return TRUE;
  }
-@@ -2142,12 +2145,12 @@ void dt_culling_full_redraw(dt_culling_t *table,
+@@ -2142,12 +2145,12 @@
      DT_DEBUG_SQLITE3_EXEC(dt_database_get(darktable.db),
                            "DELETE FROM main.selected_images",
                            NULL, NULL, NULL);
@@ -397,7 +150,7 @@ index ef389db..fc9e42e 100644
      }
      ls = g_list_reverse(ls);  // list was built in reverse order, so un-reverse it
      dt_selection_select_list(darktable.selection, ls);
-@@ -2236,7 +2239,7 @@ gboolean dt_culling_key_move(dt_culling_t *table,
+@@ -2236,7 +2239,7 @@
  void dt_culling_change_offset_image(dt_culling_t *table,
                                      const dt_imgid_t imgid)
  {
@@ -406,11 +159,9 @@ index ef389db..fc9e42e 100644
    dt_culling_full_redraw(table, TRUE);
    _thumbs_refocus(table);
  }
-diff --git a/src/dtgtk/thumbnail.c b/src/dtgtk/thumbnail.c
-index b5a4e24..15b2e99 100644
 --- a/src/dtgtk/thumbnail.c
 +++ b/src/dtgtk/thumbnail.c
-@@ -930,6 +930,15 @@ static gboolean _event_image_draw(GtkWidget *widget,
+@@ -930,6 +930,15 @@
    return TRUE;
  }
  
@@ -426,7 +177,7 @@ index b5a4e24..15b2e99 100644
  static void _thumb_update_icons(dt_thumbnail_t *thumb)
  {
    gtk_widget_set_visible(thumb->w_local_copy, thumb->has_localcopy);
-@@ -950,7 +959,7 @@ static void _thumb_update_icons(dt_thumbnail_t *thumb)
+@@ -950,7 +959,7 @@
    if(show_active && darktable.view_manager->active_images)
    {
      const int activeid = GPOINTER_TO_INT(darktable.view_manager->active_images->data);
@@ -435,7 +186,7 @@ index b5a4e24..15b2e99 100644
    }
    const gboolean show_cursor = show_active
      && (thumb->container != DT_THUMBNAIL_CONTAINER_CULLING)
-@@ -1209,6 +1218,8 @@ void dt_thumbnail_update_selection(dt_thumbnail_t *thumb)
+@@ -1209,6 +1218,8 @@
  {
    if(!thumb) return;
    if(!gtk_widget_is_visible(thumb->w_main)) return;
@@ -444,7 +195,7 @@ index b5a4e24..15b2e99 100644
  
    gboolean selected = FALSE;
    /* clear and reset statements */
-@@ -1246,7 +1257,7 @@ static void _dt_active_images_callback(gpointer instance,
+@@ -1246,7 +1257,7 @@
        l = g_slist_next(l))
    {
      const int id = GPOINTER_TO_INT(l->data);
@@ -453,7 +204,7 @@ index b5a4e24..15b2e99 100644
      {
        active = TRUE;
        break;
-@@ -2115,7 +2126,8 @@ void dt_thumbnail_resize(dt_thumbnail_t *thumb,
+@@ -2115,7 +2126,8 @@
    gtk_widget_set_size_request(thumb->w_main, width, height);
  
    // for thumbtable, we need to set the size class to the image widget
@@ -463,11 +214,9 @@ index b5a4e24..15b2e99 100644
    {
      // we get the corresponding size
      const char *txt = dt_conf_get_string_const("plugins/lighttable/thumbnail_sizes");
-diff --git a/src/dtgtk/thumbnail.h b/src/dtgtk/thumbnail.h
-index 9a8e42b..88ea525 100644
 --- a/src/dtgtk/thumbnail.h
 +++ b/src/dtgtk/thumbnail.h
-@@ -54,7 +54,8 @@ typedef enum dt_thumbnail_container_t
+@@ -54,7 +54,8 @@
    DT_THUMBNAIL_CONTAINER_LIGHTTABLE,
    DT_THUMBNAIL_CONTAINER_CULLING,
    DT_THUMBNAIL_CONTAINER_PREVIEW,
@@ -477,11 +226,9 @@ index 9a8e42b..88ea525 100644
  } dt_thumbnail_container_t;
  
  typedef enum dt_thumbnail_selection_mode_t
-diff --git a/src/dtgtk/thumbtable.c b/src/dtgtk/thumbtable.c
-index a3bad15..e4b35f6 100644
 --- a/src/dtgtk/thumbtable.c
 +++ b/src/dtgtk/thumbtable.c
-@@ -1444,8 +1444,10 @@ static gboolean _event_button_press(GtkWidget *widget,
+@@ -1444,8 +1444,10 @@
              table->to_selid = -1;
              // unselect currently edited picture, select new one
              dt_selection_deselect(darktable.selection,
@@ -493,7 +240,7 @@ index a3bad15..e4b35f6 100644
              DT_CONTROL_SIGNAL_RAISE(DT_SIGNAL_VIEWMANAGER_THUMBTABLE_ACTIVATE, id);
              return FALSE;
            }
-@@ -1607,6 +1609,8 @@ static gboolean _event_button_release(GtkWidget *widget,
+@@ -1607,6 +1609,8 @@
             (table->drag_thumb && !table->drag_thumb->moved))
          {
            dt_selection_select_single(darktable.selection, id);
@@ -502,7 +249,7 @@ index a3bad15..e4b35f6 100644
            DT_CONTROL_SIGNAL_RAISE(DT_SIGNAL_VIEWMANAGER_THUMBTABLE_ACTIVATE, id);
          }
        }
-@@ -1902,7 +1906,8 @@ static void _dt_active_images_callback(gpointer instance, dt_thumbtable_t *table
+@@ -1902,7 +1906,8 @@
      return;
  
    if(!darktable.view_manager->active_images) return;
@@ -512,52 +259,24 @@ index a3bad15..e4b35f6 100644
    if(table->mode == DT_THUMBTABLE_MODE_FILMSTRIP
       && !dt_conf_get_bool("filmstrip/ui/auto_scroll"))
    {
-@@ -2076,11 +2081,25 @@ static void _dt_collection_changed_callback(gpointer instance,
-     // in filmstrip mode, let's first ensure the offset is the right
-     // one. Otherwise we move to it
-     int old_offset = -1;
-+    // the row of the active image may have changed, without the offset showing that
-+    gboolean active_moved = FALSE;
+@@ -2079,8 +2084,14 @@
      if(table->mode == DT_THUMBTABLE_MODE_FILMSTRIP
         && darktable.view_manager->active_images)
      {
 -      const int tmpoff = GPOINTER_TO_INT(darktable.view_manager->active_images->data);
 -      if(tmpoff != table->offset_imgid)
-+      // an active image that isn't in the collection, also one that has just left it, is shown
-+      // in place of the one that the collection has for its group
-+      dt_gui_gtk_t *gui = darktable.gui;
-+      const dt_imgid_t shown = GPOINTER_TO_INT(darktable.view_manager->active_images->data);
-+      const dt_imgid_t group_image = dt_collection_group_image(dt_gui_group_strip_anchor(shown));
-+      if(dt_is_valid_imgid(group_image) && group_image != dt_gui_group_strip_anchor(shown))
-+      {
-+        gui->group_strip_picked = shown;
-+        gui->group_strip_anchor = group_image;
-+        active_moved = TRUE;
-+      }
-+      const dt_imgid_t active = dt_gui_group_strip_anchor(shown);
-+      const int tmpoff = _thumbtable_get_thumb(table, active) ? active : group_image;
++      // an active image that was never here is shown in place of the one that the collection
++      // has for its group
++      const dt_imgid_t active =
++        dt_gui_group_strip_anchor(GPOINTER_TO_INT(darktable.view_manager->active_images->data));
++      const int tmpoff = _thumbtable_get_thumb(table, active)
++        ? active
++        : dt_collection_group_image(active);
 +      if(dt_is_valid_imgid(tmpoff) && tmpoff != table->offset_imgid)
        {
          old_offset = table->offset_imgid;
          const int active_rowid = _thumb_get_rowid(tmpoff);
-@@ -2088,6 +2107,7 @@ static void _dt_collection_changed_callback(gpointer instance,
-           table->offset = active_rowid;
-         table->offset_imgid = tmpoff;
-         dt_thumbtable_full_redraw(table, TRUE);
-+        active_moved = TRUE;
-       }
-     }
-     dt_imgid_t newid = table->offset_imgid;
-@@ -2221,7 +2241,7 @@ static void _dt_collection_changed_callback(gpointer instance,
- 
-     dt_thumbtable_full_redraw(table, TRUE);
- 
--    if(offset_changed)
-+    if(offset_changed || active_moved)
-       dt_view_lighttable_change_offset(darktable.view_manager, FALSE, table->offset_imgid);
-     else
-     {
-@@ -2840,15 +2860,16 @@ void dt_thumbtable_full_redraw(dt_thumbtable_t *table,
+@@ -2840,15 +2851,16 @@
        // this mean we arrive from filmstrip with some active images we
        // need to ensure they are visible and to mark them with some
        // css effect
@@ -577,11 +296,9 @@ index a3bad15..e4b35f6 100644
          if(th)
          {
            dt_gui_add_class(th->w_main, "dt_last_active");
-diff --git a/src/gui/gtk.h b/src/gui/gtk.h
-index 93a9999..6e048d8 100644
 --- a/src/gui/gtk.h
 +++ b/src/gui/gtk.h
-@@ -130,6 +130,12 @@ typedef struct dt_gui_gtk_t
+@@ -130,6 +130,12 @@
    gboolean grouping;
    dt_imgid_t expanded_group_id;
  
@@ -594,7 +311,7 @@ index 93a9999..6e048d8 100644
    gboolean show_overlays;
    gboolean show_focus_peaking;
    gboolean touchpad_gestures_enabled;
-@@ -150,6 +156,15 @@ typedef struct dt_gui_gtk_t
+@@ -150,6 +156,15 @@
    cairo_filter_t filter_image;    // filtering used to scale images to screen
  } dt_gui_gtk_t;
  
@@ -610,8 +327,6 @@ index 93a9999..6e048d8 100644
  typedef struct _gui_collapsible_section_t
  {
    GtkBox *parent;       // the parent widget
-diff --git a/src/libs/tools/filmstrip.c b/src/libs/tools/filmstrip.c
-index d83a7a2..5f617b6 100644
 --- a/src/libs/tools/filmstrip.c
 +++ b/src/libs/tools/filmstrip.c
 @@ -16,6 +16,8 @@
@@ -643,7 +358,7 @@ index d83a7a2..5f617b6 100644
  const char *name(dt_lib_module_t *self)
  {
    return _("filmstrip");
-@@ -129,17 +140,226 @@ static void _filmstrip_pin_in_second_window(dt_action_t *action)
+@@ -129,15 +140,213 @@
    dt_image_cache_read_release(img);
  }
  
@@ -701,16 +416,6 @@ index d83a7a2..5f617b6 100644
 +  if(event->button == GDK_BUTTON_PRIMARY)
 +    _group_pick(g_object_get_data(G_OBJECT(widget), "thumb"));
 +  return FALSE;
-+}
-+
-+// pick the image before (step < 0) or after the active one in the group
-+static void _group_step(dt_lib_module_t *self, const int step)
-+{
-+  dt_lib_filmstrip_t *d = self->data;
-+  GList *l = d->group_thumbs;
-+  while(l && !((dt_thumbnail_t *)l->data)->active) l = g_list_next(l);
-+  if(l) l = step < 0 ? g_list_previous(l) : g_list_next(l);
-+  if(l) _group_pick(l->data);
 +}
 +
 +// the pointer moved between a thumbnail and the space around them, or entered or left the strip
@@ -868,27 +573,10 @@ index d83a7a2..5f617b6 100644
 +
    /* initialize view manager proxy */
    darktable.view_manager->proxy.filmstrip.module = self;
-+  darktable.view_manager->proxy.filmstrip.group_step = _group_step;
  
- 
-   /* register action and attach it to self->widget so the quick-shortcut
-diff --git a/src/libs/tools/ratings.c b/src/libs/tools/ratings.c
-index 80bf76e..7dd2092 100644
---- a/src/libs/tools/ratings.c
-+++ b/src/libs/tools/ratings.c
-@@ -115,6 +115,7 @@ void gui_init(dt_lib_module_t *self)
-   dt_shortcut_register(ac, 4, 0, GDK_KEY_4, 0);
-   dt_shortcut_register(ac, 5, 0, GDK_KEY_5, 0);
-   dt_shortcut_register(ac, 6, 0, GDK_KEY_r, 0);
-+  dt_shortcut_register(ac, 7, 0, GDK_KEY_r, GDK_SHIFT_MASK);
- 
- }
- 
-diff --git a/src/views/darkroom.c b/src/views/darkroom.c
-index e099f73..f280216 100644
 --- a/src/views/darkroom.c
 +++ b/src/views/darkroom.c
-@@ -960,9 +960,14 @@ void reset(dt_view_t *self)
+@@ -960,9 +960,14 @@
    dt_dev_zoom_move(&darktable.develop->full, DT_ZOOM_FIT, 0.0f, 0, -1.0f, -1.0f, TRUE);
  }
  
@@ -903,7 +591,7 @@ index e099f73..f280216 100644
  
    if(!dt_is_valid_imgid(imgid))
    {
-@@ -1063,13 +1068,17 @@ static void _dev_change_image(dt_develop_t *dev,
+@@ -1063,13 +1068,17 @@
    // Pipe reset needed when changing image
    // FIXME: synch with dev_init() and dev_cleanup() instead of redoing it
  
@@ -922,7 +610,7 @@ index e099f73..f280216 100644
    if(dt_is_valid_imgid(dev->requested_id))
    {
      sqlite3_stmt *stmt;
-@@ -1084,7 +1093,7 @@ static void _dev_change_image(dt_develop_t *dev,
+@@ -1084,7 +1093,7 @@
      gboolean follow = FALSE;
      if(sqlite3_step(stmt) == SQLITE_ROW)
      {
@@ -931,7 +619,7 @@ index e099f73..f280216 100644
           && sqlite3_step(stmt) != SQLITE_ROW)
        {
          follow = TRUE;
-@@ -1093,7 +1102,7 @@ static void _dev_change_image(dt_develop_t *dev,
+@@ -1093,7 +1102,7 @@
      sqlite3_finalize(stmt);
      if(follow)
      {
@@ -940,7 +628,7 @@ index e099f73..f280216 100644
      }
    }
  
-@@ -1440,7 +1449,8 @@ static void _view_darkroom_filmstrip_activate_callback(gpointer instance,
+@@ -1440,7 +1449,8 @@
      _dev_change_image(dev, imgid);
      // move filmstrip
      if(dt_conf_get_bool("filmstrip/ui/auto_scroll"))
@@ -950,7 +638,7 @@ index e099f73..f280216 100644
      // force redraw
      dt_control_queue_redraw();
    }
-@@ -1463,10 +1473,13 @@ static void _dev_jump_image(dt_develop_t *dev, int diff, gboolean by_key)
+@@ -1463,10 +1473,13 @@
    // is no longer in memory.collected_images and current_rowid will be 0 - in
    // that case we use the rowid stored at load time: the same rowid in the new
    // collection now points to whatever image came right after the removed one.
@@ -965,7 +653,7 @@ index e099f73..f280216 100644
    DT_DEBUG_SQLITE3_PREPARE_V2(dt_database_get(darktable.db), query_pos, -1, &stmt_pos, NULL);
    if(sqlite3_step(stmt_pos) == SQLITE_ROW)
      current_rowid = sqlite3_column_int(stmt_pos, 0);
-@@ -3475,7 +3488,8 @@ void enter(dt_view_t *self)
+@@ -3475,7 +3488,8 @@
    dev->gui_leaving = FALSE;
    dev->gui_module = NULL;
  
@@ -975,7 +663,7 @@ index e099f73..f280216 100644
    dt_view_active_images_reset(FALSE);
    dt_view_active_images_add(dev->image_storage.id, TRUE);
    dt_ui_thumbtable(darktable.gui->ui)->mouse_inside = FALSE; // consider mouse outside filmstrip by default
-@@ -3537,7 +3551,7 @@ void enter(dt_view_t *self)
+@@ -3537,7 +3551,7 @@
  
    /* ensure that filmstrip shows current image */
    dt_thumbtable_set_offset_image(dt_ui_thumbtable(darktable.gui->ui),
@@ -984,11 +672,9 @@ index e099f73..f280216 100644
  
    // get last active plugin:
    const char *active_plugin = dt_conf_get_string_const("plugins/darkroom/active");
-diff --git a/src/views/lighttable.c b/src/views/lighttable.c
-index 662d3ca..622d222 100644
 --- a/src/views/lighttable.c
 +++ b/src/views/lighttable.c
-@@ -104,7 +104,8 @@ static void _preview_quit(dt_view_t *self)
+@@ -104,7 +104,8 @@
    gtk_widget_hide(lib->preview->widget);
    if(lib->preview->selection_sync)
    {
@@ -998,35 +684,3 @@ index 662d3ca..622d222 100644
    }
    lib->preview_state = FALSE;
    // restore panels
-@@ -987,15 +988,17 @@ static float _action_process_move(gpointer target,
-           || layout == DT_LIGHTTABLE_LAYOUT_CULLING
-           || layout == DT_LIGHTTABLE_LAYOUT_CULLING_DYNAMIC)
-   {
-+    // up and down step through the group of the active image, in its strip above the filmstrip
-+    dt_view_manager_t *vm = darktable.view_manager;
-     dt_culling_move_t move = DT_CULLING_MOVE_NONE;
-     if(action == _ACTION_TABLE_MOVE_LEFTRIGHT && effect == DT_ACTION_EFFECT_PREVIOUS)
-       move = DT_CULLING_MOVE_LEFT;
-     else if(action == _ACTION_TABLE_MOVE_UPDOWN && effect == DT_ACTION_EFFECT_NEXT)
--      move = DT_CULLING_MOVE_UP;
-+      vm->proxy.filmstrip.group_step(vm->proxy.filmstrip.module, -1);
-     else if(action == _ACTION_TABLE_MOVE_LEFTRIGHT && effect == DT_ACTION_EFFECT_NEXT)
-       move = DT_CULLING_MOVE_RIGHT;
-     else if(action == _ACTION_TABLE_MOVE_UPDOWN && effect == DT_ACTION_EFFECT_PREVIOUS)
--      move = DT_CULLING_MOVE_DOWN;
-+      vm->proxy.filmstrip.group_step(vm->proxy.filmstrip.module, 1);
-     else if(action == _ACTION_TABLE_MOVE_PAGE && effect == DT_ACTION_EFFECT_NEXT)
-       move = DT_CULLING_MOVE_PAGEUP;
-     else if(action == _ACTION_TABLE_MOVE_PAGE && effect == DT_ACTION_EFFECT_PREVIOUS)
-diff --git a/src/views/view.h b/src/views/view.h
-index e2ba77d..ab812df 100644
---- a/src/views/view.h
-+++ b/src/views/view.h
-@@ -310,6 +310,7 @@ typedef struct dt_view_manager_t
-     struct
-     {
-       struct dt_lib_module_t *module;
-+      void (*group_step)(struct dt_lib_module_t *module, const int step);
-     } filmstrip;
- 
-     /* darkroom view proxy object */

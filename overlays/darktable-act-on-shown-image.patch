@@ -1,0 +1,84 @@
+Act on a shown image alone, also in a collapsed group
+
+Actions (ratings, labels, removal, ...) take an active image, which is
+one that the full preview, culling or the darkroom shows, alone, also
+when grouping is on and its group is collapsed: a collapsed group gets
+them as a whole only through a thumbnail of the lighttable or the
+filmstrip that isn't of an active image.
+
+The use case is rating, rejecting and labelling in the full preview the
+image that is shown, not its whole group.
+
+Patch-Type: feature
+
+--- a/src/common/act_on.c
++++ b/src/common/act_on.c
+@@ -20,6 +20,7 @@
+ #include "common/collection.h"
+ #include "common/darktable.h"
+ #include "common/debug.h"
++#include "common/grouping.h"
+ #include "common/image.h"
+ #include "common/image_cache.h"
+ #include "common/selection.h"
+@@ -67,6 +68,7 @@
+     if(!darktable.gui
+        || !darktable.gui->grouping
+        || darktable.gui->expanded_group_id == img_group_id
++       || dt_grouping_acts_alone(imgid)
+        || !dt_selection_get_collection(darktable.selection))
+     {
+       if(!g_list_find_custom(*list, GINT_TO_POINTER(imgid), _find_custom))
+--- a/src/common/grouping.c
++++ b/src/common/grouping.c
+@@ -24,6 +24,7 @@
+ #include "common/selection.h"
+ #include "control/signal.h"
+ #include "gui/gtk.h"
++#include "views/view.h"
+ 
+ #ifdef USE_LUA
+ #include "lua/call.h"
+@@ -194,6 +195,11 @@
+   return image_id;
+ }
+ 
++gboolean dt_grouping_acts_alone(const dt_imgid_t imgid)
++{
++  return g_slist_find(darktable.view_manager->active_images, GINT_TO_POINTER(imgid)) != NULL;
++}
++
+ /** get images of the group */
+ GList *dt_grouping_get_group_images(const dt_imgid_t imgid)
+ {
+@@ -203,7 +209,8 @@
+   {
+     const dt_imgid_t img_group_id = image->group_id;
+     dt_image_cache_read_release(image);
+-    if(darktable.gui && darktable.gui->grouping && darktable.gui->expanded_group_id != img_group_id)
++    if(darktable.gui && darktable.gui->grouping && darktable.gui->expanded_group_id != img_group_id
++       && !dt_grouping_acts_alone(imgid))
+     {
+       sqlite3_stmt *stmt;
+       DT_DEBUG_SQLITE3_PREPARE_V2(dt_database_get(darktable.db),
+@@ -235,6 +242,7 @@
+       const dt_imgid_t img_group_id = image->group_id;
+       dt_image_cache_read_release(image);
+       if(darktable.gui && darktable.gui->grouping && darktable.gui->expanded_group_id != img_group_id
++         && !dt_grouping_acts_alone(GPOINTER_TO_INT(imgs->data))
+          && dt_selection_get_collection(darktable.selection))
+       {
+         sqlite3_stmt *stmt;
+--- a/src/common/grouping.h
++++ b/src/common/grouping.h
+@@ -33,6 +33,10 @@
+ /** make an image the representative of the group it is in. returns the new group_id. */
+ dt_imgid_t dt_grouping_change_representative(const dt_imgid_t image_id);
+ 
++/** whether actions take the image alone, also when its group is collapsed: it's an active
++    one */
++gboolean dt_grouping_acts_alone(const dt_imgid_t imgid);
++
+ /** get images of the group */
+ GList *dt_grouping_get_group_images(const dt_imgid_t imgid);
+ 

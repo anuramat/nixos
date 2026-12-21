@@ -1,0 +1,46 @@
+Add an exif-shutter sort mode
+
+Add a second sort mode like `exif-date`, `exif-shutter`, that orders
+files by the directory size map in the same way, so that a plugin can
+keep a second per-file value apart from the first: it tells from the
+current sort mode which of the two to put in the map. Needs
+yazi-exif-date-sort.patch.
+
+The use case is a plugin that reads the EXIF tags of photos with
+exiftool, and stores the camera's shutter count in the map, to sort a
+folder of photos by shutter count.
+
+Patch-Type: feature
+
+--- a/yazi-fs/src/entries.rs
++++ b/yazi-fs/src/entries.rs
+@@ -79,7 +79,7 @@
+ 			}
+ 		}
+ 
+-		if changed && matches!(self.sorter.by, SortBy::Size | SortBy::ExifDate) {
++		if changed && matches!(self.sorter.by, SortBy::Size | SortBy::ExifDate | SortBy::ExifShutter) {
+ 			self.revision += 1;
+ 		}
+ 	}
+--- a/yazi-fs/src/sorter.rs
++++ b/yazi-fs/src/sorter.rs
+@@ -71,7 +71,7 @@
+ 				let bb = if b.is_dir() { sizes.get(&b.key()).copied() } else { None };
+ 				self.fallback(a, b, self.cmp(aa.unwrap_or(a.len), bb.unwrap_or(b.len)))
+ 			}),
+-			SortBy::ExifDate => items.sort_unstable_by(|a, b| {
++			SortBy::ExifDate | SortBy::ExifShutter => items.sort_unstable_by(|a, b| {
+ 				promote!(a, b);
+ 				self.fallback(a, b, self.cmp(sizes.get(&a.key()), sizes.get(&b.key())))
+ 			}),
+--- a/yazi-fs/src/sorting.rs
++++ b/yazi-fs/src/sorting.rs
+@@ -18,6 +18,7 @@
+ 	Size,
+ 	Random,
+ 	ExifDate,
++	ExifShutter,
+ }
+ 
+ // --- fallback
