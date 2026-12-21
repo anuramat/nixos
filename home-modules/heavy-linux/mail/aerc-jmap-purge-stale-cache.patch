@@ -1,0 +1,71 @@
+jmap: purge a cache that the server can no longer update
+
+When the server can no longer tell what changed since the cached state
+(cannotCalculateChanges), the Mailbox/changes, Email/changes or
+Thread/changes call of a refresh fails, and the worker only logs the
+error: the cache is kept with its old state, never to be updated
+again, as every later refresh fails the same way. RFC 8620 section 5.2
+says that the client must then invalidate its cache.
+
+This happens with cache-state when the cached state is older than what
+the server can calculate changes from, e.g. when aerc starts after not
+running for long: RFC 8620 section 5.2 only asks servers to calculate
+the changes from the states of the last 30 days.
+
+When a call of the refresh other than an Email/queryChanges fails,
+purge the whole cache, stop handling the change, and tell the user to
+restart aerc to reload. It needs aerc-jmap-query-changes-error.patch,
+which tells a failed Email/queryChanges from the other calls.
+
+Patch-Type: fix
+
+--- a/worker/jmap/cache/cache.go
++++ b/worker/jmap/cache/cache.go
+@@ -77,6 +77,11 @@ func (c *JMAPCache) delete(key string) error {
+ 	panic("jmap cache with no backend")
+ }
+ 
++// Purge empties the cache.
++func (c *JMAPCache) Purge() error {
++	return c.purge("")
++}
++
+ func (c *JMAPCache) purge(prefix string) error {
+ 	switch {
+ 	case c.file != nil:
+--- a/worker/jmap/push.go
++++ b/worker/jmap/push.go
+@@ -179,6 +179,7 @@ func (w *JMAPWorker) handleChange(s *jmap.StateChange) {
+ 	}
+ 
+ 	var labelsChanged bool
++	var stale bool
+ 	// threadEmails are email IDs from threads which changed or were
+ 	// created
+ 	var threadEmails []jmap.ID
+@@ -453,10 +454,25 @@ func (w *JMAPWorker) handleChange(s *jmap.StateChange) {
+ 				if err != nil {
+ 					w.w.Warnf("DeleteFolderContents: %s", err)
+ 				}
++			} else {
++				stale = true
+ 			}
+ 		}
+ 	}
+ 
++	if stale {
++		// the server can't tell what changed since the cached state,
++		// which would never be updated again
++		if err := w.cache.Purge(); err != nil {
++			w.w.Errorf("handleChange: %v", err)
++			return
++		}
++		w.w.PostMessage(&types.Error{
++			Error: fmt.Errorf("jmap: outdated cache purged, restart to reload"),
++		}, nil)
++		return
++	}
++
+ 	if w.config.useLabels && labelsChanged {
+ 		labels := make([]string, 0, len(w.dir2mbox))
+ 		for dir := range w.dir2mbox {

@@ -1,0 +1,35 @@
+jmap: add a mailbox created on the server to the cached list
+
+With cache-state, aerc lists the mailboxes from the cached list of
+their IDs on start. When the server reports a mailbox as created, the
+worker shows it and caches the mailbox itself, but doesn't add its ID
+to the cached list, so the next start did not list it. The cached
+mailbox state already includes the creation, so no later change
+brings it back either.
+
+To reproduce, with cache-state enabled for a JMAP account: create a
+folder while aerc runs, with :mkdir or from another client: aerc shows
+it. Quit aerc and start it again: the folder is missing.
+
+Add the ID of a created mailbox to the cached list, unless it is there
+already.
+
+Patch-Type: fix
+
+--- a/worker/jmap/push.go
++++ b/worker/jmap/push.go
+@@ -246,6 +246,14 @@ func (w *JMAPWorker) handleChange(s *jmap.StateChange) {
+ 				} else {
+ 					w.w.Infof("mailbox %q created", mbox.Name)
+ 					w.addMbox(mbox)
++					// the next start lists the mailboxes from the cache
++					ids, _ := w.cache.GetMailboxList()
++					if !slices.Contains(ids, mbox.ID) {
++						err = w.cache.PutMailboxList(append(ids, mbox.ID))
++						if err != nil {
++							w.w.Warnf("PutMailboxList: %s", err)
++						}
++					}
+ 					w.w.PostMessage(&types.Directory{
+ 						Dir: &models.Directory{
+ 							Name:   w.mbox2dir[mbox.ID],

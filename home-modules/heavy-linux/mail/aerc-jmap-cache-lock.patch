@@ -1,0 +1,71 @@
+jmap: lock the in-memory cache
+
+Without cache-state, the JMAP cache is a bare map, which the worker
+shares with the listener for changes, which handles a pushed state
+change in a goroutine of its own, with no lock. Concurrent access to a
+Go map is a data race, which the Go runtime may abort on with "fatal
+error: concurrent map writes".
+
+This can happen whenever the server pushes a change while the worker
+reads or writes the cache, e.g. while it lists a folder or fetches
+headers.
+
+Guard the map with a mutex.
+
+Patch-Type: fix
+
+--- a/worker/jmap/cache/cache.go
++++ b/worker/jmap/cache/cache.go
+@@ -5,6 +5,7 @@ import (
+ 	"os"
+ 	"path"
+ 	"strings"
++	"sync"
+ 
+ 	"git.sr.ht/~rjarry/aerc/lib/log"
+ 	"git.sr.ht/~rjarry/aerc/lib/xdg"
+@@ -16,6 +17,8 @@ type JMAPCache struct {
+ 	mem      map[string][]byte
+ 	file     *leveldb.DB
+ 	blobsDir string
++	// guards mem, which the worker shares with the listener for changes
++	lock sync.Mutex
+ }
+ 
+ func NewJMAPCache(state, blobs bool, accountName string) *JMAPCache {
+@@ -46,6 +49,8 @@ func (c *JMAPCache) get(key string) ([]byte, error) {
+ 	case c.file != nil:
+ 		return c.file.Get([]byte(key), nil)
+ 	case c.mem != nil:
++		c.lock.Lock()
++		defer c.lock.Unlock()
+ 		value, ok := c.mem[key]
+ 		if !ok {
+ 			return nil, notfound
+@@ -60,6 +65,8 @@ func (c *JMAPCache) put(key string, value []byte) error {
+ 	case c.file != nil:
+ 		return c.file.Put([]byte(key), value, nil)
+ 	case c.mem != nil:
++		c.lock.Lock()
++		defer c.lock.Unlock()
+ 		c.mem[key] = value
+ 		return nil
+ 	}
+@@ -71,6 +78,8 @@ func (c *JMAPCache) delete(key string) error {
+ 	case c.file != nil:
+ 		return c.file.Delete([]byte(key), nil)
+ 	case c.mem != nil:
++		c.lock.Lock()
++		defer c.lock.Unlock()
+ 		delete(c.mem, key)
+ 		return nil
+ 	}
+@@ -103,6 +112,8 @@ func (c *JMAPCache) purge(prefix string) error {
+ 		}
+ 		return txn.Commit()
+ 	case c.mem != nil:
++		c.lock.Lock()
++		defer c.lock.Unlock()
+ 		for key := range c.mem {
+ 			if strings.HasPrefix(key, prefix) {
+ 				delete(c.mem, key)

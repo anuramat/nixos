@@ -76,24 +76,39 @@ in
 
   programs.aerc = {
     enable = true;
-    # the first two are aerc bugs, the third works around a kagi one; each
+    # the first seven are aerc bugs, the eighth works around a kagi one; each
     # patch says what is wrong, for sending it upstream or reporting it
     # upstream takes a folder's messages from a single query, which the server
     # caps (kagi: 5000 results), cutting the newest off a bigger folder
     # upstream starts from the cache without asking the server what changed
     # since, and kagi doesn't push its state on connecting, so cache-state
     # showed the folders as they were at the end of the last run
+    # upstream leaves a mailbox created on the server out of the cached list,
+    # so the next start doesn't list it
+    # upstream looks for a failed Email/queryChanges under the method's name,
+    # where the response is named "error", so the folder is never flushed
+    # upstream keeps a cache that the server can no longer tell the changes
+    # to, which is then never updated again
+    # upstream asks for every message missing from the cache in one
+    # Email/get, which the server refuses past its maxObjectsInGet (kagi: 500)
+    # upstream shares the cache without cache-state, a bare map, between the
+    # worker and the listener for changes, with no lock
     # upstream trusts the server's changes to a folder's messages, which kagi
     # only reports among those first 5000, so new mail never showed up
-    # the fourth is a feature: upstream leaves searches and filters to the
+    # the ninth is a feature: upstream leaves searches and filters to the
     # server, which matches whole words in any case, where aerc-search(1)
     # promises substrings in smart case
-    # the fifth fetches the headers that those searches need when a folder is
+    # the tenth fetches the headers that those searches need when a folder is
     # listed, so that the first search doesn't wait for them
     package = pkgs.aerc.overrideAttrs (old: {
       patches = (old.patches or [ ]) ++ [
         ./aerc-jmap-query-paging.patch
         ./aerc-jmap-refresh-on-start.patch
+        ./aerc-jmap-cache-created-mailbox.patch
+        ./aerc-jmap-query-changes-error.patch
+        ./aerc-jmap-purge-stale-cache.patch
+        ./aerc-jmap-get-batches.patch
+        ./aerc-jmap-cache-lock.patch
         ./aerc-jmap-listing-total.patch
         ./aerc-jmap-local-search.patch
         ./aerc-jmap-eager-headers.patch

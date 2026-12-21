@@ -12,38 +12,16 @@ server: quit aerc, have a message delivered to the Inbox, and start
 aerc again: the message is missing from the Inbox until something else
 changes on the server.
 
-Run the same refresh as for a pushed state change once the mailboxes
-are listed from the cache, and fix what it then runs into, each of
-which could be a commit of its own:
-
-- A mailbox created on the server was not added to the cached list of
-  mailboxes, so the next start did not list it.
-- When the server can no longer tell what changed since the cached
-  state (cannotCalculateChanges), the cache was kept, never to be
-  updated again, while sections 5.2 and 5.6 say that the client must
-  invalidate it. Purge the whole cache when a method of the refresh
-  other than Email/queryChanges fails, and tell the user to restart
-  aerc to reload it.
-- A failed Email/queryChanges never flushed the folder contents from
-  the cache, since an error response is named "error" (section 3.6.2),
-  not after the method: recognize it by its call id instead.
+Once the mailboxes are listed from the cache, run the same refresh as
+for a pushed state change, in the background, to ask the server what
+changed since the cached state. Refreshing on every start makes three
+bugs of the refresh show more often, each fixed separately: a mailbox
+created on the server is missing from the cached list, a failed
+Email/queryChanges doesn't flush the folder's contents, and a cache
+that the server can no longer calculate the changes to is kept.
 
 Patch-Type: fix
 
---- a/worker/jmap/cache/cache.go
-+++ b/worker/jmap/cache/cache.go
-@@ -77,6 +77,11 @@ func (c *JMAPCache) delete(key string) error {
- 	panic("jmap cache with no backend")
- }
- 
-+// Purge empties the cache.
-+func (c *JMAPCache) Purge() error {
-+	return c.purge("")
-+}
-+
- func (c *JMAPCache) purge(prefix string) error {
- 	switch {
- 	case c.file != nil:
 --- a/worker/jmap/directories.go
 +++ b/worker/jmap/directories.go
 @@ -7,6 +7,7 @@ import (
@@ -72,63 +50,3 @@ Patch-Type: fix
  	return nil
  }
  
---- a/worker/jmap/push.go
-+++ b/worker/jmap/push.go
-@@ -179,6 +179,7 @@ func (w *JMAPWorker) handleChange(s *jmap.StateChange) {
- 	}
- 
- 	var labelsChanged bool
-+	var stale bool
- 	// threadEmails are email IDs from threads which changed or were
- 	// created
- 	var threadEmails []jmap.ID
-@@ -246,6 +247,14 @@ func (w *JMAPWorker) handleChange(s *jmap.StateChange) {
- 				} else {
- 					w.w.Infof("mailbox %q created", mbox.Name)
- 					w.addMbox(mbox)
-+					// the next start lists the mailboxes from the cache
-+					ids, _ := w.cache.GetMailboxList()
-+					if !slices.Contains(ids, mbox.ID) {
-+						err = w.cache.PutMailboxList(append(ids, mbox.ID))
-+						if err != nil {
-+							w.w.Warnf("PutMailboxList: %s", err)
-+						}
-+					}
- 					w.w.PostMessage(&types.Directory{
- 						Dir: &models.Directory{
- 							Name:   w.mbox2dir[mbox.ID],
-@@ -438,18 +447,32 @@ func (w *JMAPWorker) handleChange(s *jmap.StateChange) {
- 
- 		case *jmap.MethodError:
- 			w.w.Errorf("%s: %s", wrapMethodError(r))
--			if inv.Name == "Email/queryChanges" {
--				id := queryChangesCalls[inv.CallID]
-+			if id, ok := queryChangesCalls[inv.CallID]; ok {
- 				w.w.Infof("flushing %q contents from cache",
- 					w.mbox2dir[id])
- 				err := w.cache.DeleteFolderContents(id)
- 				if err != nil {
- 					w.w.Warnf("DeleteFolderContents: %s", err)
- 				}
-+			} else {
-+				stale = true
- 			}
- 		}
- 	}
- 
-+	if stale {
-+		// the server can't tell what changed since the cached state,
-+		// which would never be updated again
-+		if err := w.cache.Purge(); err != nil {
-+			w.w.Errorf("handleChange: %v", err)
-+			return
-+		}
-+		w.w.PostMessage(&types.Error{
-+			Error: fmt.Errorf("jmap: outdated cache purged, restart to reload"),
-+		}, nil)
-+		return
-+	}
-+
- 	if w.config.useLabels && labelsChanged {
- 		labels := make([]string, 0, len(w.dir2mbox))
- 		for dir := range w.dir2mbox {

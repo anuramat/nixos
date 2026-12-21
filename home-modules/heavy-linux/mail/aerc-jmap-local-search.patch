@@ -1,8 +1,5 @@
 jmap: match searches and filters on the headers in the worker
 
-A missing feature, and an aerc bug. It needs
-aerc-jmap-query-paging.patch, which pages through a folder's query.
-
 aerc-search(1) says that its syntax is common to all backends, and
 that terms are searched in smart case, but the JMAP worker leaves all
 criteria to the server, whose text matching RFC 8621 section 4.4.1
@@ -23,10 +20,10 @@ that it leaves out is dropped from the listing, like the server does
 for a filter of its own.
 
 The headers come from the cache, so the first search in a folder
-fetches those of all its messages. The bug: getEmails asked for all
-the missing messages in one Email/get, which fails with more of them
-than the server takes (maxObjectsInGet, RFC 8620 section 2; Stalwart:
-500). Ask for them in requests of that many.
+fetches those of all its messages. It needs
+aerc-jmap-query-paging.patch, which pages through a folder's query,
+and aerc-jmap-get-batches.patch, which fetches those headers in
+requests of no more messages than the server takes (Stalwart: 500).
 
 Patch-Type: feature
 
@@ -90,39 +87,6 @@ Patch-Type: feature
  	var req jmap.Request
  
  	filter, err := w.translateSearch(mbox.ID, msg.Criteria)
---- a/worker/jmap/fetch.go
-+++ b/worker/jmap/fetch.go
-@@ -5,11 +5,13 @@ import (
- 	"context"
- 	"fmt"
- 	"io"
-+	"slices"
- 	"strings"
- 
- 	"git.sr.ht/~rjarry/aerc/models"
- 	"git.sr.ht/~rjarry/aerc/worker/types"
- 	"git.sr.ht/~rockorager/go-jmap"
-+	"git.sr.ht/~rockorager/go-jmap/core"
- 	"git.sr.ht/~rockorager/go-jmap/mail/email"
- 	"github.com/emersion/go-message/charset"
- )
-@@ -66,12 +68,14 @@ func (w *JMAPWorker) getEmails(
- 		currentEmails = append(currentEmails, m)
- 	}
- 
--	if len(emailIdsToFetch) > 0 {
-+	// the server limits the objects of a /get (RFC 8620 section 2)
-+	limit := w.client.Session.Capabilities[jmap.CoreURI].(*core.Core).MaxObjectsInGet
-+	for ids := range slices.Chunk(emailIdsToFetch, int(limit)) {
- 		var req jmap.Request
- 
- 		req.Invoke(&email.Get{
- 			Account:        w.AccountId(),
--			IDs:            emailIdsToFetch,
-+			IDs:            ids,
- 			Properties:     props,
- 			BodyProperties: bodyProps,
- 		})
 --- a/worker/jmap/push.go
 +++ b/worker/jmap/push.go
 @@ -455,6 +455,10 @@ func (w *JMAPWorker) handleChange(s *jmap.StateChange) {

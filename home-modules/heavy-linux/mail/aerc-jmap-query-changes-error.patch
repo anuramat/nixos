@@ -1,0 +1,31 @@
+jmap: flush folder contents on a failed Email/queryChanges
+
+When the Email/queryChanges of a cached folder fails, e.g. with
+cannotCalculateChanges, the worker is meant to flush the folder's
+contents from the cache, and RFC 8620 section 5.6 says that the client
+must then invalidate its cache of the query results. But it recognizes
+the failed call by the name of the response, which is "error" for
+every method-level error (section 3.6.2), not the method's, so the
+contents were never flushed, and the folder kept its stale listing.
+
+This happens whenever the server answers the Email/queryChanges of a
+refresh with an error: aerc logs the error, but never "flushing ...
+contents from cache".
+
+Recognize the failed call by its call id, among those of the
+Email/queryChanges calls of the request.
+
+Patch-Type: fix
+
+--- a/worker/jmap/push.go
++++ b/worker/jmap/push.go
+@@ -446,8 +446,7 @@ func (w *JMAPWorker) handleChange(s *jmap.StateChange) {
+ 
+ 		case *jmap.MethodError:
+ 			w.w.Errorf("%s: %s", wrapMethodError(r))
+-			if inv.Name == "Email/queryChanges" {
+-				id := queryChangesCalls[inv.CallID]
++			if id, ok := queryChangesCalls[inv.CallID]; ok {
+ 				w.w.Infof("flushing %q contents from cache",
+ 					w.mbox2dir[id])
+ 				err := w.cache.DeleteFolderContents(id)

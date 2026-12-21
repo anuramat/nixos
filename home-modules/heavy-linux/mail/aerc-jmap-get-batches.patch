@@ -1,0 +1,49 @@
+jmap: fetch emails in batches of maxObjectsInGet
+
+getEmails asked for all the messages missing from the cache in one
+Email/get, which fails with more of them than the server takes: RFC
+8620 section 2 has the server announce that maximum as maxObjectsInGet
+in its core capability, and section 5.1 lets it refuse a /get for more
+with requestTooLarge. Stalwart takes 500.
+
+This happens whenever more messages than that, missing from the
+cache, are asked for at once, e.g. with :export-mbox on a folder of
+more than 500 messages, most of which aerc has not fetched yet.
+
+Ask for them in requests of maxObjectsInGet messages each.
+
+Patch-Type: fix
+
+--- a/worker/jmap/fetch.go
++++ b/worker/jmap/fetch.go
+@@ -5,11 +5,13 @@ import (
+ 	"context"
+ 	"fmt"
+ 	"io"
++	"slices"
+ 	"strings"
+ 
+ 	"git.sr.ht/~rjarry/aerc/models"
+ 	"git.sr.ht/~rjarry/aerc/worker/types"
+ 	"git.sr.ht/~rockorager/go-jmap"
++	"git.sr.ht/~rockorager/go-jmap/core"
+ 	"git.sr.ht/~rockorager/go-jmap/mail/email"
+ 	"github.com/emersion/go-message/charset"
+ )
+@@ -66,12 +68,14 @@ func (w *JMAPWorker) getEmails(
+ 		currentEmails = append(currentEmails, m)
+ 	}
+ 
+-	if len(emailIdsToFetch) > 0 {
++	// the server limits the objects of a /get (RFC 8620 section 2)
++	limit := w.client.Session.Capabilities[jmap.CoreURI].(*core.Core).MaxObjectsInGet
++	for ids := range slices.Chunk(emailIdsToFetch, int(limit)) {
+ 		var req jmap.Request
+ 
+ 		req.Invoke(&email.Get{
+ 			Account:        w.AccountId(),
+-			IDs:            emailIdsToFetch,
++			IDs:            ids,
+ 			Properties:     props,
+ 			BodyProperties: bodyProps,
+ 		})
