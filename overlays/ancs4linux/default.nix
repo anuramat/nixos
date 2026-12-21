@@ -12,7 +12,6 @@ in
     src = inputs.ancs4linux;
     patches = [
       ./device-observer.patch
-      ./notify-hints-type.patch
       ./desktop-clients.patch
       ./notification-subtitles.patch
       ./notification-urgency.patch

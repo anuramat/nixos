@@ -7,8 +7,7 @@ low for notifications that the phone flags as silent, and normal for
 the rest.
 
 This patch applies on top of desktop-clients.patch and
-notification-subtitles.patch, and passes the hints as a dict, which
-type-checks only with notify-hints-type.patch.
+notification-subtitles.patch.
 
 Patch-Type: feature
 
