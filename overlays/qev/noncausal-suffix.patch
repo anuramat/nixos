@@ -1,0 +1,75 @@
+Send noncausal_suffix for block-bidirectional checkpoints
+
+With the llama.cpp engine (`qev serve --gguf` or `--llama-url`), a
+checkpoint whose config.json declares a block-bidirectional mask on
+its full-attention layers (its modeling_overrides set
+attention.full_attention to block_bidirectional) is served with that
+mask: each branch's /completion request to llama-server carries the
+length of its question suffix, in tokens, as noncausal_suffix, so that
+the shared prefix and the question are two blocks of non-causal
+attention, as the model was trained. Each branch is now a request of
+its own, for every checkpoint, rather than one of the prompts of a
+single request.
+
+The use case is serving a checkpoint like Base Labs' mammoth-1.
+Upstream llama-server doesn't take noncausal_suffix: it needs
+llama-cpp-noncausal-suffix.patch.
+
+Patch-Type: feature
+
+diff --git a/qev/llamacpp.py b/qev/llamacpp.py
+index 5f000d7..7f8ed98 100644
+--- a/qev/llamacpp.py
++++ b/qev/llamacpp.py
+@@ -3,6 +3,10 @@
+ Prompts, answer slots, calibration and answer assembly are those of `qev.engine`. llama-server computes the next-token
+ distribution at the end of each branch; the answer is read off the slot tokens of that distribution, as in the
+ PyTorch engine. Images are resized here the way the model's processor resizes them, so llama.cpp sees the same pixels.
++
++Each branch is a request of its own. A checkpoint whose config.json declares a block-bidirectional mask on the
++full-attention layers (`modeling_overrides`) is served with it: the branch's question suffix goes as `noncausal_suffix`,
++so that it and the shared prefix are two blocks of non-causal attention.
+ """
+ from __future__ import annotations
+ 
+@@ -148,6 +152,8 @@ class LlamaCppEngine(DecisionEngine):
+         self.style = style
+         self.model_path = name
+         self.tokenizer = transformers.AutoTokenizer.from_pretrained(tokenizer)
++        overrides = getattr(transformers.AutoConfig.from_pretrained(tokenizer), "modeling_overrides", None) or {}
++        self.noncausal = overrides.get("attention", {}).get("full_attention") == "block_bidirectional"
+         self.model_type = "qwen3_5"
+         self.template_kwargs = {"enable_thinking": False}
+         self.slot_ids = self._verify_slots()
+@@ -218,18 +224,20 @@ class LlamaCppEngine(DecisionEngine):
+             raise mmedia.MediaError(f"could not load media: {type(exc).__name__}: {exc}") from exc
+         self._media = items
+ 
+-    def _prompts(self, state: Any, rendered: list[RenderedQuestion]) -> list[Any]:
++    def _prompts(self, state: Any, rendered: list[RenderedQuestion]) -> list[tuple[Any, int]]:
++        """Each branch's prompt, with the number of tokens of its question suffix."""
++        prefix_ids, suffixes = self._prefix_and_suffix_ids(state, rendered)
+         if not self._media:
+-            prefix_ids, suffixes = self._prefix_and_suffix_ids(state, rendered)
+-            return [prefix_ids + s for s in suffixes]
+-        return [{"prompt_string": VISION_BLOCK.sub(self.media_marker, self._render_prompt(state, r.suffix)),
+-                 "multimodal_data": self._images} for r in rendered]
+-
+-    def _complete(self, prompts: list[Any], extra: dict) -> list[list[dict]]:
+-        body = {"prompt": prompts, "n_predict": 1, "cache_prompt": True, "temperature": 0.0, **extra}
+-        out = self._post("/completion", body)
+-        out = out if isinstance(out, list) else [out]
+-        out = sorted(out, key=lambda r: r.get("index", 0))
++            prompts = [prefix_ids + s for s in suffixes]
++        else:
++            prompts = [{"prompt_string": VISION_BLOCK.sub(self.media_marker, self._render_prompt(state, r.suffix)),
++                        "multimodal_data": self._images} for r in rendered]
++        return [(p, len(s)) for p, s in zip(prompts, suffixes)]
++
++    def _complete(self, prompts: list[tuple[Any, int]], extra: dict) -> list[list[dict]]:
++        body = {"n_predict": 1, "cache_prompt": True, "temperature": 0.0, **extra}
++        out = [self._post("/completion", {"prompt": p, **({"noncausal_suffix": n} if self.noncausal else {}), **body})
++               for p, n in prompts]
+         return [r["completion_probabilities"][0] for r in out]
+ 
+     def _run_sequential(self, state: Any, rendered: list[RenderedQuestion]) -> list[BranchResult]:

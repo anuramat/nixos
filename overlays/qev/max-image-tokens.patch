@@ -1,0 +1,65 @@
+Add --max-image-tokens to refuse images over a token count
+
+With the llama.cpp engine, `qev serve --max-image-tokens N` refuses
+(422) a request with an image that is over N tokens once resized the
+way the model's processor resizes it, rather than letting llama-server
+downscale it silently; N is meant to be llama-server's
+--image-max-tokens.
+
+Patch-Type: feature
+
+diff --git a/qev/cli.py b/qev/cli.py
+index bf57f1e..061f3c6 100644
+--- a/qev/cli.py
++++ b/qev/cli.py
+@@ -79,7 +79,8 @@ def _serve_gguf(args: argparse.Namespace) -> None:
+     else:
+         name = args.name or (args.gguf or tok).split("/")[-1].replace(":", "-")
+     engine = LlamaCppEngine(url, tok_dir, calibration=calib, name=name, max_branch_tokens=args.max_branch_tokens,
+-                            max_request_tokens=args.max_request_tokens, image_config=image_config)
++                            max_request_tokens=args.max_request_tokens, image_config=image_config,
++                            max_image_tokens=args.max_image_tokens)
+     app = create_app(engine, model_name=name)
+     uvicorn.run(app, host=args.host, port=args.port, log_level="info")
+ 
+@@ -187,6 +188,8 @@ def main() -> None:
+     s.add_argument("--tokenizer", default=None,
+                    help="OneJev repository or directory for the tokenizer with --gguf (guessed from the file name)")
+     s.add_argument("--parallel", type=int, default=2, help="llama-server slots for --gguf")
++    s.add_argument("--max-image-tokens", type=int, default=None,
++                   help="with --gguf, refuse images over this many tokens rather than let llama-server downscale them")
+     s.add_argument("--host", default="0.0.0.0")
+     s.add_argument("--port", type=int, default=8000)
+     s.set_defaults(func=cmd_serve)
+diff --git a/qev/llamacpp.py b/qev/llamacpp.py
+index 7f8ed98..5e8280a 100644
+--- a/qev/llamacpp.py
++++ b/qev/llamacpp.py
+@@ -141,7 +141,7 @@ class LlamaServer:
+ class LlamaCppEngine(DecisionEngine):
+     def __init__(self, url: str, tokenizer: str, calibration: Calibration | None = None, name: str = "gguf",
+                  max_branch_tokens: int = 32768, max_request_tokens: int = 65536, style: PromptStyle = DEFAULT_STYLE,
+-                 timeout: float = 900, image_config: dict | None = None) -> None:
++                 timeout: float = 900, image_config: dict | None = None, max_image_tokens: int | None = None) -> None:
+         import transformers
+ 
+         self.url = url.rstrip("/")
+@@ -162,6 +162,7 @@ class LlamaCppEngine(DecisionEngine):
+         size = cfg.get("size", {})
+         self.min_pixels = int(size.get("shortest_edge", 65536))
+         self.max_pixels = int(size.get("longest_edge", 16777216))
++        self.max_image_tokens = max_image_tokens
+         self._media: list[dict] = []
+         self._images: list[str] = []
+         self._lock = threading.Lock()
+@@ -203,6 +204,10 @@ class LlamaCppEngine(DecisionEngine):
+ 
+     def _png(self, image) -> str:
+         h, w = smart_resize(image.height, image.width, self.factor, self.min_pixels, self.max_pixels)
++        n = h // self.factor * (w // self.factor)
++        if self.max_image_tokens and n > self.max_image_tokens:
++            raise mmedia.MediaError(f"a {image.width}x{image.height} image is {n} tokens of {self.factor}x{self.factor} px, "
++                                    f"over the {self.max_image_tokens} allowed")
+         if (w, h) != image.size:
+             from PIL import Image
+ 

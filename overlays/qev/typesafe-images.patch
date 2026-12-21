@@ -1,0 +1,66 @@
+Accept images the way TypeSafe takes them
+
+/v1/systemone accepts images the way TypeSafe takes them: URLs or data
+URLs in a top-level `images` or `files` list, and the `image` or
+`image_url` parts of a chat state. They become entries of qev's
+`media`, referred to by `<image:N>` placeholders: the top-level ones
+before the state, which is then rendered to text, and the parts in
+their place in the state.
+
+Patch-Type: feature
+
+diff --git a/qev/server.py b/qev/server.py
+index 607a63d..ced9765 100644
+--- a/qev/server.py
++++ b/qev/server.py
+@@ -20,6 +20,7 @@ from pydantic import ValidationError
+ 
+ from . import __version__
+ from .engine import DecisionEngine
++from .prompt import render_state
+ from .schema import ModelMetadata, ModelMetadataList, SystemOneRequest
+ 
+ log = logging.getLogger("qev.server")
+@@ -27,6 +28,33 @@ log = logging.getLogger("qev.server")
+ ALIASES = {"jev-latest", "jev-preview", "qev-latest"}
+ 
+ 
++def typesafe_images(body: Any) -> Any:
++    """TypeSafe's images as `media` with `<image:N>` placeholders: top-level `images` / `files` (URLs or data URLs)
++    before the state, and the `image` / `image_url` parts of a chat state in their place."""
++    if not isinstance(body, dict):
++        return body
++    media = body.get("media") or []
++
++    def image(src: str) -> str:
++        media.append({"type": "image", ("data" if src.startswith("data:") else "url"): src})
++        return f"<image:{len(media)}>"
++
++    def walk(x: Any) -> Any:
++        if isinstance(x, list):
++            return [walk(v) for v in x]
++        if isinstance(x, dict) and x.get("type") in ("image", "image_url"):
++            return image(x.get("image") or x.get("url") or (x.get("image_url") or {}).get("url"))
++        if isinstance(x, dict):
++            return {k: walk(v) for k, v in x.items()}
++        return x
++
++    top = "".join(image(src) for k in ("images", "files") for src in body.pop(k, None) or [])
++    state = walk(body.get("state"))
++    body["state"] = top + "\n" + render_state(state) if top else state
++    body["media"] = media or None
++    return body
++
++
+ def _validation_error(exc: ValidationError) -> JSONResponse:
+     detail = [{"loc": ["body", *[str(x) for x in e["loc"]]], "msg": e["msg"], "type": e["type"]} for e in exc.errors()]
+     return JSONResponse(status_code=422, content={"detail": detail})
+@@ -68,7 +96,7 @@ def create_app(engine: DecisionEngine, model_name: str, description: str = "", r
+         except Exception:
+             return JSONResponse(status_code=422, content={"detail": [{"loc": ["body"], "msg": "invalid JSON", "type": "json_invalid"}]})
+         try:
+-            req = SystemOneRequest.model_validate(body)
++            req = SystemOneRequest.model_validate(typesafe_images(body))
+         except ValidationError as exc:
+             return _validation_error(exc)
+         requested = req.model or "jev-latest"

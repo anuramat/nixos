@@ -1,7 +1,4 @@
-# OneJev's TypeSafe-compatible /v1/systemone server, `qev serve --llama-url URL`, patched for its llama.cpp engine: a
-# checkpoint with a block-bidirectional mask (mammoth-1) has each question sent as noncausal_suffix, TypeSafe's images
-# (top-level `images` / `files`, image parts of a chat state) become qev's media, and --max-image-tokens refuses
-# larger images
+# OneJev's TypeSafe-compatible /v1/systemone server, `qev serve --llama-url URL`
 _: _final: prev:
 let
   # safetensors' tests need torch, which config.rocmSupport (bgm5) builds from source
@@ -22,7 +19,14 @@ in
       rev = "81ce62f1597c91e46767d4d02d6ac2e18534fe94";
       hash = "sha256-CwNkcFIMXyriFe1K8z9flGOFuF4WeZiobM0XIuZQhMM=";
     };
-    patches = [ ./llama-cpp.patch ];
+    patches = [
+      # a checkpoint with a block-bidirectional mask (mammoth-1) has each question sent as noncausal_suffix
+      ./noncausal-suffix.patch
+      # TypeSafe's images (top-level `images` / `files`, image parts of a chat state) become qev's media
+      ./typesafe-images.patch
+      # --max-image-tokens refuses larger images
+      ./max-image-tokens.patch
+    ];
     build-system = [ python.pkgs.setuptools ];
     dependencies = with python.pkgs; [
       transformers
