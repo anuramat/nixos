@@ -4,6 +4,7 @@
     ./decide.nix
     ./feedback.nix
     ./frontends
+    ./gh-draft
     ./hostrun
     ./instructions.nix
     ./jobs.nix
