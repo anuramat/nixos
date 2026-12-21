@@ -1,0 +1,17 @@
+The timeline read the bounds of the library (its first and last capture time)
+only when it was created, while its blocks are recomputed from the library on
+every collection change. So after an import of newer images, dragging a
+selection past the last bar ended it at the last capture time from startup,
+before its start.
+--- a/src/libs/tools/timeline.c
++++ b/src/libs/tools/timeline.c
+@@ -812,7 +812,8 @@
+ {
+   dt_lib_timeline_t *strip = self->data;
+ 
+-  // we read the collect bounds
++  // we read the library bounds, which imports change, and the collect bounds
++  _time_read_bounds_from_db(self);
+   _time_read_bounds_from_collection(self);
+ 
+   // if the start in not visible, we recompute the start of the strip

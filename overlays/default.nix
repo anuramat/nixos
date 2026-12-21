@@ -194,6 +194,9 @@ let
               # a yes/no dialog, like the one of "discard history", took a hidden window for its
               # parent, a closed context menu of the mask manager, and crashed in GDK
               ./darktable-dialog-parent.patch
+              # dragging a timeline selection past the last image ended it at the last capture time
+              # from when darktable started, before its start once newer images were imported
+              ./darktable-timeline-bounds.patch
             ];
           });
 
