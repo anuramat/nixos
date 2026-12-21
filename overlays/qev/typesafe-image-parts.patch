@@ -1,0 +1,44 @@
+Accept the image parts of a TypeSafe chat state
+
+/v1/systemone accepts the images of a chat state the way TypeSafe takes
+them: its `image` or `image_url` parts become entries of qev's `media`,
+referred to by `<image:N>` placeholders in their place in the state,
+numbered after the top-level images.
+
+This patch applies on top of typesafe-images.patch, whose conversion
+it extends.
+
+Patch-Type: feature
+
+diff --git a/qev/server.py b/qev/server.py
+index 2e70562..ced9765 100644
+--- a/qev/server.py
++++ b/qev/server.py
+@@ -30,7 +30,7 @@ ALIASES = {"jev-latest", "jev-preview", "qev-latest"}
+ 
+ def typesafe_images(body: Any) -> Any:
+     """TypeSafe's images as `media` with `<image:N>` placeholders: top-level `images` / `files` (URLs or data URLs)
+-    before the state."""
++    before the state, and the `image` / `image_url` parts of a chat state in their place."""
+     if not isinstance(body, dict):
+         return body
+     media = body.get("media") or []
+@@ -39,8 +39,17 @@ def typesafe_images(body: Any) -> Any:
+         media.append({"type": "image", ("data" if src.startswith("data:") else "url"): src})
+         return f"<image:{len(media)}>"
+ 
++    def walk(x: Any) -> Any:
++        if isinstance(x, list):
++            return [walk(v) for v in x]
++        if isinstance(x, dict) and x.get("type") in ("image", "image_url"):
++            return image(x.get("image") or x.get("url") or (x.get("image_url") or {}).get("url"))
++        if isinstance(x, dict):
++            return {k: walk(v) for k, v in x.items()}
++        return x
++
+     top = "".join(image(src) for k in ("images", "files") for src in body.pop(k, None) or [])
+-    state = body.get("state")
++    state = walk(body.get("state"))
+     body["state"] = top + "\n" + render_state(state) if top else state
+     body["media"] = media or None
+     return body

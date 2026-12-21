@@ -22,8 +22,9 @@ in
     patches = [
       # a checkpoint with a block-bidirectional mask (mammoth-1) has each question sent as noncausal_suffix
       ./noncausal-suffix.patch
-      # TypeSafe's images (top-level `images` / `files`, image parts of a chat state) become qev's media
+      # TypeSafe's images become qev's media: top-level `images` / `files`, then image parts of a chat state
       ./typesafe-images.patch
+      ./typesafe-image-parts.patch
       # --max-image-tokens refuses larger images
       ./max-image-tokens.patch
     ];
