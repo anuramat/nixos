@@ -11,7 +11,7 @@ use axum::{
 };
 use axum_extra::response::Attachment;
 use maud::{Markup, html};
-use std::{fs, io, path::Path as FsPath};
+use std::{fs, io, path::Path as FsPath, time::SystemTime};
 use tokio_util::io::{InspectWriter, ReaderStream};
 
 // sorted names of subdirectories (or files) of dir
@@ -35,6 +35,25 @@ pub fn is_image(path: &str) -> bool {
             .iter()
             .any(|i| e.eq_ignore_ascii_case(i))
     })
+}
+
+// when the newest photo under dir was uploaded: its birth time, since the
+// upload (rsync -a) keeps the mtime
+pub fn uploaded(dir: &FsPath) -> Option<SystemTime> {
+    fs::read_dir(dir)
+        .ok()?
+        .flatten()
+        .filter_map(|e| {
+            let m = e.metadata().ok()?;
+            if m.is_dir() {
+                uploaded(&e.path())
+            } else if is_image(e.path().to_str()?) {
+                m.created().ok()
+            } else {
+                None
+            }
+        })
+        .max()
 }
 
 // photos of the album (path[0]) or its subalbum (path[1]), if it exists; also

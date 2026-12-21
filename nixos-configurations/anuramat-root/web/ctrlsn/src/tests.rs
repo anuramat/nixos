@@ -15,6 +15,7 @@ use serde::Serialize;
 use similar_asserts::assert_eq;
 use std::{collections::BTreeMap, fs, io::Read};
 use tempfile::TempDir;
+use time::OffsetDateTime;
 use tower::ServiceExt;
 
 const PASS: &str = "hunter2";
@@ -50,6 +51,11 @@ fn site() -> Site {
         }
     }
     fs::write(dir.path().join("fullsize/.gitkeep"), "").unwrap();
+    serve(dir)
+}
+
+// the site with the photos in dir
+fn serve(dir: TempDir) -> Site {
     let key = Key::generate();
     let state = AppState {
         key: key.clone(),
@@ -170,7 +176,15 @@ fn signed(s: &Site, value: &str) -> String {
 #[tokio::test]
 async fn index() {
     let s = site();
-    insta::assert_yaml_snapshot!(get(&s, "/", None).await.snap(), @r#"
+    // the photos were uploaded just now, by site()
+    let today = OffsetDateTime::now_utc().date().to_string();
+    let mut snap = get(&s, "/", None).await.snap();
+    snap.body = snap
+        .body
+        .iter()
+        .map(|l| l.replace(&today, "[today]"))
+        .collect();
+    insta::assert_yaml_snapshot!(snap, @r#"
     status: 200
     headers:
       content-length: "474"
@@ -184,7 +198,30 @@ async fn index() {
       - "<a href=\"/photo\">photo</a>"
       - "</li>"
       - "</ul>"
-      - "<p>last updated: 2026-10-30</p>"
+      - "<p>last updated: [today]</p>"
+    "#);
+}
+
+#[tokio::test]
+async fn index_without_photos() {
+    let dir = TempDir::new().unwrap();
+    fs::create_dir_all(dir.path().join("fullsize/misc")).unwrap();
+    fs::write(dir.path().join("fullsize/misc/notes.txt"), "").unwrap();
+    let s = serve(dir);
+    insta::assert_yaml_snapshot!(get(&s, "/", None).await.snap(), @r#"
+    status: 200
+    headers:
+      content-length: "443"
+      content-type: text/html; charset=utf-8
+    body:
+      - ctrl.sn<ul>
+      - "<li>"
+      - "<a href=\"/about\">about</a>"
+      - "</li>"
+      - "<li>"
+      - "<a href=\"/photo\">photo</a>"
+      - "</li>"
+      - "</ul>"
     "#);
 }
 

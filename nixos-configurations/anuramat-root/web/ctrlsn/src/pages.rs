@@ -1,4 +1,7 @@
+use crate::{AppState, photo};
+use axum::extract::State;
 use maud::{DOCTYPE, Markup, html};
+use time::OffsetDateTime;
 
 pub fn sep() -> Markup {
     html! { " " span.sep { "\u{2022}" } " " }
@@ -48,7 +51,9 @@ pub fn page_under(parents: &[&str], title: &str, crumb: &Markup, body: &Markup) 
     )
 }
 
-pub async fn index() -> Markup {
+pub async fn index(State(s): State<AppState>) -> Markup {
+    let updated =
+        photo::uploaded(&s.photos.join("fullsize")).map(|t| OffsetDateTime::from(t).date());
     page(
         &[],
         &html! {
@@ -56,7 +61,7 @@ pub async fn index() -> Markup {
                 li { a href="/about" { "about" } }
                 li { a href="/photo" { "photo" } }
             }
-            p { "last updated: 2026-10-30" }
+            @if let Some(d) = updated { p { "last updated: " (d) } }
         },
     )
 }

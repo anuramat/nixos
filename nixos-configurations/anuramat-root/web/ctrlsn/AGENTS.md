@@ -33,6 +33,9 @@ static/        css, images
 ## Behaviour
 
 - `/`, `/about`, `/static/*` are public.
+- `/` shows the date (UTC) the newest photo was uploaded, as `last
+  updated:`, or nothing without photos: the birth time of the files, since
+  the upload (`rsync -a`) keeps their mtimes.
 - `/photo`, `/photo/{album}[/{subalbum}]`, the same with `/zip`,
   `/photo/fullsize/*`, `/photo/medium/*`, `/photo/preview/*` require a
   session; otherwise the login page is returned with 401. The login form posts to `/login` with the page to
