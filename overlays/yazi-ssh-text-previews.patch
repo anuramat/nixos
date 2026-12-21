@@ -1,0 +1,22 @@
+Draw previews as text blocks over plain SSH
+
+Over an SSH connection, outside zellij, yazi draws image previews with
+chafa (text blocks) instead of an image protocol: sending images over
+SSH is too slow. Inside zellij the SSH variables are those of the
+session's creator, not of the attached client, so there yazi keeps
+detecting the protocol, and zellij answers for the client.
+
+Patch-Type: feature
+
+--- a/yazi-adapter/src/drivers/drivers.rs
++++ b/yazi-adapter/src/drivers/drivers.rs
+@@ -70,6 +70,9 @@
+ 
+ impl Drivers {
+ 	pub fn matches(emu: &Emulator) -> D {
++		if yazi_shared::in_ssh_connection() && !env_exists("ZELLIJ_SESSION_NAME") {
++			return D::Chafa;
++		}
+ 		let mut drivers: Self = emu.into();
+ 		if emu.sixel.get() && emu.mux.get().is_some_and(|mux| mux.sixel) {
+ 			return D::Sixel;

@@ -1,0 +1,49 @@
+Don't panic on trashed dangling symlinks or orphaned info files
+
+On freedesktop systems, `purge_all` and `restore_all` assert that the
+trashed file of each item exists. `Path::exists` follows symlinks, so
+the assertion fails for a trashed symlink whose target is gone, and for
+an info file whose trashed file was removed by other means, and the
+whole call panics, leaving the other items alone.
+
+To reproduce, with trashy (a CLI on top of this crate):
+
+    ln -s /nonexistent dangling && trash put dangling && trash empty --all
+
+or `touch f && trash put f`, then remove `f` from
+`$XDG_DATA_HOME/Trash/files` and `trash empty --all`: both panic with
+`assertion failed: file.exists()`.
+
+Check that the trashed file exists without following symlinks, so a
+dangling symlink is purged or restored like any other file; and for an
+info file whose trashed file doesn't exist, remove the info file and go
+on with the other items, instead of panicking.
+
+Patch-Type: fix
+
+--- a/src/freedesktop.rs
++++ b/src/freedesktop.rs
+@@ -235,7 +235,10 @@
+         // that either there's a bug in this code or the target system didn't follow
+         // the specification.
+         let file = restorable_file_in_trash_from_info_file(info_file);
+-        assert!(file.exists());
++        if file.symlink_metadata().is_err() {
++            std::fs::remove_file(info_file).map_err(|e| fsys_err_to_unknown(&info_file, e))?;
++            continue;
++        }
+         if file.is_dir() {
+             std::fs::remove_dir_all(&file).map_err(|e| fsys_err_to_unknown(&file, e))?;
+         // TODO Update directory size cache if there's one.
+@@ -272,7 +275,10 @@
+         // that either there's a bug in this code or the target system didn't follow
+         // the specification.
+         let file = restorable_file_in_trash_from_info_file(info_file);
+-        assert!(file.exists());
++        if file.symlink_metadata().is_err() {
++            std::fs::remove_file(info_file).map_err(|e| fsys_err_to_unknown(&info_file, e))?;
++            continue;
++        }
+         // TODO add option to forcefully replace any target at the restore location
+         // if it already exists.
+         let original_path = item.original_path();

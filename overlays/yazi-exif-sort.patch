@@ -1,0 +1,51 @@
+Add exif-date and exif-shutter sort modes
+
+Plugins can't sort files, so add two sort modes, `exif-date` and
+`exif-shutter`, that order files by what a plugin puts in the
+directory size map, the only per-file data that plugins can hand to the
+sorter, and re-sort the folder whenever that map changes, as for the
+size mode. Files without an entry sort as smaller than any, and ties
+are broken by the fallback order.
+
+The use case is a plugin that reads the EXIF tags of photos with
+exiftool, and stores their capture time or the camera's shutter count
+in the map, to sort a folder of photos by capture time or by shutter
+count.
+
+Patch-Type: feature
+
+--- a/yazi-fs/src/entries.rs
++++ b/yazi-fs/src/entries.rs
+@@ -79,7 +79,7 @@
+ 			}
+ 		}
+ 
+-		if changed && self.sorter.by == SortBy::Size {
++		if changed && matches!(self.sorter.by, SortBy::Size | SortBy::ExifDate | SortBy::ExifShutter) {
+ 			self.revision += 1;
+ 		}
+ 	}
+--- a/yazi-fs/src/sorter.rs
++++ b/yazi-fs/src/sorter.rs
+@@ -71,6 +71,10 @@
+ 				let bb = if b.is_dir() { sizes.get(&b.key()).copied() } else { None };
+ 				self.fallback(a, b, self.cmp(aa.unwrap_or(a.len), bb.unwrap_or(b.len)))
+ 			}),
++			SortBy::ExifDate | SortBy::ExifShutter => items.sort_unstable_by(|a, b| {
++				promote!(a, b);
++				self.fallback(a, b, self.cmp(sizes.get(&a.key()), sizes.get(&b.key())))
++			}),
+ 			SortBy::Random => {
+ 				let mut rng = make_rng::<SmallRng>();
+ 				items.sort_unstable_by(|a, b| {
+--- a/yazi-fs/src/sorting.rs
++++ b/yazi-fs/src/sorting.rs
+@@ -17,6 +17,8 @@
+ 	Natural,
+ 	Size,
+ 	Random,
++	ExifDate,
++	ExifShutter,
+ }
+ 
+ // --- fallback

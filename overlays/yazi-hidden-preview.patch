@@ -1,0 +1,31 @@
+fix: don't run previewers while the preview pane is hidden
+
+When the preview pane is hidden, e.g. with its ratio set to 0 as the
+toggle-pane plugin's `min-preview` does, yazi still runs the previewer
+of every hovered file, although there is no area to show its output in.
+
+To reproduce: hide the preview pane with toggle-pane's `min-preview`,
+and hover over videos: yazi still runs ffmpeg to make a thumbnail of
+each of them.
+
+Skip the previewer, as when no previewer matches, while the preview
+area is empty.
+
+Patch-Type: fix
+
+--- a/yazi-core/src/tab/preview.rs
++++ b/yazi-core/src/tab/preview.rs
+@@ -30,7 +30,12 @@
+ 			return;
+ 		}
+ 
+-		let Some(previewer) = YAZI.plugin.previewers.matches(&file, &mime) else {
++		let Some(previewer) = YAZI
++			.plugin
++			.previewers
++			.matches(&file, &mime)
++			.filter(|_| !yazi_config::LAYOUT.get().preview.is_empty())
++		else {
+ 			return self.reset();
+ 		};
+ 

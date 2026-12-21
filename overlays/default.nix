@@ -59,34 +59,17 @@ let
         onnxruntime = prev.onnxruntime.override { rocmSupport = false; };
       };
 
-      # over plain ssh images are too slow, so they're drawn as text blocks;
-      # previewers also run when the preview pane is hidden, drawing to an empty area;
-      # plugins can't sort files, so the `sort exif-*` modes order them by whatever the exif
-      # plugin puts in the directory size map, the only per-file data plugins can hand to the sorter
-      yazi-unwrapped = prev.yazi-unwrapped.overrideAttrs {
-        postPatch = ''
-          substituteInPlace yazi-adapter/src/drivers/drivers.rs --replace-fail \
-            'let mut drivers: Self = emu.into();' \
-            'if yazi_shared::in_ssh_connection() && !env_exists("ZELLIJ_SESSION_NAME") { return D::Chafa; }
-            let mut drivers: Self = emu.into();'
-          substituteInPlace yazi-core/src/tab/preview.rs --replace-fail \
-            'YAZI.plugin.previewers.matches(&file, &mime) else {' \
-            'YAZI.plugin.previewers.matches(&file, &mime).filter(|_| !yazi_config::LAYOUT.get().preview.is_empty()) else {'
-          substituteInPlace yazi-fs/src/sorting.rs --replace-fail \
-            'Random,' \
-            'Random, ExifDate, ExifShutter,'
-          substituteInPlace yazi-fs/src/entries.rs --replace-fail \
-            'if changed && self.sorter.by == SortBy::Size {' \
-            'if changed && matches!(self.sorter.by, SortBy::Size | SortBy::ExifDate | SortBy::ExifShutter) {'
-          substituteInPlace yazi-fs/src/sorter.rs --replace-fail \
-            'SortBy::Random => {' \
-            'SortBy::ExifDate | SortBy::ExifShutter => items.sort_unstable_by(|a, b| {
-              promote!(a, b);
-              self.fallback(a, b, self.cmp(sizes.get(&a.key()), sizes.get(&b.key())))
-            }),
-            SortBy::Random => {'
-        '';
-      };
+      yazi-unwrapped = prev.yazi-unwrapped.overrideAttrs (old: {
+        patches = old.patches or [ ] ++ [
+          # over plain ssh images are too slow, so they're drawn as text blocks
+          ./yazi-ssh-text-previews.patch
+          # previewers also run when the preview pane is hidden, drawing to an empty area
+          ./yazi-hidden-preview.patch
+          # plugins can't sort files, so the `sort exif-*` modes order them by whatever the exif
+          # plugin puts in the directory size map, the only per-file data plugins can hand to the sorter
+          ./yazi-exif-sort.patch
+        ];
+      });
 
       # the compact bar, a role of the bars plugin, takes the "Zellij" text before the session
       # name from a `prefix` config key;
@@ -132,28 +115,11 @@ let
             })
             ./zellij-status-title.patch
             ./zellij-working-since.patch
+            ./zellij-no-images-over-ssh.patch
+            ./zellij-new-pane-image-support.patch
           ];
           postPatch = old.postPatch + ''
             cp ${bars}/bars.wasm zellij-utils/assets/plugins/
-            substituteInPlace zellij-client/src/lib.rs --replace-fail \
-              'let support_kitty_graphics_protocol = config_options' \
-              'let support_kitty_graphics_protocol = std::env::var_os("SSH_CONNECTION").is_none() && config_options'
-            substituteInPlace zellij-client/src/stdin_ansi_parser.rs --replace-fail \
-              '.any(|attribute| attribute == "4")' \
-              '.any(|attribute| attribute == "4") && std::env::var_os("SSH_CONNECTION").is_none()'
-            substituteInPlace zellij-server/src/tab/mod.rs --replace-fail \
-              ')) as Box<dyn Pane>
-                        },
-                    };' \
-              ')) as Box<dyn Pane>
-                        },
-                    };
-                    if let Some(supported) = self.kitty_host_support {
-                        new_pane.update_kitty_host_support(supported);
-                    }
-                    if let Some(supported) = self.sixel_host_support {
-                        new_pane.update_sixel_host_support(supported);
-                    }'
           '';
         });
       zellij = prev.zellij.override { inherit (final) zellij-unwrapped; };
@@ -203,13 +169,9 @@ let
       # `trash empty` asserts that every info file's payload exists, following symlinks, so it
       # panics on an orphaned info file or a trashed dangling symlink
       trashy = prev.trashy.overrideAttrs {
+        # the patch is against the `trash` crate, which `patches` can't reach
         postPatch = ''
-          substituteInPlace $cargoDepsCopy/source-registry-0/trash-2.1.5/src/freedesktop.rs \
-            --replace-fail 'assert!(file.exists());' \
-            'if file.symlink_metadata().is_err() {
-              std::fs::remove_file(info_file).map_err(|e| fsys_err_to_unknown(&info_file, e))?;
-              continue;
-            }'
+          patch -p1 -d $cargoDepsCopy/source-registry-0/trash-2.1.5 < ${./trash-orphaned-info-files.patch}
         '';
       };
 
@@ -218,16 +180,9 @@ let
       # (and reports garbage as its modifier, until
       # https://gitlab.freedesktop.org/mesa/mesa/-/merge_requests/46964); the last of linear
       # and implicit that the compositor lists won, now linear does
-      wlvncc = prev.wlvncc.overrideAttrs {
-        postPatch = ''
-          substituteInPlace src/main.c --replace-fail \
-            'case DRM_FORMAT_MOD_INVALID:' \
-            'case DRM_FORMAT_MOD_INVALID:
-              if (dmabuf_modifier == DRM_FORMAT_MOD_LINEAR)
-                break;
-              // fallthrough'
-        '';
-      };
+      wlvncc = prev.wlvncc.overrideAttrs (old: {
+        patches = old.patches or [ ] ++ [ ./wlvncc-prefer-linear.patch ];
+      });
 
       nirimap = prev.rustPlatform.buildRustPackage {
         pname = "nirimap";
@@ -255,10 +210,7 @@ let
         # an image gives way to its source under the cursor, but kept the lines it had no rows
         # for hidden
         snacks-nvim = prev.vimPlugins.snacks-nvim.overrideAttrs (old: {
-          postPatch = old.postPatch or "" + ''
-            substituteInPlace lua/snacks/image/placement.lua \
-              --replace-fail 'e.conceal = nil' 'e.conceal, e.conceal_lines = nil, nil'
-          '';
+          patches = old.patches or [ ] ++ [ ./snacks-conceal-lines.patch ];
         });
       };
     };

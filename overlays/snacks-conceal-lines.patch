@@ -1,0 +1,29 @@
+fix(image): drop the line conceal of an image hidden under the cursor
+
+When the source of an inline image has more lines than the image has
+rows, snacks hides the remaining lines with `conceal_lines` on its
+extmark. When the cursor enters the image and the image gives way to
+its source, the placement drops the image and the character conceal,
+but keeps `conceal_lines`, so part of the source stays hidden while
+editing it.
+
+To reproduce: in a typst or markdown buffer with inline math rendering,
+write an equation whose source spans more lines than its image has
+rows, and move the cursor into it: the last lines of the source, e.g.
+the closing `$` of the typst equation, stay hidden.
+
+Clear `conceal_lines` along with `conceal` when the image is hidden.
+
+Patch-Type: fix
+
+--- a/lua/snacks/image/placement.lua
++++ b/lua/snacks/image/placement.lua
+@@ -375,7 +375,7 @@
+     e.strict = false
+     if self.hidden then
+       e.virt_text = nil
+-      e.conceal = nil
++      e.conceal, e.conceal_lines = nil, nil
+       if e.virt_lines then
+         e.virt_lines = vim.tbl_map(function(l)
+           return { { "" } }

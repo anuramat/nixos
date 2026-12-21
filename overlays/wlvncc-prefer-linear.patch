@@ -1,0 +1,37 @@
+main: prefer the linear modifier to an implicit one
+
+For the dmabuf format of its buffers, wlvncc takes the last of the
+linear and the implicit (DRM_FORMAT_MOD_INVALID) modifiers that the
+compositor lists, so which one it uses depends on the compositor's
+order. An implicit modifier leaves the layout of the buffer to the
+driver, and some drivers pick one that no modifier describes: with
+Mesa 26.3 on Intel, the compositor can't import the buffer (niri fails
+the client with a protocol error), and wlvncc never shows the remote
+desktop. Mesa also reported a garbage modifier for such a buffer until
+https://gitlab.freedesktop.org/mesa/mesa/-/merge_requests/46964.
+
+To reproduce: on niri, which lists the implicit modifier after the
+linear one, with Mesa 26.3 on an Intel GPU, connect wlvncc to a VNC
+server: the remote desktop never shows up, and wlvncc keeps printing
+
+    Failed to read wayland events: Protocol error
+    Failed to dispatch pending
+
+Once the linear modifier is chosen, don't replace it with an implicit
+one, so linear wins whatever the order, and the buffers have a layout
+that both sides can describe.
+
+Patch-Type: fix
+
+--- a/src/main.c
++++ b/src/main.c
+@@ -317,6 +317,9 @@
+ 		case DRM_FORMAT_XBGR8888:
+ 			switch (format_table[*index].modifier) {
+ 			case DRM_FORMAT_MOD_INVALID:
++				if (dmabuf_modifier == DRM_FORMAT_MOD_LINEAR)
++					break;
++				// fallthrough
+ 			case DRM_FORMAT_MOD_LINEAR:
+ 				dmabuf_format = format_table[*index].format;
+ 				dmabuf_modifier = format_table[*index].modifier;

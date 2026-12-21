@@ -1,0 +1,77 @@
+fix(panes): apply the host terminal's image support to new panes
+
+zellij answers the image queries of the programs in its panes (kitty
+graphics queries, primary device attributes, XTSMGRAPHICS) by what the
+attached terminals support: the tab keeps the aggregate of the clients'
+replies, and pushes it to its panes whenever it changes. A pane created
+later doesn't get it, and keeps the grid's default, which claims
+support for both, so in new panes programs are told that the terminal
+supports kitty graphics and sixel although it doesn't.
+
+To reproduce: start zellij in a terminal without sixel support, e.g.
+alacritty, and run `printf '\e[c'` in the first pane: the reply (which
+shows up as typed input) has no attribute 4. Open a new pane and run it
+again: the reply has attribute 4, and programs that check it, e.g. yazi,
+send sixel images that the terminal can't show. Expected: every pane
+advertises sixel only if the attached terminal supports it, as the
+comment on the primary device attributes reply says.
+
+Apply the tab's kitty and sixel host support to every pane that a tab
+creates, as soon as it's created.
+
+Patch-Type: fix
+
+--- a/zellij-server/src/tab/mod.rs
++++ b/zellij-server/src/tab/mod.rs
+@@ -3508,6 +3508,12 @@
+                 )) as Box<dyn Pane>
+             },
+         };
++        if let Some(supported) = self.kitty_host_support {
++            new_pane.update_kitty_host_support(supported);
++        }
++        if let Some(supported) = self.sixel_host_support {
++            new_pane.update_sixel_host_support(supported);
++        }
+ 
+         if let Some(borderless) = borderless {
+             new_pane.set_borderless(borderless);
+@@ -3636,6 +3642,12 @@
+                 )) as Box<dyn Pane>
+             },
+         };
++        if let Some(supported) = self.kitty_host_support {
++            new_pane.update_kitty_host_support(supported);
++        }
++        if let Some(supported) = self.sixel_host_support {
++            new_pane.update_sixel_host_support(supported);
++        }
+ 
+         if let Some(borderless) = borderless {
+             new_pane.set_borderless(borderless);
+@@ -3754,6 +3766,12 @@
+                 )) as Box<dyn Pane>
+             },
+         };
++        if let Some(supported) = self.kitty_host_support {
++            new_pane.update_kitty_host_support(supported);
++        }
++        if let Some(supported) = self.sixel_host_support {
++            new_pane.update_sixel_host_support(supported);
++        }
+ 
+         if start_suppressed {
+             // this pane needs to start in the background (suppressed), only accessible if a plugin takes it out
+@@ -3935,6 +3953,12 @@
+                 )) as Box<dyn Pane>
+             },
+         };
++        if let Some(supported) = self.kitty_host_support {
++            new_pane.update_kitty_host_support(supported);
++        }
++        if let Some(supported) = self.sixel_host_support {
++            new_pane.update_sixel_host_support(supported);
++        }
+ 
+         if let Some(borderless) = borderless {
+             new_pane.set_borderless(borderless);

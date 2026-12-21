@@ -1,0 +1,39 @@
+Report no image support for clients started over SSH
+
+A client started over an SSH connection reports to the server that its
+terminal supports neither kitty graphics nor sixel, so zellij tells the
+programs in its panes that images aren't supported: sending images over
+SSH is too slow. Inside zellij the programs can't tell this themselves,
+as the SSH variables in their environment are those of the session's
+creator, not of the attached client.
+
+Patch-Type: feature
+
+--- a/zellij-client/src/lib.rs
++++ b/zellij-client/src/lib.rs
+@@ -1222,9 +1222,10 @@
+         .support_kitty_keyboard_protocol
+         .map(|e| !e)
+         .unwrap_or(false);
+-    let support_kitty_graphics_protocol = config_options
+-        .support_kitty_graphics_protocol
+-        .unwrap_or(true);
++    let support_kitty_graphics_protocol = std::env::var_os("SSH_CONNECTION").is_none()
++        && config_options
++            .support_kitty_graphics_protocol
++            .unwrap_or(true);
+     let should_start_web_server = config_options.web_server.map(|w| w).unwrap_or(false);
+     let mut reconnect_to_session = None;
+     os_input.unset_raw_mode().unwrap();
+--- a/zellij-client/src/stdin_ansi_parser.rs
++++ b/zellij-client/src/stdin_ansi_parser.rs
+@@ -183,7 +183,8 @@
+         }
+         let s = std::str::from_utf8(raw).ok()?;
+         let caps = PRIMARY_DA_RE.captures(s)?;
+-        let supports_sixel = caps[1].split(';').any(|attribute| attribute == "4");
++        let supports_sixel = caps[1].split(';').any(|attribute| attribute == "4")
++            && std::env::var_os("SSH_CONNECTION").is_none();
+         Some(HostReply::SixelSupport(supports_sixel))
+     }
+ }
