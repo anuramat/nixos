@@ -9,6 +9,7 @@ Items are numbered per section (A4, D12, ...). Section H collects everything tha
 - J. From the 2026-10-28 maintainability review
 - K. Post-quantum recipients for the secrets
 - L. Features on top of the fleet core
+- M. Patches already upstream
 
 ## H. Needs your decision
 
@@ -198,3 +199,10 @@ The fleet core (`overlays/fleet`) carries the hosts' shared state, events and me
 - **L3. Open-on.** Open a URL or a file on another host, e.g. the active one.
 - **L4. Builder availability.** Publish which builders are up, for the distributed builds.
 - **L5. Deploy status.** Publish the configuration revision that each host runs.
+
+## M. Patches already upstream
+
+Patches whose change upstream has merged, in its own form; drop each once its package is bumped past the merge, and check that the behaviour stays.
+
+- **M1. `overlays/niri/niri-virtual-keyboard-binds.patch`.** niri PR #4548 ("feat: use new virtual keyboard/pointer implementations", merged 2026-10-13, after 26.04) closed #403, the bug that the patch fixes: keys of virtual keyboards (wvkbd) never trigger niri's binds. After the bump, check that a bind still triggers from wvkbd.
+- **M2. `home-modules/heavy-linux/gui/ghostty-window-theme-reload.patch`.** Upstream commit 6ba2c2b2 ("app: add window theme switching action", 2026-11-05, after our pin) does the same, according to the author of ghostty PR #13605, who dropped this change from the PR for it. After the bump, check that a config reload switches the windows' light/dark scheme.
