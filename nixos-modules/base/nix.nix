@@ -62,6 +62,7 @@ in
     settings = {
       secret-key-files = "/etc/nix/cache.pem";
       fallback = true;
+      max-jobs = inputs.self.hosts.${config.networking.hostName}.maxJobs;
       experimental-features = [
         "nix-command"
         "flakes"
@@ -92,11 +93,11 @@ in
     };
 
     buildMachines = lib.mapAttrsToList (n: v: {
-      # TODO speedFactor, maxJobs
+      # TODO speedFactor
       sshUser = inputs.self.consts.builder.username;
       sshKey = keyPath;
       hostName = n;
-      inherit (v) system;
+      inherit (v) system maxJobs;
       protocol = "ssh-ng";
     }) config.lib.hosts.builders;
   };

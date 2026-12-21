@@ -87,6 +87,10 @@ flake-parts.lib.mkFlake { inherit inputs; } {
           # "on-demand": only when asked to, e.g. `--builders ssh-ng://HOST`,
           # `--extra-substituters http://HOST:5000`
           builder = null;
+          # its nix max-jobs, and, if it's a default builder, which needs a number
+          # then, the builds each client runs on it at once: Nix offers each build to
+          # a builder first, and builds locally only when its slots are full
+          maxJobs = "auto";
           local = false; # physical machine: gets nixosModules.local
           alias = null; # for ssh, `just build` and `just push`
         };
@@ -95,6 +99,7 @@ flake-parts.lib.mkFlake { inherit inputs; } {
         anuramat-bgm5 = {
           description = "GPU workstation: AMD Strix Halo, 128GB URAM";
           builder = "default";
+          maxJobs = 32; # one per thread
           local = true;
           alias = "b";
         };
