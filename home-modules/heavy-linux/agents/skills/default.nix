@@ -137,6 +137,10 @@ in
         description = "reporting the progress of a long nix build; read before one that takes more than a few minutes";
         text = builtins.readFile ./nix.md;
       };
+      patch = {
+        description = "conventions for patches to third-party code (patch files, their messages, inline edits); read before writing or changing a patch";
+        text = builtins.readFile ./patch.md;
+      };
     };
   };
 }
