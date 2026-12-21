@@ -1,0 +1,103 @@
+Let plugin desktop widgets look up their output
+
+Plugin desktop widgets get desktopWidget.outputName(), the name of the
+output that they are placed on, like barWidget.outputName() for bar
+widgets, so that a plugin can size itself to its output, looked up
+with noctalia.outputs(). The widget editor gives the widgets that it
+shows the name of the output they are on as well.
+
+Use case: a desktop widget whose width and height are fractions of its
+output's logical size, so that it fits every machine's output.
+
+Patch-Type: feature
+
+--- a/src/scripting/plugin_bindings.cpp
++++ b/src/scripting/plugin_bindings.cpp
+@@ -601,6 +601,7 @@ namespace {
+   }
+ 
+   const luaL_Reg kDesktopWidgetLib[] = {
++      {"outputName", luau_outputName},
+       {"render", luau_ui_render},
+       {"setWantsSecondTicks", luau_ui_setWantsSecondTicks},
+       {"setNeedsFrameTick", luau_ui_setNeedsFrameTick},
+--- a/src/shell/desktop/desktop_widget_factory.cpp
++++ b/src/shell/desktop/desktop_widget_factory.cpp
+@@ -187,7 +187,8 @@ DesktopWidgetFactory::DesktopWidgetFactory(DesktopWidgetRuntimeServices services
+       m_scriptDeps(services.scriptDeps) {}
+ 
+ std::unique_ptr<DesktopWidget> DesktopWidgetFactory::create(
+-    const std::string& type, const std::unordered_map<std::string, WidgetSettingValue>& settings, float contentScale
++    const std::string& type, const std::unordered_map<std::string, WidgetSettingValue>& settings,
++    const std::string& outputName, float contentScale
+ ) const {
+   if (type == "clock") {
+     const std::string styleSetting = getStringSetting(settings, "clock_style", "digital");
+@@ -454,7 +455,7 @@ std::unique_ptr<DesktopWidget> DesktopWidgetFactory::create(
+             .httpClient = m_httpClient,
+             .clipboard = m_scriptDeps.clipboard,
+         },
+-        std::string{}
++        outputName
+     );
+     applyCommonSettings(*widget, settings);
+     widget->setContentScale(contentScale);
+--- a/src/shell/desktop/desktop_widget_factory.h
++++ b/src/shell/desktop/desktop_widget_factory.h
+@@ -20,7 +20,7 @@ public:
+ 
+   [[nodiscard]] std::unique_ptr<DesktopWidget> create(
+       const std::string& type, const std::unordered_map<std::string, WidgetSettingValue>& settings,
+-      float contentScale = 1.0F
++      const std::string& outputName, float contentScale = 1.0F
+   ) const;
+ 
+ private:
+--- a/src/shell/desktop/desktop_widgets_host.cpp
++++ b/src/shell/desktop/desktop_widgets_host.cpp
+@@ -201,7 +201,9 @@ void DesktopWidgetsHost::createInstance(const DesktopWidgetState& state, const W
+   }
+ 
+   const float baseUiScale = m_config != nullptr ? m_config->config().accessibility.uiScale : 1.0F;
+-  auto widget = m_factory->create(state.type, state.settings, desktop_widgets::widgetContentScale(baseUiScale));
++  auto widget = m_factory->create(
++      state.type, state.settings, desktop_widgets::outputKey(output), desktop_widgets::widgetContentScale(baseUiScale)
++  );
+   if (widget == nullptr) {
+     return;
+   }
+--- a/src/shell/desktop/editor/desktop_widgets_editor.cpp
++++ b/src/shell/desktop/editor/desktop_widgets_editor.cpp
+@@ -796,7 +796,7 @@ void DesktopWidgetsEditor::rebuildScene(OverlaySurface& surface) {
+       continue;
+     }
+ 
+-    auto widget = m_factory->create(widgetState.type, widgetState.settings, widgetContentScale());
++    auto widget = m_factory->create(widgetState.type, widgetState.settings, surface.outputName, widgetContentScale());
+     if (widget == nullptr) {
+       continue;
+     }
+--- a/src/shell/desktop/editor/desktop_widgets_editor_settings.cpp
++++ b/src/shell/desktop/editor/desktop_widgets_editor_settings.cpp
+@@ -950,7 +950,7 @@ void DesktopWidgetsEditor::applySettingChange(const std::string& key, WidgetSett
+       return;
+     }
+ 
+-    auto newWidget = m_factory->create(state->type, state->settings, widgetContentScale());
++    auto newWidget = m_factory->create(state->type, state->settings, surface->outputName, widgetContentScale());
+     if (newWidget == nullptr) {
+       return;
+     }
+--- a/src/shell/lockscreen/lockscreen_widgets_host.cpp
++++ b/src/shell/lockscreen/lockscreen_widgets_host.cpp
+@@ -219,7 +219,9 @@ void LockscreenWidgetsHost::createInstance(
+   }
+ 
+   const float baseUiScale = m_config != nullptr ? m_config->config().accessibility.uiScale : 1.0F;
+-  auto widget = m_factory->create(state.type, state.settings, desktop_widgets::widgetContentScale(baseUiScale));
++  auto widget = m_factory->create(
++      state.type, state.settings, desktop_widgets::outputKey(output), desktop_widgets::widgetContentScale(baseUiScale)
++  );
+   if (widget == nullptr) {
+     return;
+   }

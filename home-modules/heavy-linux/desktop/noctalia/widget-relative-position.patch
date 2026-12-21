@@ -11,16 +11,11 @@ changes. The widget editor still works in px: it converts its snapshot
 to px on open, and back to fractions on close. Positions in px from an
 existing config have to be converted.
 
-Desktop widgets also get desktopWidget.outputName(), so that a plugin
-can size itself to its output, looked up with noctalia.outputs().
-
 Use case: one placement that fits every machine's output, and survives
 a laptop's tablet mode, which rotates and rescales the output.
 
 Patch-Type: feature
 
-diff --git a/example.toml b/example.toml
-index 1f6895c..037a0d4 100644
 --- a/example.toml
 +++ b/example.toml
 @@ -419,8 +419,8 @@ enabled = false
@@ -45,56 +40,6 @@ index 1f6895c..037a0d4 100644
  # scale    = 1.5
  # rotation = 0.0
  
-diff --git a/src/scripting/plugin_bindings.cpp b/src/scripting/plugin_bindings.cpp
-index 518ae31..3f304d9 100644
---- a/src/scripting/plugin_bindings.cpp
-+++ b/src/scripting/plugin_bindings.cpp
-@@ -601,6 +601,7 @@ namespace {
-   }
- 
-   const luaL_Reg kDesktopWidgetLib[] = {
-+      {"outputName", luau_outputName},
-       {"render", luau_ui_render},
-       {"setWantsSecondTicks", luau_ui_setWantsSecondTicks},
-       {"setNeedsFrameTick", luau_ui_setNeedsFrameTick},
-diff --git a/src/shell/desktop/desktop_widget_factory.cpp b/src/shell/desktop/desktop_widget_factory.cpp
-index 860dac3..b80d299 100644
---- a/src/shell/desktop/desktop_widget_factory.cpp
-+++ b/src/shell/desktop/desktop_widget_factory.cpp
-@@ -187,7 +187,8 @@ DesktopWidgetFactory::DesktopWidgetFactory(DesktopWidgetRuntimeServices services
-       m_scriptDeps(services.scriptDeps) {}
- 
- std::unique_ptr<DesktopWidget> DesktopWidgetFactory::create(
--    const std::string& type, const std::unordered_map<std::string, WidgetSettingValue>& settings, float contentScale
-+    const std::string& type, const std::unordered_map<std::string, WidgetSettingValue>& settings,
-+    const std::string& outputName, float contentScale
- ) const {
-   if (type == "clock") {
-     const std::string styleSetting = getStringSetting(settings, "clock_style", "digital");
-@@ -454,7 +455,7 @@ std::unique_ptr<DesktopWidget> DesktopWidgetFactory::create(
-             .httpClient = m_httpClient,
-             .clipboard = m_scriptDeps.clipboard,
-         },
--        std::string{}
-+        outputName
-     );
-     applyCommonSettings(*widget, settings);
-     widget->setContentScale(contentScale);
-diff --git a/src/shell/desktop/desktop_widget_factory.h b/src/shell/desktop/desktop_widget_factory.h
-index a1390fe..cbc07bd 100644
---- a/src/shell/desktop/desktop_widget_factory.h
-+++ b/src/shell/desktop/desktop_widget_factory.h
-@@ -20,7 +20,7 @@ public:
- 
-   [[nodiscard]] std::unique_ptr<DesktopWidget> create(
-       const std::string& type, const std::unordered_map<std::string, WidgetSettingValue>& settings,
--      float contentScale = 1.0F
-+      const std::string& outputName, float contentScale = 1.0F
-   ) const;
- 
- private:
-diff --git a/src/shell/desktop/desktop_widget_layout.h b/src/shell/desktop/desktop_widget_layout.h
-index f65d2f3..2c49489 100644
 --- a/src/shell/desktop/desktop_widget_layout.h
 +++ b/src/shell/desktop/desktop_widget_layout.h
 @@ -74,9 +74,34 @@ namespace desktop_widgets {
@@ -135,8 +80,6 @@ index f65d2f3..2c49489 100644
    // kDesktopWidgetMinVisibleFraction of the widget's rotated AABB remains on screen. The caller
    // passes the widget's current box size as intrinsicWidth/intrinsicHeight, so no extra scale
    // multiplier is applied here.
-diff --git a/src/shell/desktop/desktop_widgets_host.cpp b/src/shell/desktop/desktop_widgets_host.cpp
-index ab0f5af..2ad8f70 100644
 --- a/src/shell/desktop/desktop_widgets_host.cpp
 +++ b/src/shell/desktop/desktop_widgets_host.cpp
 @@ -88,6 +88,12 @@ void DesktopWidgetsHost::onOutputChange() {
@@ -152,18 +95,7 @@ index ab0f5af..2ad8f70 100644
  }
  
  void DesktopWidgetsHost::onSecondTick() {
-@@ -195,7 +201,9 @@ void DesktopWidgetsHost::createInstance(const DesktopWidgetState& state, const W
-   }
- 
-   const float baseUiScale = m_config != nullptr ? m_config->config().accessibility.uiScale : 1.0F;
--  auto widget = m_factory->create(state.type, state.settings, desktop_widgets::widgetContentScale(baseUiScale));
-+  auto widget = m_factory->create(
-+      state.type, state.settings, desktop_widgets::outputKey(output), desktop_widgets::widgetContentScale(baseUiScale)
-+  );
-   if (widget == nullptr) {
-     return;
-   }
-@@ -208,19 +216,16 @@ void DesktopWidgetsHost::createInstance(const DesktopWidgetState& state, const W
+@@ -208,19 +214,16 @@ void DesktopWidgetsHost::createInstance(const DesktopWidgetState& state, const W
    const float intrinsicWidth = std::max(1.0F, widget->intrinsicWidth());
    const float intrinsicHeight = std::max(1.0F, widget->intrinsicHeight());
  
@@ -187,7 +119,7 @@ index ab0f5af..2ad8f70 100644
        .layer = LayerShellLayer::Bottom,
        .anchor = LayerShellAnchor::Top | LayerShellAnchor::Left,
        .width = geometry.surfaceWidth,
-@@ -234,7 +239,7 @@ void DesktopWidgetsHost::createInstance(const DesktopWidgetState& state, const W
+@@ -234,7 +237,7 @@ void DesktopWidgetsHost::createInstance(const DesktopWidgetState& state, const W
    };
  
    auto instance = std::make_unique<DesktopWidgetInstance>();
@@ -196,7 +128,7 @@ index ab0f5af..2ad8f70 100644
    instance->effectiveOutputName = desktop_widgets::outputKey(output);
    instance->output = output.output;
    instance->widget = std::move(widget);
-@@ -339,23 +344,17 @@ void DesktopWidgetsHost::prepareFrame(DesktopWidgetInstance& instance, bool need
+@@ -339,23 +342,17 @@ void DesktopWidgetsHost::prepareFrame(DesktopWidgetInstance& instance, bool need
      instance.intrinsicHeight = std::max(1.0F, instance.widget->intrinsicHeight());
    }
  
@@ -229,8 +161,6 @@ index ab0f5af..2ad8f70 100644
    );
  
    if (instance.surface->width() != geometry.surfaceWidth || instance.surface->height() != geometry.surfaceHeight) {
-diff --git a/src/shell/desktop/editor/desktop_widgets_editor.cpp b/src/shell/desktop/editor/desktop_widgets_editor.cpp
-index 17551fc..2d15273 100644
 --- a/src/shell/desktop/editor/desktop_widgets_editor.cpp
 +++ b/src/shell/desktop/editor/desktop_widgets_editor.cpp
 @@ -249,6 +249,11 @@ void DesktopWidgetsEditor::open(const DesktopWidgetsEditorSnapshot& snapshot) {
@@ -264,17 +194,6 @@ index 17551fc..2d15273 100644
  }
  
  void DesktopWidgetsEditor::clearSelection() {
-@@ -781,7 +796,7 @@ void DesktopWidgetsEditor::rebuildScene(OverlaySurface& surface) {
-       continue;
-     }
- 
--    auto widget = m_factory->create(widgetState.type, widgetState.settings, widgetContentScale());
-+    auto widget = m_factory->create(widgetState.type, widgetState.settings, surface.outputName, widgetContentScale());
-     if (widget == nullptr) {
-       continue;
-     }
-diff --git a/src/shell/desktop/editor/desktop_widgets_editor.h b/src/shell/desktop/editor/desktop_widgets_editor.h
-index ef5abc1..9d52e7a 100644
 --- a/src/shell/desktop/editor/desktop_widgets_editor.h
 +++ b/src/shell/desktop/editor/desktop_widgets_editor.h
 @@ -39,7 +39,8 @@ public:
@@ -287,21 +206,6 @@ index ef5abc1..9d52e7a 100644
    [[nodiscard]] DesktopWidgetsEditorSnapshot close();
    [[nodiscard]] bool isOpen() const noexcept;
  
-diff --git a/src/shell/desktop/editor/desktop_widgets_editor_settings.cpp b/src/shell/desktop/editor/desktop_widgets_editor_settings.cpp
-index 9bd4cfe..b5015d3 100644
---- a/src/shell/desktop/editor/desktop_widgets_editor_settings.cpp
-+++ b/src/shell/desktop/editor/desktop_widgets_editor_settings.cpp
-@@ -950,7 +950,7 @@ void DesktopWidgetsEditor::applySettingChange(const std::string& key, WidgetSett
-       return;
-     }
- 
--    auto newWidget = m_factory->create(state->type, state->settings, widgetContentScale());
-+    auto newWidget = m_factory->create(state->type, state->settings, surface->outputName, widgetContentScale());
-     if (newWidget == nullptr) {
-       return;
-     }
-diff --git a/src/shell/lockscreen/lock_surface.cpp b/src/shell/lockscreen/lock_surface.cpp
-index 0ecb116..c2292f9 100644
 --- a/src/shell/lockscreen/lock_surface.cpp
 +++ b/src/shell/lockscreen/lock_surface.cpp
 @@ -942,8 +942,8 @@ void LockSurface::layoutScene(std::uint32_t width, std::uint32_t height) {
@@ -315,8 +219,6 @@ index 0ecb116..c2292f9 100644
        // Fit height to visible chrome so disabling media/weather/sessions does not leave empty panel space.
        panelHeight = lockscreen_login_box::defaultPanelHeight(loginStyle.layout, showSession, showInfoConfigured);
        panelWidth = lockscreen_login_box::resolvePanelWidth(sw, loginBox->boxWidth, loginStyle.layout);
-diff --git a/src/shell/lockscreen/lockscreen_login_box.cpp b/src/shell/lockscreen/lockscreen_login_box.cpp
-index c1a1d1a..95f5d39 100644
 --- a/src/shell/lockscreen/lockscreen_login_box.cpp
 +++ b/src/shell/lockscreen/lockscreen_login_box.cpp
 @@ -279,8 +279,8 @@ namespace lockscreen_login_box {
@@ -338,8 +240,6 @@ index c1a1d1a..95f5d39 100644
      }
  
      for (const auto& output : wayland.outputs()) {
-diff --git a/src/shell/lockscreen/lockscreen_login_box.h b/src/shell/lockscreen/lockscreen_login_box.h
-index 4281d27..2782d57 100644
 --- a/src/shell/lockscreen/lockscreen_login_box.h
 +++ b/src/shell/lockscreen/lockscreen_login_box.h
 @@ -128,6 +128,7 @@ namespace lockscreen_login_box {
@@ -350,22 +250,9 @@ index 4281d27..2782d57 100644
    void defaultPanelCenter(
        float screenWidth, float screenHeight, float& cx, float& cy, LayoutMode layout, bool showSessionButtons = true,
        bool showInfoExtras = true
-diff --git a/src/shell/lockscreen/lockscreen_widgets_host.cpp b/src/shell/lockscreen/lockscreen_widgets_host.cpp
-index b902f3d..a60cd83 100644
 --- a/src/shell/lockscreen/lockscreen_widgets_host.cpp
 +++ b/src/shell/lockscreen/lockscreen_widgets_host.cpp
-@@ -219,7 +219,9 @@ void LockscreenWidgetsHost::createInstance(
-   }
- 
-   const float baseUiScale = m_config != nullptr ? m_config->config().accessibility.uiScale : 1.0F;
--  auto widget = m_factory->create(state.type, state.settings, desktop_widgets::widgetContentScale(baseUiScale));
-+  auto widget = m_factory->create(
-+      state.type, state.settings, desktop_widgets::outputKey(output), desktop_widgets::widgetContentScale(baseUiScale)
-+  );
-   if (widget == nullptr) {
-     return;
-   }
-@@ -236,11 +238,8 @@ void LockscreenWidgetsHost::createInstance(
+@@ -236,11 +236,8 @@ void LockscreenWidgetsHost::createInstance(
    const float intrinsicWidth = std::max(1.0F, widget->intrinsicWidth());
    const float intrinsicHeight = std::max(1.0F, widget->intrinsicHeight());
  
@@ -378,7 +265,7 @@ index b902f3d..a60cd83 100644
    instance->surface = &surface;
    instance->widget = std::move(widget);
    instance->intrinsicWidth = intrinsicWidth;
-@@ -379,24 +378,20 @@ void LockscreenWidgetsHost::prepareFrame(LockSurface& surface, bool needsUpdate,
+@@ -379,24 +376,20 @@ void LockscreenWidgetsHost::prepareFrame(LockSurface& surface, bool needsUpdate,
        instance->intrinsicHeight = std::max(1.0F, instance->widget->intrinsicHeight());
      }
  

@@ -1,0 +1,115 @@
+Let plugin rows, columns, boxes and images take a middle click
+
+Rows, columns, boxes and images in plugin UI trees take an
+onMiddleClick callback, next to onClick and onRightClick, and run it
+on a middle click. Each click callback can be set without the others,
+and a button without one is left to the element's ancestors. Upstream,
+no element of a plugin UI tree takes a middle click, not even
+ui.button.
+
+It needs ui-right-click.patch, which lets these elements take a
+right-click.
+
+Use case: a status desktop widget of nested rows that folded or
+unfolded everything below a row on a middle click, while its
+right-click refreshed a section; that fold has since moved to the
+right-click.
+
+Patch-Type: feature
+
+--- a/src/ui/ui_tree_reconciler.cpp
++++ b/src/ui/ui_tree_reconciler.cpp
+@@ -366,6 +366,7 @@ namespace ui {
+     bool needsWrapper(const UiTreeNode& node) {
+       return callbackProp(node, "onClick") != nullptr
+           || callbackProp(node, "onRightClick") != nullptr
++          || callbackProp(node, "onMiddleClick") != nullptr
+           || callbackProp(node, "onHover") != nullptr;
+     }
+ 
+@@ -417,16 +418,19 @@ namespace ui {
+       return inputArea;
+     }
+ 
+-    // Either sink may be empty: its button is then left to ancestors.
++    // Any sink may be empty: its button is then left to ancestors.
+     void wireWrapperActivation(
+-        InputArea* inputArea, const std::function<void()>& sink, const std::function<void()>& rightSink
++        InputArea* inputArea, const std::function<void()>& sink, const std::function<void()>& rightSink,
++        const std::function<void()>& middleSink
+     ) {
+       // A wrapper created hover-only starts with an empty button mask.
+       inputArea->setAcceptedButtons(
+           (sink ? InputArea::buttonMask(BTN_LEFT) : 0) | (rightSink ? InputArea::buttonMask(BTN_RIGHT) : 0)
++          | (middleSink ? InputArea::buttonMask(BTN_MIDDLE) : 0)
+       );
+-      inputArea->setOnClick([sink, rightSink](const InputArea::PointerData& data) {
+-        if (const auto& target = data.button == BTN_RIGHT ? rightSink : sink) {
++      inputArea->setOnClick([sink, rightSink, middleSink](const InputArea::PointerData& data) {
++        const auto& target = data.button == BTN_RIGHT ? rightSink : data.button == BTN_MIDDLE ? middleSink : sink;
++        if (target) {
+           target();
+         }
+       });
+@@ -465,11 +469,12 @@ namespace ui {
+                                                             "visible",   "gap",     "padding",     "paddingH",
+                                                             "paddingV",  "align",   "justify",     "fill",
+                                                             "radius",    "border",  "borderWidth", "minWidth",
+-                                                            "minHeight", "onClick", "onRightClick", "onHover"};
++                                                            "minHeight", "onClick", "onRightClick", "onMiddleClick",
++                                                            "onHover"};
+       static const std::unordered_set<std::string> kBox = {"width",       "height",   "flexGrow", "opacity",
+                                                            "visible",     "fill",     "radius",   "border",
+                                                            "borderWidth", "softness", "onClick",  "onRightClick",
+-                                                           "onHover"};
++                                                           "onMiddleClick", "onHover"};
+       static const std::unordered_set<std::string> kLabel = {"width",      "height",   "flexGrow", "opacity",
+                                                              "visible",    "text",     "fontSize", "color",
+                                                              "fontWeight", "maxWidth", "maxLines", "textAlign",
+@@ -479,7 +484,7 @@ namespace ui {
+       static const std::unordered_set<std::string> kImage = {"width",   "height",      "flexGrow", "opacity",
+                                                              "visible", "path",        "radius",   "fit",
+                                                              "border",  "borderWidth", "onClick",  "onRightClick",
+-                                                             "onHover"};
++                                                             "onMiddleClick", "onHover"};
+       static const std::unordered_set<std::string> kSeparator = {"width",   "height",  "flexGrow",
+                                                                  "opacity", "visible", "thickness",
+                                                                  "color",   "spacing", "orientation"};
+@@ -587,6 +592,7 @@ namespace ui {
+     Node* node = nullptr;
+     std::string callbackName;        // last-wired button onClick / control onChange target
+     std::string rightCallbackName;   // last-wired onRightClick target (button/box/image/row/column)
++    std::string middleCallbackName;  // last-wired onMiddleClick target (box/image/row/column)
+     std::string hoverCallbackName;   // last-wired onHover target (button/box/image/row/column)
+     std::string submitCallbackName;  // last-wired input onSubmit target
+     std::string dragEndCallbackName; // last-wired slider onDragEnd target
+@@ -851,11 +857,15 @@ namespace ui {
+     InputArea* inputArea = inputAreaFromSlot(node);
+     const std::string* onClick = callbackProp(desired, "onClick");
+     const std::string* onRightClick = callbackProp(desired, "onRightClick");
++    const std::string* onMiddleClick = callbackProp(desired, "onMiddleClick");
+     const std::string click = onClick != nullptr ? *onClick : std::string();
+     const std::string rightClick = onRightClick != nullptr ? *onRightClick : std::string();
+-    if (click != slot.callbackName || rightClick != slot.rightCallbackName) {
++    const std::string middleClick = onMiddleClick != nullptr ? *onMiddleClick : std::string();
++    if (click != slot.callbackName || rightClick != slot.rightCallbackName
++        || middleClick != slot.middleCallbackName) {
+       slot.callbackName = click;
+       slot.rightCallbackName = rightClick;
++      slot.middleCallbackName = middleClick;
+       const auto sinkFor = [this](const std::string& name) -> std::function<void()> {
+         if (name.empty()) {
+           return {};
+@@ -867,10 +877,10 @@ namespace ui {
+         };
+       };
+       if (inputArea != nullptr) {
+-        if (click.empty() && rightClick.empty()) {
++        if (click.empty() && rightClick.empty() && middleClick.empty()) {
+           clearWrapperActivation(inputArea);
+         } else {
+-          wireWrapperActivation(inputArea, sinkFor(click), sinkFor(rightClick));
++          wireWrapperActivation(inputArea, sinkFor(click), sinkFor(rightClick), sinkFor(middleClick));
+         }
+       }
+     }

@@ -51,19 +51,22 @@
     # reconnect
     # upstream never advances lockscreen widgets' animations, so the mouse
     # wheel can't scroll the fleet monitor there
+    # upstream runs plugin callbacks (async commands, streams, ...) with an
+    # empty context, so that `desktopWidget.outputName()` reads nil inside
+    # them; this keeps the last call's
     # upstream has right-click only on plugin buttons, so the fleet monitor
     # couldn't fold what is below a row on a right-click
+    # upstream has no middle-click on plugin elements, which the fleet monitor
+    # folded on before that moved to the right-click
     # upstream labels wifi networks by SSID; this shows the saved NM profile's
     # name instead, so a network can be renamed with `nmcli`
     # upstream always shows the lockscreen login box, which hides the widgets
     # behind it and takes their input; this hides it while the password is empty
     # upstream places widgets at a fixed cx/cy in logical px, which drift off
     # screen when the output's logical size changes (f12's tablet mode rotates
-    # and rescales it); this makes cx/cy fractions of the output's size, and
-    # lets plugin desktop widgets look up their output, to size themselves
-    # upstream runs plugin callbacks (async commands, streams, ...) with an
-    # empty context, so that `desktopWidget.outputName()` reads nil inside
-    # them; this keeps the last call's
+    # and rescales it); this makes cx/cy fractions of the output's size
+    # upstream doesn't tell plugin desktop widgets their output; this lets them
+    # look it up, to size themselves
     # upstream (until f5e744f0) leaves a toast that arrived without frame
     # callbacks, e.g. while locked, with an empty input region, so its buttons
     # can't be clicked
@@ -76,11 +79,13 @@
         ./pam-setcred.patch
         ./secret-agent-saved-psk.patch
         ./lockscreen-widget-animations.patch
-        ./ui-right-middle-click.patch
+        ./plugin-callback-context.patch
+        ./ui-right-click.patch
+        ./ui-middle-click.patch
         ./wifi-profile-names.patch
         ./lockscreen-login-hide-empty.patch
         ./widget-relative-position.patch
-        ./plugin-callback-context.patch
+        ./widget-output-name.patch
       ];
     });
 
