@@ -1,8 +1,38 @@
-Resetting a style item in the edit dialog encodes it as a negative included
-num, as the create dialog does, but dt_styles_update deleted every item whose
-num was not in the list as given, so the item was deleted instead of reset.
-An item added from the image then took its num from the style's highest one
-plus one, which is NULL in a style left empty, so the dialog no longer lists it.
+styles: reset an item in the edit dialog instead of deleting it
+
+In the dialog that edits a style, ticking "reset" for a module of the
+style is meant to keep the module in the style with its parameters
+reset, as "reset" does in the dialog that creates a style. The edit
+dialog encodes such an item as a negative included num, as the create
+dialog does, but dt_styles_update() deleted every item whose num was
+not in the list as given, so the item was deleted from the style
+instead of reset.
+
+A related bug: an item added to the style from the image took its num
+from the style's highest one plus one, which is NULL in a style left
+empty, so the dialog no longer lists it as an item of the style, while
+hovering the style in the styles module still shows it.
+
+To reproduce:
+
+1. Create a style from the history of an image, with only its exposure
+   item included.
+2. Select that image alone, so that the edit dialog lists exposure
+   with "keep", "reset" and "update", and edit the style from the
+   styles module; tick "reset" for exposure, and save.
+3. Edit the style again: exposure is no longer in the style, and is
+   listed only as a module of the image.
+4. Tick "include" for it, and save: the next edit still doesn't list
+   it as an item of the style, as the style was left empty, although
+   hovering the style shows exposure in it.
+
+Keep the items to reset when deleting the ones that were left out, and
+reset their parameters: along with the update from the image's item
+when "update" is ticked too, or else in the style's own item. Number an
+item added to an empty style 0.
+
+Patch-Type: fix
+
 --- a/src/common/styles.c
 +++ b/src/common/styles.c
 @@ -308,7 +308,8 @@

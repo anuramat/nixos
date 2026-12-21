@@ -1,3 +1,24 @@
+Add an above-lock layer rule
+
+While the session is locked, niri shows nothing but the lock surface,
+and sends all pointer and touch input to it. A new layer rule,
+`above-lock true`, makes an exception for the matching surfaces on the
+overlay layer: while locked, they are drawn over the lock surface, and
+get the pointer and touch input that lands on them. The keyboard focus
+stays on the lock surface. The rule does nothing for surfaces on the
+other layers.
+
+    layer-rule {
+        match namespace="^wvkbd$"
+        above-lock true
+    }
+
+The use case is an on-screen keyboard on a convertible laptop in
+tablet mode, whose physical keyboard is disabled: it stays over the
+lock screen, so that the password can be typed with it.
+
+Patch-Type: feature
+
 diff --git a/niri-config/src/layer_rule.rs b/niri-config/src/layer_rule.rs
 index cf099b3..d5a9f5f 100644
 --- a/niri-config/src/layer_rule.rs

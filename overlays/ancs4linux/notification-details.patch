@@ -1,3 +1,28 @@
+Show subtitles, set the urgency, mark notifications as mirrored
+
+The observer also asks the phone for the ANCS Subtitle attribute of
+each notification, and the desktop integration shows the subtitle in
+the notification's body, on a line of its own above the message.
+
+The observer passes the category and the event flags of each
+notification on to the desktop integration, which sets the
+notification's urgency hint from them: critical for incoming calls,
+low for notifications that the phone flags as silent, and normal for
+the rest.
+
+Every notification also gets the boolean hint x-ancs4linux, set to
+true, so that a program that watches the session's notifications can
+tell the ones mirrored from the phone from local ones: e.g. one that
+forwards desktop notifications to the phone, and has to skip the ones
+that came from it.
+
+The hints argument of NotificationAPI.Notify is now typed as a dict,
+as the notification specification has it (a{sv}).
+
+This patch applies on top of desktop-clients.patch.
+
+Patch-Type: feature
+
 diff --git a/ancs4linux/common/apis.py b/ancs4linux/common/apis.py
 index 9407ee4..d35366a 100644
 --- a/ancs4linux/common/apis.py

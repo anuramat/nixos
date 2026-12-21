@@ -1,3 +1,25 @@
+Let a repository's .asc files take effect only when asked for
+
+Two changes, so that the files that a repository has in `.asc/` don't
+take effect just because asc runs in it:
+
+- With ASC_DISABLE_REPO_CONFIG=1, asc doesn't look for a repo-local
+  `.asc/config.json` in the working directory and its parents: it
+  reads ASC_CONFIG_PATH if that's set, else the global config.
+- `asc workflow run` executes a workflow only from a file given with
+  `--file`, also for `.asc/workflow.json`, which it used to run by
+  default; a dry run still takes the default. In read-only mode
+  (ASC_READ_ONLY or --read-only), it refuses to execute a workflow at
+  all, as its steps are arbitrary shell commands. The command's help
+  says so, and its examples pass `--file`.
+
+The use case is a package of asc with the issues of a security review
+of it fixed: one that sets ASC_DISABLE_REPO_CONFIG=1, so the contents of
+a repository can't change asc's configuration or run commands through
+it.
+
+Patch-Type: feature
+
 --- a/internal/config/config.go
 +++ b/internal/config/config.go
 @@ -340,6 +340,10 @@

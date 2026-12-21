@@ -1,3 +1,24 @@
+Stop depending on nvim-treesitter's ts_utils and parsers modules
+
+nvim-treesitter's default branch, main, has neither the
+`nvim-treesitter.ts_utils` module nor `parsers.get_parser`, so with it
+the plugin fails as soon as it's loaded: requiring `tree_climber_rust`
+raises "module 'nvim-treesitter.ts_utils' not found", and so does
+every mapping that calls it.
+
+To reproduce, with nvim-treesitter's main branch installed, open a
+Rust file and run:
+
+    :lua require("tree_climber_rust").init_selection()
+
+Take the node at the cursor and the buffer's parser from Neovim's own
+`vim.treesitter.get_node()` and `vim.treesitter.get_parser()`, the
+latter asserted, as it returns nil when no parser can be created, and
+carry a copy of `ts_utils.get_vim_range`, which converts a treesitter
+range to Vim's 1-based one.
+
+Patch-Type: fix
+
 --- a/lua/tree_climber_rust.lua
 +++ b/lua/tree_climber_rust.lua
 @@ -12,8 +12,28 @@

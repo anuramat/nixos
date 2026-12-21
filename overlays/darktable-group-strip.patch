@@ -1,32 +1,51 @@
-Adds a strip above the filmstrip with the images of the group of the active
-image, in the lighttable (full preview and culling) and the darkroom. For an
-image that is alone in its group the strip stays, empty.
+Add a strip with the group of the active image above the filmstrip
 
-Clicking an image in the strip shows it in place of the active one, also an
-image that its collapsed group hides from the collection. The filmstrip and
-the selection stay on the image that it is in place of, and the full preview,
-culling and the darkroom step to the next and the previous image from there;
-the full preview and culling show it until the row of that image leaves the
-view. In the full preview and culling, the up and down keys step through the
-strip the same way, instead of doing what left and right do.
+Add a strip above the filmstrip with the images of the group of the
+active image, in the order of their capture time, in the lighttable
+(full preview and culling) and the darkroom. Its thumbnails look like
+the ones of the filmstrip; a group that doesn't fit is centred on the
+active image. For an image that is alone in its group the strip stays,
+empty. The strip marks the image that is shown, not the selection.
 
-While the group of the active image has another image, a change of the active
-image doesn't take it out of the collection: the reload that the change asks
-for waits until an image at another place of the filmstrip is active. So an
-image of a group that a filter starts to hide, like one that gets rejected
-while the rejected images are hidden, stays, in the filmstrip too, until
-another one is shown.
+Clicking an image in the strip shows it in place of the active one,
+also an image that its collapsed group hides from the collection. The
+filmstrip (its highlight and its scroll position) and the selection
+stay on the image that it is in place of, and the full preview,
+culling and the darkroom step to the next and the previous image from
+there; the full preview and culling show it until the row of that
+image leaves the view. In the full preview and culling, the up and
+down keys step to the previous and the next image of the strip the
+same way, instead of doing what left and right do.
 
-An active image that leaves the collection anyway stays shown like a picked
-one, in place of the image that the collection then has for its collapsed
-group; when it has none, the next image is shown, as before.
+While the group of the active image has another image, a change of the
+active image doesn't take it out of the collection: the reload that
+the change asks for waits until an image at another place of the
+filmstrip is active. So an image of a group that a filter starts to
+hide, like one that gets rejected while the rejected images are
+hidden, stays, in the filmstrip too, with grouping on or off, until
+another one is shown, and the next and the previous image are the ones
+around it.
 
-Actions (ratings, labels, removal, ...) take an active image, which is one
-that the full preview, culling or the darkroom shows, and the image that is
-hovered in the strip, alone: a collapsed group gets them as a whole only
-through a thumbnail of the lighttable or the filmstrip that isn't of an active
-image. Shift+r, "reject group" in the rating shortcuts, rejects the images to
-act on with all of their groups in any case.
+An active image that leaves the collection anyway stays shown like a
+picked one, in place of the image that the collection then has for its
+collapsed group; when it has none, the next image is shown, as before.
+
+Actions (ratings, labels, removal, ...) take an active image, which is
+one that the full preview, culling or the darkroom shows, and the
+image that is hovered in the strip, alone: a collapsed group gets them
+as a whole only through a thumbnail of the lighttable or the filmstrip
+that isn't of an active image. Shift+r, "reject group" in the rating
+shortcuts, rejects the images to act on with all of their groups in
+any case.
+
+The use case is culling a group image by image while a filter hides
+some images, e.g. the rejected ones, or all but the ones with a blue
+label: without it, rejecting the image of the group that the filmstrip
+shows, or otherwise making the filter hide it, moved on to the next
+image of the filmstrip, so the other images of the group had to be
+rated before it.
+
+Patch-Type: feature
 
 diff --git a/src/common/act_on.c b/src/common/act_on.c
 index 3d15ce0..4600db4 100644

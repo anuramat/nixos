@@ -1,10 +1,16 @@
-Make the performance profile use the balanced platform profile on battery.
+Use the balanced platform profile in the performance profile on battery
 
-The firmware has no performance platform profile on battery. That makes the
-platform profile depend on the power source too, so `tlp auto` has to reapply
-settings when the source changes, even if the profile stays the same: a profile
-kept across plugging or unplugging would otherwise keep the wrong platform
+The performance power profile sets the platform profile to balanced
+while on battery, instead of to PLATFORM_PROFILE_ON_AC, since the
+firmware has no performance platform profile on battery.
+
+That makes the platform profile depend on the power source too, so
+`tlp auto` now reapplies the settings whenever the power source
+changes, even if the power profile stays the same: a profile kept
+across plugging or unplugging would otherwise keep the wrong platform
 profile.
+
+Patch-Type: feature
 
 --- a/func.d/10-tlp-func-cpu
 +++ b/func.d/10-tlp-func-cpu

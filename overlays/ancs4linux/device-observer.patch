@@ -1,3 +1,29 @@
+fix(observer): keep watching a device that loses some interfaces
+
+The scanner stops watching a device's properties on any
+InterfacesRemoved signal for the device's object path, whichever
+interfaces the signal names. When a phone disconnects, BlueZ removes
+some interfaces of its device object, e.g. org.bluez.Battery1, but
+keeps the object and its org.bluez.Device1 interface; when the phone
+reconnects, BlueZ adds those interfaces back, without Device1, so the
+scanner doesn't start watching the device again. It then misses the
+device's Connected property turning true, and doesn't subscribe to the
+phone's notifications again.
+
+To reproduce: pair a phone, check that its notifications show up, and
+let it disconnect and reconnect: its notifications no longer show up,
+until the observer is restarted.
+
+Per the D-Bus specification (org.freedesktop.DBus.ObjectManager),
+InterfacesRemoved is emitted both when an object is removed and when it
+loses one or more of its interfaces: the device is gone only once
+org.bluez.Device1 is removed.
+
+Stop watching a device only when org.bluez.Device1 is among the removed
+interfaces.
+
+Patch-Type: fix
+
 diff --git a/ancs4linux/observer/scanner.py b/ancs4linux/observer/scanner.py
 index 29ca4c1..e4dbb23 100644
 --- a/ancs4linux/observer/scanner.py

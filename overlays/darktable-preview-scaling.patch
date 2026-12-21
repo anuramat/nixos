@@ -1,10 +1,25 @@
-Scales a thumbnail to the screen with the bilinear filter down to a scale of
-0.5. The good filter, which cairo itself turns into the bilinear one above
-0.75, runs a convolution below that pixman has no fast path for: at 0.74, a
-5120x3200 thumbnail in the full preview of a 3200x2000 screen scaled by 1.5,
-it took 119 ms of the 190 ms that the main thread needs to show an image,
-and the bilinear filter 12 ms. Down to 0.5 the 2x2 pixels that the bilinear
-filter reads leave no pixel out, and the result differs by a PSNR of 49 dB.
+Scale thumbnails to the screen with the bilinear filter down to 0.5
+
+Scale a thumbnail to the screen with the bilinear filter down to a
+scale of 0.5, instead of the good filter, both when a cached surface
+is rescaled and when a thumbnail of the right size is scaled; at 1:1,
+and below 0.5, the filter stays as it was.
+
+The good filter, which cairo itself turns into the bilinear one above
+a scale of 0.75, runs a convolution below that, which pixman has no
+fast path for: at 0.74, a 5120x3200 thumbnail in the full preview of a
+3200x2000 screen scaled by 1.5, it took 119 ms of the 190 ms that the
+main thread needs to show an image, and the bilinear filter 12 ms.
+Down to 0.5, the 2x2 pixels that the bilinear filter reads leave no
+pixel out, and the result differs from the good filter's by a PSNR of
+49 dB.
+
+The use case is stepping through images in the full preview on a
+high-resolution screen, where each image took half a second to a
+second to show, even with its thumbnail already rendered into the disk
+cache.
+
+Patch-Type: feature
 
 --- a/src/views/view.c
 +++ b/src/views/view.c

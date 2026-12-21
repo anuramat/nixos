@@ -1,8 +1,16 @@
-Hide the lockscreen login box while the password is empty.
+Hide the lockscreen login box while the password is empty
 
-The login box covers the lockscreen widgets behind it and takes their clicks
-and scrolls. Keep it hidden, and so out of hit-testing, until something is
-typed; keys still reach the focused password field while it is hidden.
+Keep the lockscreen login box hidden, and so out of hit-testing, until
+something is typed. Keys still reach the focused password field while
+the box is hidden, so typing the password shows it. The password is
+cleared when it is submitted, so the box also hides while the
+password is checked, and with it the status of the attempt, e.g. a
+wrong password.
+
+Use case: the login box covers the lockscreen widgets behind it, and
+takes their clicks and scrolls.
+
+Patch-Type: feature
 
 diff --git a/src/shell/lockscreen/lock_surface.cpp b/src/shell/lockscreen/lock_surface.cpp
 index 13ba0fe..0ecb116 100644

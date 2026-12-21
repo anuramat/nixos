@@ -1,10 +1,30 @@
-Run the PAM credential stack after a successful lockscreen auth.
+fix(auth): run the PAM credential stack after a successful unlock
 
-pam_gnupg only stashes the passphrase in pam_sm_authenticate; the preset into
-gpg-agent happens in pam_sm_setcred. Noctalia calls neither pam_setcred nor
-pam_open_session, so the passphrase is discarded when the auth child exits and
-unlocking the screen never unlocks the keyring. swaylock calls pam_setcred for
-exactly this reason.
+The lockscreen calls pam_authenticate and pam_acct_mgmt, but neither
+pam_setcred nor pam_open_session, so what modules do in pam_sm_setcred
+never happens. pam_gnupg, for one, only stashes the passphrase in
+pam_sm_authenticate, and presets it into gpg-agent in pam_sm_setcred:
+the passphrase is discarded when the auth child exits, and unlocking
+the screen never unlocks the keyring.
+
+To reproduce: add pam_gnupg to the auth stack of the login PAM
+service, which the lockscreen authenticates against, and a key's
+keygrip to ~/.config/pam-gnupg; clear gpg-agent's cache with
+
+    gpg-connect-agent reloadagent /bye
+
+then lock and unlock the screen, and use the key, e.g. sign something
+with gpg: gpg asks for the passphrase.
+
+pam_setcred(3) says that it is to be called to set the credentials
+once the user has been authenticated; swaylock calls it for exactly
+this reason.
+
+Once authentication and account management succeed, call pam_setcred
+with PAM_REINITIALIZE_CRED. Its result is logged; a failure there is
+not an authentication failure, so the unlock goes on.
+
+Patch-Type: fix
 
 --- a/src/auth/pam_authenticator.cpp
 +++ b/src/auth/pam_authenticator.cpp

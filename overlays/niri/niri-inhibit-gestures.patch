@@ -1,3 +1,19 @@
+Pass touchpad swipes to clients that inhibit shortcuts
+
+niri takes 3-finger touchpad swipes (the view and workspace switch
+gestures) and 4-finger ones (the overview) for itself, even while the
+focused surface inhibits keyboard shortcuts. If the focused surface's
+shortcuts inhibitor is active when a swipe begins, leave the whole
+swipe to the client under the pointer instead, like swipes with other
+finger counts. toggle-keyboard-shortcuts-inhibit, which deactivates
+the inhibitor, gives the gestures back to niri.
+
+The use case is a VM viewer holding the input, e.g. looking glass: a
+swipe on the touchpad goes to it, instead of moving niri's view or
+workspaces from under it.
+
+Patch-Type: feature
+
 diff --git a/src/input/mod.rs b/src/input/mod.rs
 index 4be9386..402cdee 100644
 --- a/src/input/mod.rs

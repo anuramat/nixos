@@ -1,3 +1,21 @@
+Draw emoji with the emoji font, also a monochrome one
+
+Two changes to how the font that draws a codepoint is picked:
+
+- A codepoint whose default presentation is emoji (Emoji_Presentation
+  in the UCD), without a variation selector, has to be drawn with an
+  emoji font, as with VS16. Before, any of the configured (non-fallback)
+  fonts that has a glyph for it could draw it, a text glyph too.
+- With fontconfig, a font that fontconfig tags as an emoji font (the
+  language und-zsye) counts as one for emoji presentation also once
+  it's loaded, even without color glyphs. Before, the tag counted only
+  until the font was loaded, and from then on only color glyphs did.
+
+The use case is drawing emoji with the system's monochrome emoji font,
+instead of the embedded color one.
+
+Patch-Type: feature
+
 --- a/src/font/CodepointResolver.zig
 +++ b/src/font/CodepointResolver.zig
 @@ -149,12 +149,15 @@

@@ -1,3 +1,39 @@
+Correct lenses from the metadata that Nikon Z bodies embed
+
+The embedded metadata method of the lens correction module, which reads
+the correction data that Sony, Fujifilm, Olympus and DNG files carry,
+also reads the one of Nikon Z bodies, and corrects distortion and
+vignetting from it. As for the other makers, the module then defaults
+to that method for these images. Verified on Z5II and Z8 files; other
+Z bodies of the same generation probably work too.
+
+The data are the distortion curve, the optical centre and the crop
+area from the maker notes, and the image processing settings, a block
+of them that Nikon encrypts by the camera's serial number and shutter
+count. They are read only for images taken with the whole sensor of a
+full-frame body (crop mode 11), and only when the distortion curve or
+the settings hold a correction.
+
+- Distortion: the camera's polynomial, with the scale that the camera
+  applies so that the image fills the frame, when it gives one.
+- Vignetting: the camera's gain polynomial, at the share of it that
+  the camera applies (a level stored in 1/1024, rounded to percent as
+  the camera's software does). Past the corner of the camera's image,
+  the gain stays the one there.
+- Both are centred on the optical centre from the metadata, not on the
+  centre of the image.
+- The module's distortion and vignetting fine-tuning and its choice of
+  corrections apply as for the other makers. Chromatic aberration is
+  not corrected from these data, and its fine-tuning is hidden.
+
+The values read are printed with the imageio debug output
+(-d imageio).
+
+The use case is correcting Nikon Z raw files from the data that the
+camera embeds for its lens, rather than from the lensfun database.
+
+Patch-Type: feature
+
 --- a/src/common/exif.cc
 +++ b/src/common/exif.cc
 @@ -976,6 +976,44 @@

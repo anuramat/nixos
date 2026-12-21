@@ -1,3 +1,17 @@
+Skip notifications of apps whose desktop client is running
+
+The desktop integration drops a notification from an iOS app while a
+desktop client of the same service is running, i.e. while the client's
+well-known name on the session bus has an owner, since that client
+shows the same notifications on its own. The apps and their clients
+are a fixed map from iOS bundle ID to bus name, which holds only
+Telegram: ph.telegra.Telegraph -> org.telegram.desktop.
+
+The use case is Telegram Desktop, which notifies of the same messages
+as the phone.
+
+Patch-Type: feature
+
 diff --git a/ancs4linux/desktop_integration/main.py b/ancs4linux/desktop_integration/main.py
 index b8a8df0..353e541 100644
 --- a/ancs4linux/desktop_integration/main.py

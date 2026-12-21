@@ -1,12 +1,23 @@
-Desktop and lockscreen widget positions relative to the output.
+Place desktop and lockscreen widgets relative to their output
 
-Widget positions (cx, cy) were absolute logical px, so a widget only stayed
-in place at one logical output size: rotating the output or changing its
-scale moved it, or pushed it off screen. They are now fractions of the
-output's logical size, converted to px on placement; the widget editor
-converts its snapshot to px on open and back on close. Desktop widgets also
-get `desktopWidget.outputName()`, so that a plugin can size itself to its
-output through `noctalia.outputs()`.
+Read the positions (cx, cy) of desktop and lockscreen widgets, the
+lockscreen login box included, as fractions of their output's logical
+width and height, instead of absolute logical px, and convert them to
+px on placement. In px, a widget only stayed in place at one logical
+output size: rotating the output or changing its scale moved it, or
+pushed it off screen. Placement is still clamped to keep part of the
+widget on screen, and desktop widgets are placed again when an output
+changes. The widget editor still works in px: it converts its snapshot
+to px on open, and back to fractions on close. Positions in px from an
+existing config have to be converted.
+
+Desktop widgets also get desktopWidget.outputName(), so that a plugin
+can size itself to its output, looked up with noctalia.outputs().
+
+Use case: one placement that fits every machine's output, and survives
+a laptop's tablet mode, which rotates and rescales the output.
+
+Patch-Type: feature
 
 diff --git a/example.toml b/example.toml
 index 1f6895c..037a0d4 100644

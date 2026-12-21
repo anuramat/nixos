@@ -1,10 +1,22 @@
-Auto-applied built-in presets that enable lens correction and denoise
-(profiled) on every image, with the parameters the modules pick for it.
-darktable recreates built-in presets on every start, so these don't depend
-on the state of data.db, unlike presets saved from the GUI.
+Build in presets that enable lens correction and denoise on every image
 
-gui/presets.h gets the linkage guards that its sibling headers have: without
-them a C++ module such as lens.cc can't link against its functions.
+Add a built-in preset, named after the module, to lens correction and
+to denoise (profiled), and apply it automatically to every image: it
+enables the module, with the parameters that the module picks for the
+image. darktable recreates built-in presets on every start, so these
+don't depend on the state of data.db, unlike presets saved from the
+GUI.
+
+The use case is having both modules on every image, with the parameters
+picked for it, which otherwise takes applying a style of the two to
+each image.
+
+gui/presets.h gets the linkage guards that its sibling headers have:
+without them a C++ module such as lens.cc can't link against its
+functions.
+
+Patch-Type: feature
+
 --- a/src/gui/presets.h
 +++ b/src/gui/presets.h
 @@ -20,6 +20,8 @@

@@ -1,11 +1,24 @@
-Let plugin rows, columns, boxes and images take onRightClick and onMiddleClick.
+Let plugin rows, columns, boxes and images take right and middle clicks
 
-Only ui.button had onRightClick, nothing had onMiddleClick, and a button can't
-hold other controls, so a plugin had no way to react to a right or a middle
-click on a composite element. The click wrapper that onClick and onHover
-already put around rows, columns, boxes and images now also takes
-onRightClick and onMiddleClick: it accepts their buttons and runs their
-callbacks, and each click callback can be set without the others.
+Rows, columns, boxes and images in plugin UI trees take onRightClick
+and onMiddleClick callbacks, like onClick and onHover, and run them on
+a right or a middle click. Each click callback can be set without the
+others, and a button without one is left to the element's ancestors;
+only onClick makes the element focusable and activatable from the
+keyboard, as before.
+
+Upstream, only ui.button has onRightClick, nothing has onMiddleClick,
+and a button can't hold other controls, so a plugin had no way to
+react to a right or a middle click on a composite element.
+
+Use case: a status desktop widget of nested rows, e.g. hosts, their
+sessions and the sessions' tasks, where a click folds or unfolds a
+row, and a middle click folds or unfolds everything below a row but
+not the row itself, rows that show up there later included. Once the
+widget dropped the manual refresh of a section that the right click
+did, that fold moved to the right click.
+
+Patch-Type: feature
 
 --- a/src/ui/ui_tree_reconciler.cpp
 +++ b/src/ui/ui_tree_reconciler.cpp

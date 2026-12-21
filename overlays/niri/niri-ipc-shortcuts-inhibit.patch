@@ -1,3 +1,23 @@
+Report keyboard shortcuts inhibition on the IPC event stream
+
+Add an event to the IPC event stream,
+KeyboardShortcutsInhibitChanged { is_inhibiting }, which tells whether
+the surface with the keyboard focus inhibits keyboard shortcuts:
+niri sends it whenever that changes, e.g. when the focus moves, or
+when the inhibitor is toggled, and with the current state when a
+client starts listening. `niri msg event-stream` prints it as
+"Keyboard shortcuts inhibited: true" or "false".
+
+The use case is dropping keyboard remaps (keyd) only while a VM
+viewer, e.g. looking glass, captures the input, so that the guest gets
+the plain keys, rather than whenever the viewer's window has the
+focus: a script follows the event with
+
+    niri msg -j event-stream |
+        jq --unbuffered '.KeyboardShortcutsInhibitChanged | values'
+
+Patch-Type: feature
+
 diff --git a/niri-ipc/src/lib.rs b/niri-ipc/src/lib.rs
 index 0aa3cb4..7b67f8e 100644
 --- a/niri-ipc/src/lib.rs

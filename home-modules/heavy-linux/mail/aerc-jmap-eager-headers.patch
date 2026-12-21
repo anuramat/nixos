@@ -1,5 +1,8 @@
 jmap: fetch the headers of a folder ahead of the searches
 
+A feature, and an aerc bug. It needs aerc-jmap-local-search.patch,
+whose searches need the headers.
+
 A search that is matched in the worker needs the headers of every
 message of the folder, and the first one in a folder waited for all
 those that the cache lacked: a request for every maxObjectsInGet of
@@ -10,9 +13,15 @@ worker. What the server pushes afterwards is cached as it comes, so a
 search finds all the headers in the cache, unless it comes before the
 fetch is over.
 
-That fetch writes to the cache next to the worker. An aerc bug: without
-cache-state the cache is a bare map, which the worker already shared
-with the listener for changes, with no lock. Add one.
+Use case: opening a message from its desktop notification, which
+searches the Inbox for its Message-ID header, and gives up after 30
+seconds, which the first search in a big folder could outlast.
+
+That fetch writes to the cache next to the worker. The aerc bug:
+without cache-state the cache is a bare map, which the worker already
+shared with the listener for changes, with no lock. Add one.
+
+Patch-Type: feature
 
 --- a/worker/jmap/cache/cache.go
 +++ b/worker/jmap/cache/cache.go

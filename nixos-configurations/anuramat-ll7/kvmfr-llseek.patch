@@ -1,3 +1,24 @@
+[module] implement llseek, so that seeking to the end gives the size
+
+kvmfr's file operations have no llseek, so a kvmfr device can't be
+seeked. Looking Glass documents /dev/kvmfr0 as the mem-path of a QEMU
+memory-backend-file with share=on, which backs the ivshmem device.
+QEMU passes this region to vhost-user backends along with the guest's
+memory, and a backend may check the size of each region's file by
+seeking to its end; virtiofsd does, so it can't map the region that
+kvmfr backs.
+
+To reproduce: load kvmfr, and start a VM with shared, memfd-backed
+memory, a virtiofs filesystem served by virtiofsd, and an ivshmem-plain
+device whose memory-backend-file is /dev/kvmfr0, as in
+doc/ivshmem_kvmfr.rst: virtiofsd fails to map the guest memory region
+backed by /dev/kvmfr0.
+
+Implement llseek with fixed_size_llseek() and the device's size, so
+that seeking to the end of a kvmfr device gives its size.
+
+Patch-Type: fix
+
 --- a/kvmfr.c
 +++ b/kvmfr.c
 @@ -361,9 +361,23 @@

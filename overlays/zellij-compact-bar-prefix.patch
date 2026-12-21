@@ -1,3 +1,14 @@
+Take the compact bar's prefix from its configuration
+
+The compact bar shows " Zellij " before the session name. It now takes
+that text from an optional `prefix` key in its plugin configuration,
+padded with a space on each side, and gives the tabs the width that is
+left. Without the key, it shows " Zellij " as before.
+
+The use case is showing the host's name there instead.
+
+Patch-Type: feature
+
 diff -ru a/default-plugins/bars/src/compact_bar/line.rs b/default-plugins/bars/src/compact_bar/line.rs
 --- a/default-plugins/bars/src/compact_bar/line.rs
 +++ b/default-plugins/bars/src/compact_bar/line.rs

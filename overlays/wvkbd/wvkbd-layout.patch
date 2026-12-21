@@ -1,3 +1,19 @@
+Trim the deskintl layout
+
+Remove keys from the full layer of the deskintl layout: the top row
+(Esc, F1 to F12 and Del), Compose, Caps Lock, the right Shift, AltGr,
+the right Ctrl and the layer switch key. Esc takes the place of
+Compose and Caps Lock, at double width, and Del that of the right
+Shift; the bottom row becomes Ctrl, Alt, Super, a wider space bar and
+the arrow keys. The other layers are unchanged.
+
+The use case is the on-screen keyboard of a convertible laptop in
+tablet mode, started with the full layer only (`-l full
+--landscape-layers full`), so the layer switch key had nothing to
+switch to.
+
+Patch-Type: feature
+
 --- a/layout.deskintl.h
 +++ b/layout.deskintl.h
 @@ -146,22 +146,6 @@

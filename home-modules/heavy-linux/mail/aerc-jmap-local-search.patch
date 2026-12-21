@@ -1,15 +1,21 @@
 jmap: match searches and filters on the headers in the worker
 
-A missing feature, and an aerc bug. aerc-search(1) says that terms are
-searched in smart case with every backend, but the JMAP worker leaves
-all criteria to the server, whose text matching RFC 8621 section 4.4.1
+A missing feature, and an aerc bug. It needs
+aerc-jmap-query-paging.patch, which pages through a folder's query.
+
+aerc-search(1) says that its syntax is common to all backends, and
+that terms are searched in smart case, but the JMAP worker leaves all
+criteria to the server, whose text matching RFC 8621 section 4.4.1
 leaves open: in any case, and possibly by whole words, with stemming.
+Stalwart, for one, matches stemmed whole words in any case, so a
+search for "repor" finds nothing.
 
 Match the criteria that need nothing but the headers and the flags in
-the worker, with the matcher of the maildir and mbox workers: the terms
-(in the subject) and the values of -f, -t, -c and -H as substrings, in
-smart case. -v works with them too, which the server filters don't
-support. Criteria on the body (-b, -a) still go to the server.
+the worker, with the matcher of the maildir and mbox workers: the
+terms (in the subject) and the values of -f, -t, -c and -H as
+substrings, in smart case. -v works with them too, which the server
+filters don't support. Criteria on the body (-b, -a) still go to the
+server.
 
 A folder filtered this way keeps its unfiltered listing in the cache,
 so the filter is applied to what the server pushes as well: a message
@@ -17,10 +23,12 @@ that it leaves out is dropped from the listing, like the server does
 for a filter of its own.
 
 The headers come from the cache, so the first search in a folder
-fetches those of all its messages. The bug: getEmails asked for all the
-missing messages in one Email/get, which fails with more of them than
-the server takes (maxObjectsInGet, RFC 8620 section 2; Stalwart: 500).
-Ask for them in requests of that many.
+fetches those of all its messages. The bug: getEmails asked for all
+the missing messages in one Email/get, which fails with more of them
+than the server takes (maxObjectsInGet, RFC 8620 section 2; Stalwart:
+500). Ask for them in requests of that many.
+
+Patch-Type: feature
 
 --- a/worker/jmap/directories.go
 +++ b/worker/jmap/directories.go

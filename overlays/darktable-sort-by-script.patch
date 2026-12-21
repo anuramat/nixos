@@ -1,7 +1,25 @@
-Adds the sort order "script": the order of the list of images that a Lua
-script passes to darktable.gui.libs.filtering.script_order(images). The call
-also switches the first sort order to "script", ascending. Images that are
-not in the list come last. The order is kept in memory, until darktable exits.
+Add a sort order set by Lua scripts
+
+Add the sort order "script", in the "darktable" section of the sort
+orders of the collection filters module: the order of the list of
+images that a Lua script passes to
+
+    darktable.gui.libs.filtering.script_order(images)
+
+The call also switches the first sort order to "script", ascending;
+descending reverses the order of the list. Images that are not in the
+list come last, in either direction, and an image that is listed twice
+takes its first place. An entry of the list that is not an image
+raises an error, before anything is changed. The order is kept in
+memory, until darktable exits.
+
+The use case is sorting the images by a value that a script computes or
+loads for each of them, e.g. a score of focus, exposure or brightness
+from an image analysis tool, or the similarity to the selected images,
+without tying the sort order to that tool.
+
+Patch-Type: feature
+
 --- a/src/common/collection.c
 +++ b/src/common/collection.c
 @@ -353,6 +353,11 @@ int dt_collection_update(const dt_collection_t *collection)

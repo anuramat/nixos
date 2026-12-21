@@ -1,8 +1,31 @@
-The timeline read the bounds of the library (its first and last capture time)
-only when it was created, while its blocks are recomputed from the library on
-every collection change. So after an import of newer images, dragging a
-selection past the last bar ended it at the last capture time from startup,
-before its start.
+timeline: update the library bounds on a collection change
+
+Selecting from a point of the timeline until the last image, by
+dragging from that point to past the last bar, can set the end of the
+capture time rule of the collection to a wrong date, always the same
+one, before the start, while the start is right. Dragging to a point
+before the last image works.
+
+The timeline read the bounds of the library (its first and last capture
+time) only when it was created, while its blocks are recomputed from
+the library on every collection change. A selection dragged past the
+last bar extends until the end ("we are past the end so selection
+extends until the end", as the comments in the selection handlers say),
+which is the last capture time of the library. So after an import of
+newer images, dragging a selection past the last bar ended it at the
+last capture time from startup, before its start.
+
+To reproduce: in the lighttable, with the timeline shown, import images
+taken after the newest image in the library, then drag a selection on
+the timeline from the bars of the new images to past the last bar: the
+selection ends at the capture time of the newest image from before the
+import, before it starts.
+
+Read the bounds of the library again, along with the ones of the
+collection, whenever the timeline is updated for a collection change.
+
+Patch-Type: fix
+
 --- a/src/libs/tools/timeline.c
 +++ b/src/libs/tools/timeline.c
 @@ -812,7 +812,8 @@

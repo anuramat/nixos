@@ -1,11 +1,30 @@
-Plugin callbacks keep the widget's context.
+fix(plugins): keep the widget's context in plugin callbacks
 
-A callback's result event (an async command, file, http, stream, ...) carries
-no snapshot, and the runtime started the callback with that empty snapshot, so
-inside it `desktopWidget.outputName()` and the other per-instance bindings read
-empty: the fleet monitor, which renders from its fetch callback, computed its
-row width from a 0-wide output every few seconds. Callbacks now keep the
-snapshot of the last call instead.
+The result event of an asynchronous call (a command, a file, an HTTP
+request, a stream, ...) carries no snapshot of the widget's context,
+and the runtime starts the callback with that empty snapshot, so the
+per-instance bindings read empty inside it: barWidget.outputName()
+returns nil, and barWidget.isVertical() false. A widget that renders
+from such a callback, e.g. that of a periodic command, and sizes
+itself to its output, lays itself out for a 0-wide output on every
+refresh.
+
+To reproduce, in a bar widget plugin:
+
+    function update()
+      noctalia.log("update: " .. tostring(barWidget.outputName()))
+      noctalia.runAsync("true", function()
+        noctalia.log("callback: " .. tostring(barWidget.outputName()))
+      end)
+    end
+
+update logs the bar's output, the callback logs nil.
+
+Keep the snapshot of the last call for callbacks, instead of replacing
+it with the event's empty one. Each widget instance has a runtime of
+its own, so that snapshot is the widget's.
+
+Patch-Type: fix
 
 diff --git a/src/scripting/plugin_bindings.h b/src/scripting/plugin_bindings.h
 index 30832d4..d617028 100644

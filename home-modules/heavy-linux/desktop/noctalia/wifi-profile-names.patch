@@ -1,11 +1,18 @@
-Label wifi networks with their saved NetworkManager profile's name.
+Label wifi networks with their saved NetworkManager profile's name
 
-The bar widget, the control center's network tab and its shortcut showed the
-SSID, so a network couldn't be given a readable name. The saved-connections
-scan now keeps each SSID's profile name, from the profile NM prefers to
-autoconnect when several share an SSID, and access points and the network
-state carry it as `name`; `displayName()` falls back to the SSID for networks
-without a saved profile. Renaming the profile with `nmcli` renames the network.
+The bar widget, the control center's network tab and its shortcut
+show a wifi network by the name of its saved NetworkManager profile,
+instead of its SSID, and the network tab sorts the networks by that
+name. When several profiles share an SSID, the name comes from the
+one that NM prefers to autoconnect, the one with the highest
+autoconnect-priority. The saved-connections scan keeps each SSID's
+profile name, and access points and the network state carry it;
+networks without a saved profile still show their SSID.
+
+Use case: giving a network a readable name: renaming its profile with
+nmcli renames the network.
+
+Patch-Type: feature
 
 diff -ruN a/src/dbus/network/network_manager_service.cpp b/src/dbus/network/network_manager_service.cpp
 --- a/src/dbus/network/network_manager_service.cpp

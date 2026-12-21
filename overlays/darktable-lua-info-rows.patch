@@ -1,6 +1,30 @@
-Lua register_info inserts its row at the top of the grid and relies on
-_apply_preferences to re-sync the rows, which it skipped when the field
-preferences were never customized, shifting labels against values.
+metadata_view: fix rows shifted by a Lua register_info
+
+darktable.gui.libs.metadata_view.register_info() inserts the row of the
+new information at the top of the grid of the image information
+module, and relies on _apply_preferences() to re-sync the rows with the
+list of fields, as the comment there says ("apply again preferences").
+_apply_preferences() returned early when the preference of the visible
+fields (plugins/lighttable/metadata_view/visible) is empty, which it is
+until the fields are customized in the module's preferences. The rows
+then stay shifted, labels against values: each value is shown next to
+the name of the field above it.
+
+To reproduce: with a configuration in which the fields of the image
+information module were never customized, run a Lua script that
+registers a row of information, e.g.
+
+    local dt = require "darktable"
+    dt.gui.libs.metadata_view.register_info("test",
+      function(image) return "value" end)
+
+and hover an image in the lighttable: the names and the values in the
+image information module no longer match.
+
+Let an empty preference through: it changes no field, and the grid is
+then refilled from the list of fields, as for any other preference.
+
+Patch-Type: fix
 
 --- a/src/libs/metadata_view.c
 +++ b/src/libs/metadata_view.c

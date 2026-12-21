@@ -1,3 +1,19 @@
+Allow screenshot-window --id while locked
+
+While the session is locked, niri drops most actions, including
+`niri msg action screenshot-window --id ID`: the request succeeds, but
+takes no screenshot. Allow this action while locked, like
+power-off-monitors: it can only come from IPC, since a bind can't name
+a window, and it renders the window itself, so the screenshot shows
+the window, not the lock screen. screenshot-window without --id (the
+focused window) and the other screenshot actions are still dropped.
+
+The use case is a script that keeps watching a window behind the lock
+screen, e.g. a VM viewer such as looking glass, by taking screenshots
+of it.
+
+Patch-Type: feature
+
 diff --git a/src/input/mod.rs b/src/input/mod.rs
 index 7a8814f..310f95f 100644
 --- a/src/input/mod.rs

@@ -1,7 +1,8 @@
 jmap: query a folder again when its listing disagrees with the mailbox
 
-A workaround for a server bug, in Kagi Mail (Stalwart), not for an aerc
-one: drop it once the server is fixed.
+A workaround for a server bug, in Kagi Mail (Stalwart), not for an
+aerc one: drop it once the server is fixed. It needs
+aerc-jmap-query-paging.patch, which pages through a folder's query.
 
 RFC 8620 section 5.6 says that the "added" of /queryChanges lists every
 item added to the results since the old state, or else the server
@@ -14,16 +15,22 @@ messages, with the server capping /query at 5000 results:
    queryState, which comes with canCalculateChanges: true.
 2. Add a message to the Inbox, the newest by receivedAt.
 3. Email/queryChanges with the same filter and sort, and that
-   sinceQueryState: "added" is empty, where the new message was expected
-   at index 5461. With "isAscending": false it is reported, at index 0.
+   sinceQueryState: "added" is empty, where the new message was
+   expected at index 5461. With "isAscending": false it is reported,
+   at index 0.
 
-So the changes seem to be calculated from the first 5000 results of the
-query only, which is a guess from the above. aerc lists a folder oldest
-first, so a new message in a folder over the cap was never added to it,
-even though Mailbox/get counts it in totalEmails.
+So the changes seem to be calculated from the first 5000 results of
+the query only, which is a guess from the above. aerc lists a folder
+oldest first, so a new message in a folder over the cap was never
+added to it, even though Mailbox/get counts it in totalEmails.
 
-Query such a folder again, and handle what the changes left out like the
-rest of them.
+When the changes leave an unfiltered folder with a different number of
+messages than its mailbox's totalEmails, query the folder again, every
+page of it, and handle what the changes left out like the rest of
+them: the messages missing from the listing are added at their
+positions, and those no longer in the results are removed.
+
+Patch-Type: feature
 
 --- a/worker/jmap/push.go
 +++ b/worker/jmap/push.go

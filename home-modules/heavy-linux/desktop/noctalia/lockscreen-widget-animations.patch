@@ -1,13 +1,25 @@
-Animate lockscreen widgets with their lock surface's animation manager.
+fix(lockscreen): advance the animations of lockscreen widgets
 
-Each lockscreen widget had an animation manager of its own, which the lock
-surface's frame loop never looks at: it only ran frame ticks for the
-surface's own animations, so a widget animation never advanced unless the
-widget also asked for continuous frame ticks. A scroll view's wheel scroll,
-which animates to the new offset, did nothing. Like the desktop widgets
-editor, which also hosts several widgets on one surface, the widgets now share
-the surface's manager. Instances are torn down while their surface still
-exists, so the manager outlives them.
+Each lockscreen widget gets an animation manager of its own, which the
+lock surface's frame loop never looks at: the surface only runs frame
+ticks for its own animations, so a widget's animation never advances,
+unless the widget also asks for continuous frame ticks. A scroll
+view's wheel scroll, which animates to the new offset, does nothing.
+On the desktop, each widget has a surface of its own, whose animation
+manager is the widget's, so the same widget animates there.
+
+To reproduce: add a plugin desktop widget that renders a ui.scroll
+with more content than fits to the lockscreen widgets, lock the
+screen, and turn the mouse wheel over the widget: the content doesn't
+move. As a desktop widget, it scrolls.
+
+Give the widgets the lock surface's own animation manager, the one its
+frame loop ticks, as the desktop widgets editor does for the widgets
+that it hosts on one surface, and drop the managers of their own.
+Instances are torn down while their surface still exists, so the
+manager outlives them.
+
+Patch-Type: fix
 
 --- a/src/shell/lockscreen/lockscreen_widgets_host.h
 +++ b/src/shell/lockscreen/lockscreen_widgets_host.h

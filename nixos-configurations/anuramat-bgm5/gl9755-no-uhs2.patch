@@ -1,7 +1,23 @@
-mmc: sdhci-pci-gli: disable UHS-II on GL9755
+mmc: sdhci-pci-gli: disable UHS-II mode for GL9755
 
-Register the GL9755 with the plain sdhci host instead of the UHS-II one,
-so UHS-II cards fall back to UHS-I.
+Since commit 5e445111af13 ("mmc: sdhci-pci-gli: enable UHS-II mode for
+GL9755"), the GL9755 is registered with the UHS-II host, and runs
+UHS-II cards in UHS-II mode. With a Lexar V60 UHS-II card, every
+command to the card then times out, after 10 seconds each. In UHS-I
+mode, the same card works.
+
+To reproduce: insert a Lexar V60 UHS-II SD card into a GL9755 reader:
+every command to it times out after 10 seconds.
+
+Other UHS-II problems with the GL9755 were reported after that commit,
+errors and register dumps about its UHS-II interface:
+https://lkml.iu.edu/2503.0/08894.html
+
+Register the GL9755 with the plain sdhci host instead of the UHS-II
+one again, as before that commit, so that UHS-II cards fall back to
+UHS-I.
+
+Patch-Type: fix
 
 --- a/drivers/mmc/host/sdhci-pci-gli.c
 +++ b/drivers/mmc/host/sdhci-pci-gli.c

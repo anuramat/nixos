@@ -1,3 +1,24 @@
+Show a program's `title` status report as its pane's title
+
+A program that reports its status (OSC 7501) can now title its pane
+with it: the title of its report with the id `title` is shown over the
+one that the program sets with OSC 0/2, as long as the pane has no
+name of its own, everywhere the pane's title shows: in its frame, in
+a stack's entries, and in the pane info that plugins and `list-panes`
+get. Reports without that id leave it alone. The pane goes back to the
+OSC 0/2 title once the report is gone: when the program clears it
+(`state=clear:id=title`), or, as with the other reports, when the
+shell's prompt comes back or the terminal is reset.
+
+The use case is Claude Code, which redraws the terminal's title with a
+spinner, and only from its own idea of the session's title: a status
+line script reports the session's title (the one set with /rename,
+else the last one that a hook made) with the id `title`, so that the
+pane shows it, and the tools that read the panes' titles from
+`list-panes` get it too.
+
+Patch-Type: feature
+
 diff --git a/zellij-server/src/attention/tracker.rs b/zellij-server/src/attention/tracker.rs
 index 1970044..4719f60 100644
 --- a/zellij-server/src/attention/tracker.rs

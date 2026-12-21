@@ -1,12 +1,21 @@
-Makes darktable.collection[i] in Lua take the same time for any size of the
-collection. dt_collection_get_nth, which only Lua calls, ran the whole query of
-the collection, filters and sort order included, to get one image: with 4000
-images shown, a script that walked the collection waited 19 s, and 55 s with a
-sort order that joins a table.
+Index darktable.collection from Lua in constant time
 
-It now reads the row from memory.collected_images, the table that darktable
-fills with the collection, in its order, on every change of it, and that the
-lighttable itself reads.
+Make darktable.collection[i] in Lua take the same time for any size of
+the collection. It ran the whole query of the collection, filters and
+sort order included, to get one image, so a script that walks the
+collection took time that grows with the square of its size: with 4000
+images shown, a script that walked the collection waited 19 s, and
+55 s with a sort order that joins a table.
+
+It now reads the row from memory.collected_images, the table that
+darktable fills with the collection, in its order, on every change of
+it, and that the lighttable itself reads.
+
+The use case is a script that sorts the collection by a value that it
+has precomputed for each image: sorting a collection of 4000 images
+took about 20 s.
+
+Patch-Type: feature
 
 diff --git a/src/common/collection.c b/src/common/collection.c
 index 735a7e4..09dfc9b 100644

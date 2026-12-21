@@ -1,3 +1,27 @@
+input: Match virtual keyboard keys against binds
+
+Keys from virtual keyboards (zwp_virtual_keyboard_v1), e.g. on-screen
+keyboards such as wvkbd or squeekboard, never trigger niri's binds:
+Smithay's virtual keyboard handler forwards them straight to the
+focused client, past the bind matching that the keys of physical
+keyboards go through. Fixes #403, also reported as #2212.
+
+To reproduce: run niri on a TTY (so that Mod is Super) with the
+default config, which binds Mod+T to spawning alacritty, start wvkbd,
+and tap Sup, then t, on it: the focused window gets Super+T, and no
+terminal opens. Super+T on a physical keyboard opens one.
+
+Intercept the key requests of virtual keyboards before Smithay handles
+them, and match each key against the binds as for a physical keyboard,
+resolving it with an XKB state that niri keeps for each virtual
+keyboard, from the keymap and the modifiers that the keyboard sends. A
+press that triggers a bind is not forwarded to the client, nor is its
+release; shortcut inhibitors and `allow-inhibiting=false` work as for
+physical keys. Binds triggered this way don't repeat while the key is
+held.
+
+Patch-Type: fix
+
 diff --git a/src/handlers/mod.rs b/src/handlers/mod.rs
 index 3532078..de95103 100644
 --- a/src/handlers/mod.rs

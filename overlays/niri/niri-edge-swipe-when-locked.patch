@@ -1,3 +1,30 @@
+Add allow-when-locked to touchscreen edge swipes
+
+This applies on top of the niri-tablet patch series
+(github.com/GGEZUS/niri-tablet, v26.04.20), whose patch
+"feat(input): single-finger edge and corner swipe gestures" adds the
+touchscreen-edge-swipe gestures.
+
+While the session is locked, an edge swipe fires its action only if
+niri allows that action when locked anyway, e.g. power-off-monitors.
+Accept the `allow-when-locked` property of binds on the four edge
+swipes too, so that a swipe with `allow-when-locked=true` fires its
+action while locked as well:
+
+    gestures {
+        touchscreen-edge-swipe {
+            bottom allow-when-locked=true { spawn "osk-toggle"; }
+        }
+    }
+
+Unlike on binds, where it is accepted only on spawn actions, the
+property is accepted with any action. Corner swipes don't take it.
+
+The use case is toggling an on-screen keyboard with a swipe from the
+bottom edge, also on the lock screen, to type the password with it.
+
+Patch-Type: feature
+
 diff --git a/niri-config/src/gestures.rs b/niri-config/src/gestures.rs
 index fc285f7..3e4bca3 100644
 --- a/niri-config/src/gestures.rs

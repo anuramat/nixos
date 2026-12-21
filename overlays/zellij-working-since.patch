@@ -1,3 +1,18 @@
+Show since when a program has been working in `list-panes --json`
+
+zellij tracks since when each status report (OSC 7501) has been
+working or blocked without a break, but shows it only once the
+program is done, as how long it worked. `list-panes --json` now has it
+as each report's `working_since_ms`, on the same clock as its
+`updated_ms`, while the report is working or blocked: later reports in
+either state keep the time, a report in any other state drops it.
+Plugins don't get it.
+
+The use case is a monitor of the panes' reports that times a working
+program from when it started working, not from its last report.
+
+Patch-Type: feature
+
 diff --git a/zellij-server/src/attention/program_status.rs b/zellij-server/src/attention/program_status.rs
 index 508e585..d4f29ab 100644
 --- a/zellij-server/src/attention/program_status.rs
