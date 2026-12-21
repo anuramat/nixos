@@ -31,9 +31,9 @@ net network cmd:
 [group('build')]
 switch network="online": nixos-pre (net network rebuild)
 
-# switch TARGET, a host or its alias, from this host
+# switch TARGET, a host or its alias, from this host; TARGET fetches what its substituters have itself, the rest is copied from this host
 [group('build')]
-push target network="online": (build target network) (net network rebuild + " --ask-sudo-password --flake .#" + shell(resolve, target) + " --target-host " + target)
+push target network="online": (build target network) (net network rebuild + " --ask-sudo-password --use-substitutes --flake .#" + shell(resolve, target) + " --target-host " + target)
 
 # build the system of TARGET, a host or its alias, without activating it; .gcroots/HOST keeps the latest from being garbage collected
 [group('build')]
