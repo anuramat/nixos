@@ -8,6 +8,7 @@
 let
   inherit (config.age) secrets;
   inherit (inputs.self.consts.user) username;
+  inherit (inputs.self.consts) demoPort;
   vpn = config.networking.openconnect.interfaces.uhd;
   ip = lib.getExe' pkgs.iproute2 "ip";
 in
@@ -25,7 +26,7 @@ in
   config = {
     users.users.${username}.extraGroups = [ "networkmanager" ]; # wifi
     networking = {
-      firewall.interfaces.tailscale0.allowedTCPPorts = [ inputs.self.consts.demoPort ]; # for adhoc stuff
+      firewall.interfaces.tailscale0.allowedTCPPorts = [ demoPort ]; # for adhoc stuff
       # keep tailnet peers off the VPN: between two clients, packets have to fit
       # both tunnels, but each client only knows its own MTU, so full-size
       # WireGuard packets vanish
@@ -41,6 +42,18 @@ in
         enable = true;
       };
     };
+    # each test waits for its one-off server to print that it listens
+    home-manager.users.${username}.navi.cheats.tools = ''
+      # tailscale throughput to a host and back, then the path it took: direct over IPv4 or IPv6, or relayed
+      ssh -n <peer> 'for _ in 1 2; do nix run nixpkgs#iperf3 -- -s -1 -p ${toString demoPort} --forceflush; done' | for r in "" -R; do grep -qm1 listening && ${lib.getExe pkgs.iperf3} -c <peer> -p ${toString demoPort} -t 8 $r; done; tailscale status | grep -w <peer>
+
+      $ peer: printf '%s\n' ${
+        inputs.self.hosts
+        |> lib.attrNames
+        |> lib.remove config.networking.hostName
+        |> toString
+      }
+    '';
     networking.openconnect.interfaces.uhd = {
       autoStart = lib.mkDefault false;
       gateway = "vpn-ac.urz.uni-heidelberg.de";
