@@ -1,8 +1,4 @@
-Show subtitles, set the urgency, mark notifications as mirrored
-
-The observer also asks the phone for the ANCS Subtitle attribute of
-each notification, and the desktop integration shows the subtitle in
-the notification's body, on a line of its own above the message.
+Set the urgency of notifications from their category and flags
 
 The observer passes the category and the event flags of each
 notification on to the desktop integration, which sets the
@@ -10,49 +6,27 @@ notification's urgency hint from them: critical for incoming calls,
 low for notifications that the phone flags as silent, and normal for
 the rest.
 
-Every notification also gets the boolean hint x-ancs4linux, set to
-true, so that a program that watches the session's notifications can
-tell the ones mirrored from the phone from local ones: e.g. one that
-forwards desktop notifications to the phone, and has to skip the ones
-that came from it.
-
-The hints argument of NotificationAPI.Notify is now typed as a dict,
-as the notification specification has it (a{sv}).
-
-This patch applies on top of desktop-clients.patch.
+This patch applies on top of desktop-clients.patch and
+notification-subtitles.patch, and passes the hints as a dict, which
+type-checks only with notify-hints-type.patch.
 
 Patch-Type: feature
 
 diff --git a/ancs4linux/common/apis.py b/ancs4linux/common/apis.py
-index 9407ee4..d35366a 100644
+index 000c896..d35366a 100644
 --- a/ancs4linux/common/apis.py
 +++ b/ancs4linux/common/apis.py
-@@ -14,7 +14,10 @@ class ShowNotificationData:
-     app_name: str
-     id: int
+@@ -16,6 +16,8 @@ class ShowNotificationData:
      title: str
-+    subtitle: str
+     subtitle: str
      body: str
 +    category: int
 +    flags: int
      positive_action: Optional[str]
      negative_action: Optional[str]
  
-diff --git a/ancs4linux/common/external_apis.py b/ancs4linux/common/external_apis.py
-index 0a15c7a..f32b3c3 100644
---- a/ancs4linux/common/external_apis.py
-+++ b/ancs4linux/common/external_apis.py
-@@ -63,7 +63,7 @@ class NotificationAPI(ABC):
-         summary: Str,
-         body: Str,
-         actions: List[Str],
--        hints: List[Variant],
-+        hints: Dict[Str, Variant],
-         expire_timeout: Int32,
-     ) -> UInt32:
-         pass
 diff --git a/ancs4linux/desktop_integration/main.py b/ancs4linux/desktop_integration/main.py
-index 353e541..318863d 100644
+index c23d516..318863d 100644
 --- a/ancs4linux/desktop_integration/main.py
 +++ b/ancs4linux/desktop_integration/main.py
 @@ -4,8 +4,9 @@ from typing import Dict, Optional
@@ -81,41 +55,17 @@ index 353e541..318863d 100644
  class Notification:
      def __init__(self, id: int):
          self.device_id = id
-@@ -37,9 +46,10 @@ class Notification:
-             UInt32(self.host_id),
-             "",
+@@ -39,7 +48,7 @@ class Notification:
              data.title,
--            data.body,
-+            "\n".join(filter(None, [data.subtitle, data.body])),
+             "\n".join(filter(None, [data.subtitle, data.body])),
              actions,
 -            [],
-+            # x-ancs4linux: lets forwarders tell these from local notifications
-+            {"urgency": Variant("y", Byte(urgency(data))), "x-ancs4linux": Variant("b", True)},
++            {"urgency": Variant("y", Byte(urgency(data)))},
              Int32(notification_timeout),
          )
          log.debug(f"Shown {self.host_id} from {data.app_name}.")
-diff --git a/ancs4linux/observer/ancs/builders.py b/ancs4linux/observer/ancs/builders.py
-index ef0130f..663fa50 100644
---- a/ancs4linux/observer/ancs/builders.py
-+++ b/ancs4linux/observer/ancs/builders.py
-@@ -19,12 +19,14 @@ class GetNotificationAttributes:
- 
-     def to_list(self) -> List[int]:
-         msg = struct.pack(
--            "<BIBBHBH",
-+            "<BIBBHBHBH",
-             CommandID.GetNotificationAttributes,
-             self.id,
-             NotificationAttributeID.AppIdentifier,
-             NotificationAttributeID.Title,
-             USHORT_MAX,
-+            NotificationAttributeID.Subtitle,
-+            USHORT_MAX,
-             NotificationAttributeID.Message,
-             USHORT_MAX,
-         )
 diff --git a/ancs4linux/observer/ancs/parsers.py b/ancs4linux/observer/ancs/parsers.py
-index d6e99a1..016b7e6 100644
+index 109dfcf..016b7e6 100644
 --- a/ancs4linux/observer/ancs/parsers.py
 +++ b/ancs4linux/observer/ancs/parsers.py
 @@ -3,6 +3,7 @@ from dataclasses import dataclass
@@ -141,32 +91,8 @@ index d6e99a1..016b7e6 100644
  
      def is_preexisting(self) -> bool:
          return self.flags & EventFlag.PreExisting > 0
-@@ -65,6 +67,7 @@ class NotificationAttributes:
-     id: int
-     app_id: str
-     title: str
-+    subtitle: str
-     message: str
-     positive_action: Optional[str]
-     negative_action: Optional[str]
-@@ -75,6 +78,7 @@ class NotificationAttributes:
-         id, msg = struct.unpack("<I", msg[:4])[0], msg[4:]
-         app_id, msg = parse_string(msg)
-         title, msg = parse_string(msg)
-+        subtitle, msg = parse_string(msg)
-         message, msg = parse_string(msg)
-         positive_action = negative_action = None
-         if len(msg) > 0 and msg[0] == NotificationAttributeID.PositiveActionLabel:
-@@ -85,6 +89,7 @@ class NotificationAttributes:
-             id=id,
-             app_id=app_id,
-             title=title,
-+            subtitle=subtitle,
-             message=message,
-             positive_action=positive_action,
-             negative_action=negative_action,
 diff --git a/ancs4linux/observer/device_comm.py b/ancs4linux/observer/device_comm.py
-index 3e99676..a7c6fdd 100644
+index bfad4b3..a7c6fdd 100644
 --- a/ancs4linux/observer/device_comm.py
 +++ b/ancs4linux/observer/device_comm.py
 @@ -27,6 +27,7 @@ class DeviceCommunicator:
@@ -197,11 +123,9 @@ index 3e99676..a7c6fdd 100644
          self.queue_notification(
              ShowNotificationData(
                  device_handle=self.device.path,
-@@ -80,7 +84,10 @@ class DeviceCommunicator:
-                 app_name="",
-                 id=(self.id + attrs.id) % UINT_MAX,
+@@ -82,6 +86,8 @@ class DeviceCommunicator:
                  title=attrs.title,
-+                subtitle=attrs.subtitle,
+                 subtitle=attrs.subtitle,
                  body=attrs.message,
 +                category=event.category,
 +                flags=event.flags,

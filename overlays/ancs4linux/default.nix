@@ -12,8 +12,11 @@ in
     src = inputs.ancs4linux;
     patches = [
       ./device-observer.patch
+      ./notify-hints-type.patch
       ./desktop-clients.patch
-      ./notification-details.patch
+      ./notification-subtitles.patch
+      ./notification-urgency.patch
+      ./x-ancs4linux-hint.patch
     ];
     build-system = [ prev.python3Packages.hatchling ];
     dependencies = with prev.python3Packages; [

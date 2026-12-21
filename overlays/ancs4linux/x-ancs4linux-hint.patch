@@ -1,0 +1,27 @@
+Mark the notifications mirrored from the phone with a hint
+
+Every notification gets the boolean hint x-ancs4linux, set to true, so
+that a program that watches the session's notifications can tell the
+ones mirrored from the phone from local ones: e.g. one that forwards
+desktop notifications to the phone, and has to skip the ones that came
+from it.
+
+This patch applies on top of notification-urgency.patch, whose hints
+it adds to.
+
+Patch-Type: feature
+
+diff --git a/ancs4linux/desktop_integration/main.py b/ancs4linux/desktop_integration/main.py
+index 318863d..1e05e71 100644
+--- a/ancs4linux/desktop_integration/main.py
++++ b/ancs4linux/desktop_integration/main.py
+@@ -48,7 +48,8 @@ class Notification:
+             data.title,
+             "\n".join(filter(None, [data.subtitle, data.body])),
+             actions,
+-            {"urgency": Variant("y", Byte(urgency(data)))},
++            # x-ancs4linux: lets forwarders tell these from local notifications
++            {"urgency": Variant("y", Byte(urgency(data))), "x-ancs4linux": Variant("b", True)},
+             Int32(notification_timeout),
+         )
+         log.debug(f"Shown {self.host_id} from {data.app_name}.")

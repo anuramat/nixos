@@ -1,0 +1,93 @@
+Show the subtitles of notifications
+
+The observer also asks the phone for the ANCS Subtitle attribute of
+each notification, and the desktop integration shows the subtitle in
+the notification's body, on a line of its own above the message.
+
+Patch-Type: feature
+
+diff --git a/ancs4linux/common/apis.py b/ancs4linux/common/apis.py
+index 9407ee4..000c896 100644
+--- a/ancs4linux/common/apis.py
++++ b/ancs4linux/common/apis.py
+@@ -14,6 +14,7 @@ class ShowNotificationData:
+     app_name: str
+     id: int
+     title: str
++    subtitle: str
+     body: str
+     positive_action: Optional[str]
+     negative_action: Optional[str]
+diff --git a/ancs4linux/desktop_integration/main.py b/ancs4linux/desktop_integration/main.py
+index 353e541..c23d516 100644
+--- a/ancs4linux/desktop_integration/main.py
++++ b/ancs4linux/desktop_integration/main.py
+@@ -37,7 +37,7 @@ class Notification:
+             UInt32(self.host_id),
+             "",
+             data.title,
+-            data.body,
++            "\n".join(filter(None, [data.subtitle, data.body])),
+             actions,
+             [],
+             Int32(notification_timeout),
+diff --git a/ancs4linux/observer/ancs/builders.py b/ancs4linux/observer/ancs/builders.py
+index ef0130f..663fa50 100644
+--- a/ancs4linux/observer/ancs/builders.py
++++ b/ancs4linux/observer/ancs/builders.py
+@@ -19,12 +19,14 @@ class GetNotificationAttributes:
+ 
+     def to_list(self) -> List[int]:
+         msg = struct.pack(
+-            "<BIBBHBH",
++            "<BIBBHBHBH",
+             CommandID.GetNotificationAttributes,
+             self.id,
+             NotificationAttributeID.AppIdentifier,
+             NotificationAttributeID.Title,
+             USHORT_MAX,
++            NotificationAttributeID.Subtitle,
++            USHORT_MAX,
+             NotificationAttributeID.Message,
+             USHORT_MAX,
+         )
+diff --git a/ancs4linux/observer/ancs/parsers.py b/ancs4linux/observer/ancs/parsers.py
+index d6e99a1..109dfcf 100644
+--- a/ancs4linux/observer/ancs/parsers.py
++++ b/ancs4linux/observer/ancs/parsers.py
+@@ -65,6 +65,7 @@ class NotificationAttributes:
+     id: int
+     app_id: str
+     title: str
++    subtitle: str
+     message: str
+     positive_action: Optional[str]
+     negative_action: Optional[str]
+@@ -75,6 +76,7 @@ class NotificationAttributes:
+         id, msg = struct.unpack("<I", msg[:4])[0], msg[4:]
+         app_id, msg = parse_string(msg)
+         title, msg = parse_string(msg)
++        subtitle, msg = parse_string(msg)
+         message, msg = parse_string(msg)
+         positive_action = negative_action = None
+         if len(msg) > 0 and msg[0] == NotificationAttributeID.PositiveActionLabel:
+@@ -85,6 +87,7 @@ class NotificationAttributes:
+             id=id,
+             app_id=app_id,
+             title=title,
++            subtitle=subtitle,
+             message=message,
+             positive_action=positive_action,
+             negative_action=negative_action,
+diff --git a/ancs4linux/observer/device_comm.py b/ancs4linux/observer/device_comm.py
+index 3e99676..bfad4b3 100644
+--- a/ancs4linux/observer/device_comm.py
++++ b/ancs4linux/observer/device_comm.py
+@@ -80,6 +80,7 @@ class DeviceCommunicator:
+                 app_name="",
+                 id=(self.id + attrs.id) % UINT_MAX,
+                 title=attrs.title,
++                subtitle=attrs.subtitle,
+                 body=attrs.message,
+                 positive_action=attrs.positive_action,
+                 negative_action=attrs.negative_action,
