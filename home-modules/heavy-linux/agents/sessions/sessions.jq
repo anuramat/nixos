@@ -5,20 +5,23 @@ def project: sub("/+$"; "") | sub(".*/"; "");
 
 # the sandboxed sessions: `pid` (of its bwrap, a relay's RELAY_PID), `full_id`
 # (the sha256 of the agent's own session id, null without one), `name` (the
-# wrapper), `cwd`, `project`, `pane` (its zellij SESSION:PANE), `lock` (`lock`
+# wrapper), `cwd`, `project`, `pane` (its zellij SESSION:PANE), `origin` (the
+# directory of the project that it was spawned for, which isn't its `cwd` if
+# that's a scratch directory; null if it wasn't spawned), `lock` (`lock`
 # if it holds the lock of its directory, and empty otherwise), `context`
 # (context window usage), `title` (the Codex session's title, if
 # available) and `activity` (what Codex says it's doing in the current turn,
 # see ../frontends/codex.nix)
 def sessions:
-  map(((.[7] | fromjson?) // {}) as $metadata | {
+  map(((.[8] | fromjson?) // {}) as $metadata | {
     pid: .[0],
     full_id: (.[1] | if . == "" then null end),
     name: .[2],
     cwd: .[3],
     project: (.[3] | project),
     pane: "\(.[4]):\(.[5])",
-    lock: .[6],
+    origin: (.[6] | if . == "" then null end),
+    lock: .[7],
     title: $metadata.title,
     activity: $metadata.activity,
     context: ($metadata.context_window | if . then {total_input_tokens, context_window_size} end)

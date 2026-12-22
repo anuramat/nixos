@@ -4,9 +4,11 @@
 # passed through to a VM) in the header; jobs, each with
 # the session that ran it, if one did, as HOST:PROJECT:ID, then a `dgpu` row
 # with the processes that use the awake dGPU as its children, then a row per
-# directory that sandboxed sessions were started in: its name, the project, in
+# directory that sandboxed sessions were started in, or spawned for: its name,
+# the project, in
 # the title color while one of them is working or blocked, with a row per
-# session as its children: its id (`-` without one); if it reports its status
+# session as its children: its id (`-` without one), as TOPIC:ID if it was
+# started in a scratch directory instead; if it reports its status
 # to its zellij pane (OSC 7501), the state (what it waits for, if it says; how
 # long it has been on the task while working; with the progress, if
 # reported), which, if it shares the directory, a `*` follows while it holds
@@ -53,16 +55,17 @@ def host:
       ]}]
       + ([$hw.gpuprocs // [] | .[] | {cells: [{text: ., style: "on_surface_variant"}]}]
         | if . != [] then [{cells: [{text: "dgpu"}], children: .}] end)
-      + (.sessions // [] | reports($z) | group_by(.cwd) | map({
-        key: .[0].cwd,
+      + (.sessions // [] | reports($z) | map(.origin //= .cwd) | group_by(.origin) | map({
+        key: .[0].origin,
         cells: [{
-          text: .[0].project,
+          text: (.[0].origin | project),
           style: (if any(.status.state | IN("Working", "Blocked")) then "primary" else "outline" end)
         }],
-        children: ((length > 1) as $shared | map(
-          (if $shared and .lock != "" then "*" else "" end) as $lock
+        children: (map(.cwd) as $cwds | map(
+          .cwd as $cwd
+          | (if .lock != "" and ($cwds | map(select(. == $cwd)) | length > 1) then "*" else "" end) as $lock
           | {key: .pane, cells: [
-            {text: (.id // "-"), style: "outline"},
+            {text: ((if .cwd != .origin then "\(.project):" else "" end) + (.id // "-")), style: "outline"},
             # just the mark without a report, to keep the status line's cells in their columns
             (.status | if . then state($lock) else {text: $lock} end),
             (.context | select(.) | {

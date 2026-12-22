@@ -100,9 +100,11 @@ let
   address = ''id=$(${idOf ''"''${AGENT_SESSION_DIR-}"''}); [ -z "$id" ] || echo "$(uname -n):$(basename "$(readlink /proc/1/cwd)"):$id"'';
 
   # prints the current user's sandboxed agent sessions as
-  # `PID<TAB>FULL_ID<TAB>WRAPPER<TAB>CWD<TAB>SESSION<TAB>PANE<TAB>LOCK<TAB>JSON`
+  # `PID<TAB>FULL_ID<TAB>WRAPPER<TAB>CWD<TAB>SESSION<TAB>PANE<TAB>ORIGIN<TAB>LOCK<TAB>JSON`
   # (the sha256 of the agent's own session id, empty until the agent reports
-  # it, the zellij session and pane it was started in, empty outside zellij, `lock` if it
+  # it, the zellij session and pane it was started in, empty outside zellij,
+  # the directory of the project that it was spawned for, empty if it wasn't
+  # spawned, see the handler's `spawn`, `lock` if it
   # holds the lock of its directory, and the agent's title and context data,
   # see ../frontends/{claude,codex}.nix, empty without it), which sessions.jq parses
   probe = pkgs.writeText "agent-sessions-probe" ''
@@ -119,7 +121,7 @@ let
       printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$pid" "$([ ! -s "$dir/session" ] || sha256sum <"$dir/session" | cut -d' ' -f1)" \
         "''${name#agent-sandbox:}" "$(readlink "/proc/$pid/cwd")" \
         "$(awk -v RS='\0' -F= '$1 == "ZELLIJ_SESSION_NAME" { s = $2 } $1 == "ZELLIJ_PANE_ID" { p = $2 }
-          END { print s "\t" p }' "/proc/$pid/environ")" \
+          $1 == "AGENT_ORIGIN" { o = $2 } END { print s "\t" p "\t" o }' "/proc/$pid/environ")" \
         "$(ls "$dir" | grep -x lock)" \
         "$metadata"
     done
@@ -329,6 +331,9 @@ let
         prog='agent-spawn'
         shift
         usage='usage: echo PROMPT | agent-spawn [--scratch=TOPIC] [--model=MODEL] [--effort=EFFORT] claude|codex|--resume=ID'
+        # the project that the new session belongs to, wherever it starts: the
+        # caller's
+        origin=$(query 'map(select(.pid == $self))[0].origin // $cwd')
         # options as single arguments, so that a value can't pass for another
         # option
         args=()
@@ -407,7 +412,7 @@ let
         # session write to its target; beside a pane, as zellij stacks one in a
         # tab given by its id only for a terminal that has shown that tab
         new=$(ZELLIJ_PANE_ID=$beside z new-pane --near-current-pane --stacked --no-focus --cwd "$cwd" --name "" --close-on-exit -- \
-          ${lib.getExe pkgs.bash} -c '[ "$(pwd -P)" = "$1" ] || exit; shift; "$@"; exec "$SHELL"' agent-spawn "$cwd" \
+          ${lib.getExe pkgs.bash} -c '[ "$(pwd -P)" = "$1" ] || exit; origin=$2; shift 2; AGENT_ORIGIN=$origin "$@"; exec "$SHELL"' agent-spawn "$cwd" "$origin" \
           ${config.home.profileDirectory}/bin/"$agent" "''${args[@]}" "$(envelope "$prompt")")
         [ -z "''${shell-}" ] || z close-pane --pane-id "$shell"
         # its address, once its agent has reported its id
