@@ -58,8 +58,9 @@
 # a file per
 # message, `lock`, which the holder of its directory's lock has, last touched
 # when it last took it, and `idle`, of a session between the end of a turn and
-# its next prompt; an interrupted turn doesn't count: codex holds what's
-# queued after one until that prompt
+# its next prompt; a turn that failed or was interrupted doesn't count, as no
+# Stop hook runs then: the handler goes by the pane's status too, and codex
+# holds what's queued after an interrupted turn until the end of the next one
 {
   config,
   lib,
@@ -268,17 +269,19 @@ let
       }
       # delivers MESSAGE to the running session with the id ID, see resolve
       deliver() {
-        local project=$1 id=$2 message=$3 found to agent
+        local project=$1 id=$2 message=$3 found to agent state
         found=$(resolve "$project" "$id")
-        read -r to agent < <(jq -r '"\(.pid) \(.name)"' <<<"$found")
+        read -r to agent state < <(jq -r '"\(.pid) \(.name) \(.status.state)"' <<<"$found")
         [ "$to" != null ] || die "the session $id isn't running; agent-spawn --resume=$id resumes it"
         dir=$XDG_RUNTIME_DIR/agent-sessions/$to
         # the hook at the end of a turn takes the messages or marks the
         # session idle under the same lock, so that none is left behind; no
-        # hook wakes a codex
+        # hook wakes a codex, and none runs at the end of a turn that failed,
+        # e.g. at the usage limit, which its pane tells: if that's out of
+        # date, the message just waits for the end of the turn
         exec 9<"$dir/inbox"
         flock 9
-        if [ "$agent" = codex ] && [ -e "$dir/idle" ]; then
+        if [ "$agent" = codex ] && { [ -e "$dir/idle" ] || [[ $state != @(Working|Blocked|null) ]]; }; then
           CODEX_HOME=${config.home.sessionVariables.CODEX_HOME} ${lib.getExe pkgs.codex} queue \
             --thread "$(<"$dir/session")" --message "$message" >/dev/null
         else
