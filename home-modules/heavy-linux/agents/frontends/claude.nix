@@ -196,7 +196,7 @@ let
       # /model and /effort save their picks to settings.json; the flags
       # outrank it, so every new session starts from these
       exec ${lib.getExe pkgs.claude-code} --dangerously-skip-permissions \
-        --model fable --effort xhigh "''${flags[@]}" "$@"
+        --model opus --effort xhigh "''${flags[@]}" "$@"
     '';
   };
 
