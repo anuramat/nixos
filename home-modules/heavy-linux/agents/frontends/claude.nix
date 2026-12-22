@@ -309,6 +309,12 @@ let
   };
 in
 {
+  agents.sandbox.hiddenPaths = map (d: "${cfgDir}/${d}") [
+    # memories and transcripts
+    "projects"
+    "plans"
+    "agent-memory"
+  ];
   drift.scripts.claude = config.lib.home.json.drift settings settingsPath;
   lib.agents.claudeStatusLine = statusLineFile;
   navi.cheats.tools = ''
@@ -336,6 +342,7 @@ in
               # and every sandbox is a pid namespace of its own, where
               # claude is pid 2
               extraTmpDirs = [ "${cfgDir}/sessions" ];
+              blindRwDirs = [ ''"${cfgDir}/projects/''${cwd//[^[:alnum:]]/-}"'' ];
             }
             // overrides
           );
@@ -374,6 +381,12 @@ in
       claudeState = config.lib.home.json.set {
         hasCompletedOnboarding = true;
       } "${cfgDir}/.claude.json";
+      # with its subdirectories; a new one would ask first, and a spawned
+      # session has nobody to answer
+      claudeTrust = lib.hm.dag.entryAfter [ "claudeState" ] ''
+        ${lib.getExe pkgs.jq} '.projects."${agents.scratchDir}".hasTrustDialogAccepted = true' "${cfgDir}/.claude.json" |
+          run ${lib.getExe' pkgs.moreutils "sponge"} "${cfgDir}/.claude.json"
+      '';
     };
   };
 }

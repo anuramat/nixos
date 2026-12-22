@@ -184,6 +184,12 @@ only meaningful on top of `base`.
   it; it is released at the end of the holder's turn, and taken away only from
   a holder that reports being idle to its zellij pane; hence the sandbox
   wrappers refuse to start in a terminal outside zellij.
+- A session started under `lib.agents.scratchDir`
+  (`~/.local/state/agent-scratch/TOPIC`, e.g. by `agent-spawn --scratch=TOPIC`)
+  is blind: the sandbox wrapper masks `agents.sandbox.hiddenPaths`, which the
+  modules add the paths to that hold existing ideas (repos, notes, memories,
+  transcripts). Codex's transcripts stay readable, as `codex queue` and the
+  fleet monitor read them from outside.
 - Claude and Codex title a session once, so their `UserPromptSubmit` and
   `Stop` hooks (`agents/frontends/{claude,codex}.nix`) have haiku title it
   again (`agents/frontends/title.nix`), in the background, whenever it has

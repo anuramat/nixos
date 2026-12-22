@@ -10,7 +10,7 @@
 let
   inherit (lib) mkOption types;
   inherit (inputs.self.consts.agent) sharedDir;
-  inherit (config.lib.agents) userSharedDir;
+  inherit (config.lib.agents) userSharedDir scratchDir;
   # unknown under standalone Home Manager
   currentHost = lib.optionalString (osConfig != null) (
     let
@@ -253,6 +253,15 @@ in
           The user gives you ad-hoc read-only access to files by putting
           them in `${userSharedDir}`; if the user mentions a shared file
           without a path, look there, not in `${sharedDir}`.
+
+          If your working directory is in `${scratchDir}`,
+          your session is blind: the repos, `/etc/nixos`, the user's notes and
+          shared files, the memories of other sessions and the SSH key are
+          hidden from you on purpose, so that your ideas are independent of
+          the existing ones. You MUST NOT work around that, e.g. by asking
+          other sessions for them; if you lack a fact that you need, ask the
+          session that started you. Your working directory persists, and that
+          session can read it.
         '';
       };
     };

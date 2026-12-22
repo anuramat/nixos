@@ -23,7 +23,10 @@ let
 in
 {
   programs.gh.extensions = [ ghDraft ];
-  agents.sandbox.rwDirs = [ draftsDir ];
+  agents.sandbox = {
+    rwDirs = [ draftsDir ];
+    hiddenPaths = [ draftsDir ];
+  };
   # must exist before an agent starts, or the sandbox skips its bind
   systemd.user.tmpfiles.rules = [ "d ${draftsDir} - - - -" ];
 

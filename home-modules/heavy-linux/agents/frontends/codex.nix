@@ -231,11 +231,16 @@ let
     extraRwDirs = [
       codexHome
     ];
+    # codex adds a summary of its memories, of all projects, to every session
+    blindArgs = [ "--disable=memories" ];
   };
 in
 {
   config = {
     lib.agents.codexSessionMetadata = sessionMetadata;
+    # not the transcripts, in `sessions`: the ones of blind sessions are read
+    # there from outside, e.g. by `codex queue`
+    agents.sandbox.hiddenPaths = [ "${codexHome}/memories" ];
     drift.scripts.codex = config.lib.home.toml.drift codexCfg codexCfgPath;
     home.sessionVariables = env;
     home = {
