@@ -160,7 +160,6 @@ let
     model_reasoning_effort = "xhigh";
     plan_mode_reasoning_effort = "xhigh";
     model_reasoning_summary = "detailed";
-    personality = "pragmatic";
 
     # meh
     projects."/etc/nixos".trust_level = "trusted";
@@ -176,12 +175,8 @@ let
     sandbox_workspace_write.network_access = true;
 
     features = {
-      terminal_resize_reflow = true;
       prevent_idle_sleep = false;
-      personality = true;
       apps = false; # chatgpt apps
-      steer = true; # interrupt by sending a message
-      unified_exec = false; # background bash
       shell_snapshot = true; # persist shell
       memories = true;
       daemon_auto_start = false; # multiple instances share a single backend; NOTE causes problems because the sandbox wrapper is configured for a specific project
