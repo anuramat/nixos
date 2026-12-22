@@ -46,7 +46,10 @@ drift *apps:
 
 [group('util')]
 update-agents:
+    [ $(git status --porcelain | wc -l) = 0 ]
     nix flake update claude-code claude-desktop codex chatgpt
+    git add flake.lock
+    git commit -m 'agents: bump claude-code, claude-desktop, codex, chatgpt'
 
 # print the README badges that count a keyword in the code
 [group('util')]
