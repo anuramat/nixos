@@ -252,6 +252,8 @@ let
   settings = {
     showThinkingSummaries = true;
     tui = "fullscreen";
+    viewMode = "focus";
+    verbose = false; # with focus off; overrides the one in .claude.json
     outputStyle = "Concise";
     workflowSizeGuideline = "unrestricted";
     enabledPlugins = {
