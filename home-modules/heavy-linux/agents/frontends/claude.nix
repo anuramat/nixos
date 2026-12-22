@@ -264,6 +264,7 @@ let
     verbose = false; # with focus off; overrides the one in .claude.json
     theme = "dark-ansi"; # the terminal's palette
     timeFormat = "24-hour";
+    prefersReducedMotion = true; # a still spinner
     spinnerTipsEnabled = false;
     feedbackSurveyRate = 0;
     outputStyle = "Concise";
@@ -271,6 +272,7 @@ let
     enabledPlugins = {
       "rust-analyzer-lsp@claude-plugins-official" = false;
       "pyright-lsp@claude-plugins-official" = false;
+      "cc-plugin-verbs@builtin" = false; # just "Working" in the spinner
     };
     attribution = {
       commit = "";
