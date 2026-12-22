@@ -176,7 +176,15 @@ let
 
   permissions = {
     allow = [ ];
-    deny = [ ];
+    deny = [
+      # `agent-worktree` and `agent-land` instead
+      "EnterWorktree"
+      "ExitWorktree"
+      # finds no session outside its own sandbox; `agent-sessions` instead
+      "ListAgents"
+      # for the `code-review` skill, which is off
+      "ReportFindings"
+    ];
   };
 
   claude = pkgs.writeShellApplication {
@@ -254,6 +262,10 @@ let
     tui = "fullscreen";
     viewMode = "focus";
     verbose = false; # with focus off; overrides the one in .claude.json
+    theme = "dark-ansi"; # the terminal's palette
+    timeFormat = "24-hour";
+    spinnerTipsEnabled = false;
+    feedbackSurveyRate = 0;
     outputStyle = "Concise";
     workflowSizeGuideline = "unrestricted";
     enabledPlugins = {
@@ -271,6 +283,10 @@ let
     disableAutoMode = "disable";
     disableAgentView = true;
     enableArtifact = false;
+    disableClaudeAiConnectors = true;
+    includeGitInstructions = false; # they contradict ours
+    fileCheckpointingEnabled = false;
+    cleanupPeriodDays = 3650; # of the transcripts; 30 by default
     # keyed by the name of a skill, not by its alias: /ship is `ship-local`;
     # a key turns off a skill of our own with that name too, hence `ui-design`
     skillOverrides = lib.genAttrs [
