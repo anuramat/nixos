@@ -198,11 +198,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1795500163,
-        "narHash": "sha256-AZiq02xtVRN99ySUWme6uqs6OcIOdFgl+7L1JN+Wcyw=",
+        "lastModified": 1797879442,
+        "narHash": "sha256-jrbAfNX2k62HJt8l8xVZgnKJ3mVf0D+8kz7dHjP5Sh4=",
         "owner": "poeck",
         "repo": "chatgpt-desktop-app-nix-flake",
-        "rev": "d12619401d1f6906c556753dbe8fd890dd9869a0",
+        "rev": "d5a972f4c74b6908eaf00564218b836c3c350ed4",
         "type": "github"
       },
       "original": {
@@ -234,11 +234,11 @@
         "systems": "systems_3"
       },
       "locked": {
-        "lastModified": 1795471286,
-        "narHash": "sha256-eff6PLpfE8Z/keVrrenlcw25HUoELC+Jd3OI1HsQizQ=",
+        "lastModified": 1797919299,
+        "narHash": "sha256-ZK2gbumP+IzS89hpOyP199mN4xn9xl4I0gGUuAmgHbw=",
         "owner": "sadjow",
         "repo": "claude-code-nix",
-        "rev": "fadaff01f0a5728ec1e2a5928bcdf68163eb2a15",
+        "rev": "acded5e7ea142955ecd193c1e95738a4b2f96bfd",
         "type": "github"
       },
       "original": {
@@ -275,11 +275,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1797113430,
-        "narHash": "sha256-4A4gYoQ28LCG5UmQxbjg780Qn0cQNBSVyQv/A4ndows=",
+        "lastModified": 1797553350,
+        "narHash": "sha256-zse2D+kbeIkct/HmN3JmO23p+xRlrJycw3l4lcgrayQ=",
         "owner": "sadjow",
         "repo": "codex-cli-nix",
-        "rev": "2aadf8ecacf5d60864ecb51301eb860927db2158",
+        "rev": "dbc8583e9c36485ce9ffed56653649f141db68d3",
         "type": "github"
       },
       "original": {
