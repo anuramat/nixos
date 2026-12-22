@@ -184,6 +184,9 @@ only meaningful on top of `base`.
   it; it is released at the end of the holder's turn, and taken away only from
   a holder that reports being idle to its zellij pane; hence the sandbox
   wrappers refuse to start in a terminal outside zellij.
+- The sandbox wrappers start only in the root of a git repo (not of a linked
+  worktree, whose git directory is elsewhere) or in a scratch directory, and
+  bind just that read-write.
 - A session started under `lib.agents.scratchDir`
   (`~/.local/state/agent-scratch/TOPIC`, e.g. by `agent-spawn --scratch=TOPIC`)
   is blind: the sandbox wrapper masks `agents.sandbox.hiddenPaths`, which the

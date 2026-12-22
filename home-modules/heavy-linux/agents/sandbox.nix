@@ -231,6 +231,7 @@ in
               }
               workspaceDirs=()
               cwd=$(pwd -P)
+              ownDirs=("$cwd")
               if [[ $cwd == ${config.lib.agents.scratchDir}/* ]]; then
                 # blind, see hiddenPaths
                 for i in ${escapeShellArgs config.agents.sandbox.hiddenPaths}; do
@@ -240,35 +241,25 @@ in
                     workspaceDirs+=(--ro-bind ${pkgs.emptyFile} "$i")
                   fi
                 done
-                # by descriptors: other sandboxes can write to the parents of
-                # these, and could put a symlink to anywhere in their place;
-                # hence no git either, whose directory can be anywhere too
-                blindRwDirs=("$cwd" ${toString blindRwDirs})
-                for i in "''${blindRwDirs[@]}"; do
-                  mkdir -p "$i"
-                  exec {fd}<"$i"
-                  [ "$(readlink "/proc/$$/fd/$fd")" = "$i" ] || {
-                    echo "${wrapperName}: $i is a symlink" >&2
-                    exit 1
-                  }
-                  workspaceDirs+=(--bind-fd "$fd" "$i")
-                done
+                ownDirs+=(${toString blindRwDirs})
                 set -- ${escapeShellArgs blindArgs} "$@"
-              else
-                PROJECT_DIRS=("$PWD")
-                if gitroot=$(git rev-parse --show-toplevel 2>/dev/null) && [ -d "$gitroot" ]; then
-                  # root of the current worktree, if it's not CWD already
-                  [[ $(realpath "$gitroot") == $(realpath "$PWD") ]] || PROJECT_DIRS+=("$gitroot")
-                  # .git/ dir
-                  PROJECT_DIRS+=("$(git rev-parse --absolute-git-dir)")
-                fi
-                export PROJECT_DIRS
-                for i in "''${PROJECT_DIRS[@]}"; do
-                  workspaceDirs+=(--bind-try)
-                  workspaceDirs+=("$i")
-                  workspaceDirs+=("$i")
-                done
+              elif [ ! -d .git ]; then
+                # git isn't asked where the root is: the agents can write to its
+                # config, where core.worktree can name any parent of the repo
+                echo "${wrapperName}: not in the root of a git repo" >&2
+                exit 1
               fi
+              # by descriptors: other sandboxes can write to the parents of
+              # some, and could put a symlink to anywhere in their place
+              for i in "''${ownDirs[@]}"; do
+                mkdir -p "$i"
+                exec {fd}<"$i"
+                [ "$(readlink "/proc/$$/fd/$fd")" = "$i" ] || {
+                  echo "${wrapperName}: $i is a symlink" >&2
+                  exit 1
+                }
+                workspaceDirs+=(--bind-fd "$fd" "$i")
+              done
 
               export TMPDIR="''${TMPDIR:-/tmp}"
               runtimeDir="''${XDG_RUNTIME_DIR:-/run/user/$UID}"
