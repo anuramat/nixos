@@ -153,10 +153,19 @@ let
       status_line_use_colors = true;
       # replaced by the notify hooks, which say it's codex
       notifications = false;
-      keymap.composer = {
-        queue = "alt-enter";
+      animations = false;
+      show_tooltips = false;
+      auto_recap = false; # after 30 minutes away; /recap still works
+      theme = "ansi"; # the terminal's palette, for the syntax highlighting
+      keymap = {
+        # Esc is too easy to hit by accident; Ctrl+C interrupts too
+        chat.interrupt_turn = [ ];
+        composer.queue = "alt-enter";
       };
     };
+    check_for_update_on_startup = false;
+    feedback.enabled = false;
+    analytics.enabled = false;
     model_reasoning_effort = "xhigh";
     plan_mode_reasoning_effort = "xhigh";
     model_reasoning_summary = "detailed";
