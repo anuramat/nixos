@@ -218,6 +218,7 @@ let
     runtimeInputs = with pkgs; [
       config.programs.zellij.package
       coreutils
+      expect
       fleet
       jq
     ];
@@ -380,17 +381,32 @@ let
         mkdir -p "$cwd"
         # the spawned sessions share a tab, `spawned`, stacked; the first one
         # closes the shell that a new one starts with
-        tab=$(z list-panes -j | jq 'first(.[] | select(.tab_name == "spawned").tab_id) // empty')
-        [ -n "$tab" ] || {
-          tab=$(z new-tab --no-focus --name spawned --cwd "$cwd")
-          shell=$(z list-panes -j | jq --argjson tab "$tab" 'first(.[] | select(.tab_id == $tab and (.is_plugin | not))).id')
+        tab_pane() { z list-panes -j | jq 'first(.[] | select(.tab_name == "spawned" and (.is_plugin | not)).id) // empty'; }
+        beside=$(tab_pane)
+        [ -n "$beside" ] || {
+          # zellij creates a tab only while a terminal is attached: if the user
+          # has none, a hidden one is for a moment; expect gives it no input,
+          # which would go to the focused pane
+          attached() { [ "$(z list-clients | wc -l)" -gt 1 ]; }
+          attached || {
+            session=$session TERM=xterm-256color expect -c 'set stty_init "cols 160 rows 45"; set timeout -1
+              spawn zellij attach $env(session); expect eof' </dev/null &>/dev/null 8>&- &
+            hidden=$!
+            for _ in {1..50}; do ! attached || break; sleep 0.2; done
+          }
+          z new-tab --no-focus --name spawned --cwd "$cwd" >/dev/null
+          shell=$(tab_pane)
+          beside=$shell
+          [ -z "''${hidden-}" ] || kill "$hidden"
+          [ -n "$shell" ] || die "zellij didn't create the tab \`spawned\`"
         }
         # like a pane that the user started the agent in: it leaves the
         # user's shell behind, and an empty name lets the frame show the
         # agent's title instead of the command line; a scratch directory that
         # is a symlink, which a sandboxed agent can make, would let the new
-        # session write to its target
-        new=$(z new-pane --tab-id "$tab" --stacked --no-focus --cwd "$cwd" --name "" --close-on-exit -- \
+        # session write to its target; beside a pane, as zellij stacks one in a
+        # tab given by its id only for a terminal that has shown that tab
+        new=$(ZELLIJ_PANE_ID=$beside z new-pane --near-current-pane --stacked --no-focus --cwd "$cwd" --name "" --close-on-exit -- \
           ${lib.getExe pkgs.bash} -c '[ "$(pwd -P)" = "$1" ] || exit; shift; "$@"; exec "$SHELL"' agent-spawn "$cwd" \
           ${config.home.profileDirectory}/bin/"$agent" "''${args[@]}" "$(envelope "$prompt")")
         [ -z "''${shell-}" ] || z close-pane --pane-id "$shell"
