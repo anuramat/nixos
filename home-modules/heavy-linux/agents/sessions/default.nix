@@ -699,8 +699,9 @@ in
       # it runs in, if it's in one
       id = idOf ''"''${AGENT_SESSION_DIR-}"'';
       inherit address spawned;
-      # for claude's SessionStart and Stop, which start it again once it has
-      # exited: a matcher group that wakes an idle session with its messages;
+      # for claude's SessionStart, Stop and StopFailure, which start it again
+      # once it has exited (no hook does after an interrupted turn): a matcher
+      # group that wakes an idle session with its messages;
       # the timeout, which it's killed at, is the longest that a timer
       # takes, 2^31 ms, or 24.8 days: bun fires a longer one at once;
       # rewakeSummary and rewakeMessage, undocumented fields, are what the
