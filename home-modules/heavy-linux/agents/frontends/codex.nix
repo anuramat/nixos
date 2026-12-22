@@ -127,6 +127,7 @@ let
         notify.stop
         titleHook
       ];
+      Interrupt = [ agents.sessions.interrupt ];
       PreToolUse = [
         (notify.ask ".tool_input.questions[0].question" // { matcher = "^request_user_input"; })
       ];
