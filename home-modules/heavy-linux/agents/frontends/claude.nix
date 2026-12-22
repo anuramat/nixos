@@ -341,6 +341,15 @@ in
   '';
   xdg.configFile = {
     "claude/CLAUDE.md".text = agents.instructions.claude;
+    # Esc is too easy to hit by accident; Ctrl+C interrupts too
+    "claude/keybindings.json".text = builtins.toJSON {
+      bindings = [
+        {
+          context = "Chat";
+          bindings.escape = null;
+        }
+      ];
+    };
   }
   // agents.mkSkillLinks "claude";
   home = {
