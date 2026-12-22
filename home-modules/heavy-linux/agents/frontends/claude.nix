@@ -145,14 +145,14 @@ let
       agents.sessions.waiter
       (titleHook // { matcher = "clear|fork"; })
     ];
-    UserPromptSubmit = [ titleHook ];
-    Stop = [
-      notify.stop
+    UserPromptSubmit = [
       agents.sessions.waiter
       titleHook
     ];
-    # instead of Stop, e.g. after an API error
-    StopFailure = [ agents.sessions.waiter ];
+    Stop = [
+      notify.stop
+      titleHook
+    ];
     PreToolUse = [
       (
         notify.ask ''if .tool_name == "ExitPlanMode" then "plan ready" else .tool_input.questions[0].question end''
