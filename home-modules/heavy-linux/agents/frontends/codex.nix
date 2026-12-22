@@ -166,6 +166,8 @@ let
     check_for_update_on_startup = false;
     feedback.enabled = false;
     analytics.enabled = false;
+    # astra's default is 272k, and it compacts at 90% of that
+    model_context_window = 500000;
     model_reasoning_effort = "xhigh";
     plan_mode_reasoning_effort = "xhigh";
     model_reasoning_summary = "detailed";
@@ -186,6 +188,10 @@ let
     features = {
       prevent_idle_sleep = false;
       apps = false; # chatgpt apps
+      omit_skill_descriptions = false;
+      # instead of a ban on subagents that the user didn't ask for; this leaves
+      # them to codex's judgment, as claude's are to claude's
+      multi_agent_v2.multi_agent_mode_hint_text = "You MAY spawn subagents whenever you judge that delegation or parallel work helps, without being asked to, and set their `model` to what the subtask needs.";
       shell_snapshot = true; # persist shell
       memories = true;
       daemon_auto_start = false; # multiple instances share a single backend; NOTE causes problems because the sandbox wrapper is configured for a specific project
@@ -196,6 +202,9 @@ let
       wake_on_agent_messages = false;
       tui_multi_backend = false;
     };
+
+    # openai's, e.g. pets and sites
+    plugins._default.enabled = false;
 
     desktop = {
       conversationDetailMode = "STEPS_PROSE";
@@ -262,10 +271,5 @@ in
       };
     }
     // agents.mkSkillLinks "codex";
-    # spawn_agent's description forbids subagents unless AGENTS.md asks for
-    # them; this leaves them to codex's judgment, as claude's are to claude's
-    agents.instructions.Environment.codex = ''
-      - You MAY spawn subagents whenever you judge that delegation or parallel work helps, without being asked to, and set their `model` to what the subtask needs.
-    '';
   };
 }
