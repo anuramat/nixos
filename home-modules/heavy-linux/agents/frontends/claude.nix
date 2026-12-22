@@ -364,7 +364,6 @@ in
             {
               agentDir = "claude";
               package = claude;
-              extraRwDirs = [ config.home.sessionVariables.CODEX_HOME ];
               # claude's registry of the running sessions is keyed by pid,
               # and every sandbox is a pid namespace of its own, where
               # claude is pid 2
