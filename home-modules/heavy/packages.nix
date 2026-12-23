@@ -80,4 +80,14 @@
     figlet # fancy banners
     fortune # random quotes
   ];
+
+  navi.cheats.video = ''
+    # compress a video; a higher crf is smaller and worse
+    ffmpeg -i "<video>" -c:v libx264 -crf 23 -preset slow -c:a aac -b:a 128k "<out>.mp4"
+
+    # compress a video to a target size, in two passes; kbps = MB * 8000 / seconds - 128 of the audio
+    ffmpeg -y -i "<video>" -c:v libx264 -b:v <kbps>k -pass 1 -an -f null /dev/null && ffmpeg -i "<video>" -c:v libx264 -b:v <kbps>k -pass 2 -c:a aac -b:a 128k "<out>.mp4"; rm -f ffmpeg2pass-0.log*
+
+    $ video: find . -maxdepth 3 -type f -regextype posix-extended -iregex '.*\.(mp4|mkv|mov|webm|avi|m4v|mts)' -printf '%P\n'
+  '';
 }
