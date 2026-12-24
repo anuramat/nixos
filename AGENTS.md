@@ -63,6 +63,48 @@ Useful repo commands:
 The repo uses the experimental Nix pipe operator (`|>`); raw parse/eval
 commands may need the `pipe-operators` experimental feature.
 
+## Deploying
+
+The user deploys the changes, not you. Once you're done with one, your final
+message MUST say how to deploy it, or that there's nothing to deploy (e.g. only
+docs changed):
+
+- Hosts: which ones need a switch (`just switch`, `just push HOST`), and in
+  which order, if it matters, e.g. when both ends of a protocol change.
+- Restarts: what keeps running the old version after the switch, and has to be
+  restarted by hand, typically zellij, the agents' sessions, or the whole host.
+- Breakage: what the switch, or a restart above, interrupts or breaks. What
+  matters most is the agents' long-running sessions and jobs: if they're
+  affected, say it first, and how to avoid it, e.g. what to wait for. If you
+  can change the code so that they survive the switch, do that instead.
+- Migration: the steps to take by hand before or after the switch, as commands,
+  e.g. for state in an old format or place.
+
+Leave out the points with nothing to say, except breakage: say that running
+sessions are safe only if you've checked it. What to check:
+
+- A host's toplevel differs with every commit, as its registry holds the flake
+  itself: `nix run nixpkgs#nix-diff -- OLD.drv NEW.drv` shows what else does.
+  `ssh HOST nixos-version --configuration-revision` prints the commit that HOST
+  runs; a switch also brings everything that landed since.
+- A running session keeps its agent, wrapper and sandbox (binds, environment)
+  until it's restarted, but the commands on its `PATH` and the files in
+  `~/.config` change under it at once: a new command that needs a new bind or
+  relay fails there.
+- Home Manager restarts the active user units that changed. For a relay's
+  service, that kills the calls in progress, e.g. a `hostrun` command or a
+  waiting `agent-lock`; for its socket, it cuts the relay off from every running
+  sandbox, as they bind the old socket file.
+- The zellij server runs the old version until it's restarted, which kills
+  every session in it; the agents' have to be resumed then. Until then, the new
+  client, which `agent-lock`, `agent-sessions` and `agent-spawn` use, has to
+  work with the old server: it doesn't even find it if
+  `CLIENT_SERVER_CONTRACT_VERSION` (`zellij-utils/src/consts.rs`) changed.
+- The agents' jobs (`job run`) are units of the `agent` user, which outlive a
+  switch, but not a reboot, e.g. for a new kernel.
+- The fleet's hub, on anuramat-root, and each host's daemon are updated by
+  their own host's switch, so in between, the old one talks to the new one.
+
 ## Flake Shape
 
 `flake.nix` holds literal inputs and imports `./outputs.nix` (a flake-parts
