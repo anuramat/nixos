@@ -151,7 +151,6 @@ in
       agentDir ? null, # name of subdir in xdg dirs
       env ? { },
       tokens ? (_: { }),
-      blindArgs ? [ ], # added in a blind sandbox
       blindRwDirs ? [ ], # shown in a blind sandbox despite hiddenPaths; bash words, which can use $cwd
     }:
     let
@@ -242,7 +241,6 @@ in
                   fi
                 done
                 ownDirs+=(${toString blindRwDirs})
-                set -- ${escapeShellArgs blindArgs} "$@"
               elif [ ! -d .git ]; then
                 # git isn't asked where the root is: the agents can write to its
                 # config, where core.worktree can name any parent of the repo

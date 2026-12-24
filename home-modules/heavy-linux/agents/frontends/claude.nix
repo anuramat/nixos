@@ -203,6 +203,10 @@ let
         esac
         shift 2
       done
+      # the index of the repo's memories, see ../memory.nix, read just once,
+      # so even after /clear it's the one from the launch; not from a
+      # SessionStart hook, whose output claude cuts at 10000 characters
+      [ ! -f memory/MEMORY.md ] || flags+=(--append-system-prompt-file memory/MEMORY.md)
       # /model and /effort save their picks to settings.json; the flags
       # outrank it, so every new session starts from these
       exec ${lib.getExe pkgs.claude-code} --dangerously-skip-permissions \
@@ -290,6 +294,7 @@ let
     disableClaudeAiConnectors = true;
     includeGitInstructions = false; # they contradict ours
     fileCheckpointingEnabled = false;
+    autoMemoryEnabled = false; # see ../memory.nix
     cleanupPeriodDays = 3650; # of the transcripts; 30 by default
     # keyed by the name of a skill, not by its alias: /ship is `ship-local`;
     # a key turns off a skill of our own with that name too, hence `ui-design`

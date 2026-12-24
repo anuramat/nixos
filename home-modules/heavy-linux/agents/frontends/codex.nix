@@ -117,10 +117,24 @@ let
     }
   ];
 
+  # adds the index of the repo's memories, see ../memory.nix, to the context;
+  # a resumed or forked session has it already
+  memoryHook = {
+    matcher = "startup|clear|compact";
+    hooks = [
+      {
+        command = ''[ ! -f memory/MEMORY.md ] || ${lib.getExe pkgs.jq} -Rs '{hookSpecificOutput: {hookEventName: "SessionStart", additionalContext: .}}' memory/MEMORY.md'';
+        type = "command";
+        additionalContextLimit = 0; # none; 2500 tokens by default
+      }
+    ];
+  };
+
   # merged into config.toml, which keeps what codex writes there, e.g. the
   # notices it has shown
   codexCfg = {
     hooks = agents.sessions.withHooks {
+      SessionStart = [ memoryHook ];
       UserPromptSubmit = [ titleHook ];
       # also runs before the plan mode prompt
       Stop = [
@@ -194,7 +208,7 @@ let
       # them to codex's judgment, as claude's are to claude's
       multi_agent_v2.multi_agent_mode_hint_text = "You MAY spawn subagents whenever you judge that delegation or parallel work helps, without being asked to, and set their `model` to what the subtask needs.";
       shell_snapshot = true; # persist shell
-      memories = true;
+      memories = false; # see ../memory.nix
       daemon_auto_start = false; # multiple instances share a single backend; NOTE causes problems because the sandbox wrapper is configured for a specific project
       # messaging between sessions, and a view of them (/agents) like claude's
       # agent view, which ../sessions does instead; subagents stay
@@ -245,8 +259,6 @@ let
     extraRwDirs = [
       codexHome
     ];
-    # codex adds a summary of its memories, of all projects, to every session
-    blindArgs = [ "--disable=memories" ];
   };
 in
 {

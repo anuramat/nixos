@@ -187,6 +187,11 @@ only meaningful on top of `base`.
 - The sandbox wrappers start only in the root of a git repo (not of a linked
   worktree, whose git directory is elsewhere) or in a scratch directory, and
   bind just that read-write.
+- Agents keep their memories in the repo that they work in, in `memory/`
+  (`agents/memory.nix`), not in their own stores, which are off. The index,
+  `memory/MEMORY.md`, reaches every session: the claude wrapper adds it to the
+  system prompt, as claude cuts a hook's output at 10000 characters, and codex
+  gets it from a `SessionStart` hook.
 - A session started under `lib.agents.scratchDir`
   (`~/.local/state/agent-scratch/TOPIC`, e.g. by `agent-spawn --scratch=TOPIC`)
   is blind: the sandbox wrapper masks `agents.sandbox.hiddenPaths`, which the

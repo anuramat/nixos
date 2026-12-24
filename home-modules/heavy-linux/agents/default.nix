@@ -8,6 +8,7 @@
     ./hostrun
     ./instructions.nix
     ./jobs.nix
+    ./memory.nix
     ./notify
     ./relay
     ./sandbox.nix
