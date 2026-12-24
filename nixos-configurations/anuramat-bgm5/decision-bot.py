@@ -1,5 +1,7 @@
 # Telegram bot that classifies every message with the decision model and, when
-# it's confident, replies with a random canned reply for the category.
+# it's confident, replies with a random canned reply for the category. To a message
+# with the word "prolly", it also replies with the probability of the statement,
+# unless it isn't clear what the statement is, or there's much besides it.
 # usage: decision-bot URL, with the bot token in $CREDENTIALS_DIRECTORY/token
 # and the config in $CREDENTIALS_DIRECTORY/config: JSON of the form
 # {"chat": ID, "categories": {NAME: [DESCRIPTION, [REPLY, ...], [USERNAME, ...]], ...}},
@@ -12,6 +14,7 @@ import io
 import json
 import os
 import random
+import re
 import sys
 import time
 from collections import defaultdict, deque
@@ -26,6 +29,32 @@ HISTORY = 10  # earlier messages per chat given as context
 # photos are shrunk to fit a square of this many px: the latest message's, and the rest
 IMAGE_SIZE = 1024
 CONTEXT_IMAGE_SIZE = 256
+PROLLY_THRESHOLD = 0.7  # of the probabilities that the statement is clear and alone
+PROLLY_ABOUT = 'The latest message says "prolly" (probably) about a statement: its own, or, if it has none, the one in the message it replies to, or else in the last of the earlier messages. '
+PROLLY = {
+    "clear": {
+        "type": "noul",
+        "instructions": PROLLY_ABOUT
+        + "Is there exactly one such statement, that is obvious, specific, and either true or false?",
+        "criteria": {
+            "true": "one obvious statement, and little else",
+            "false": "no statement, e.g. a greeting or an open question; not enough context to tell what it is about; or many statements or topics",
+        },
+    },
+    "alone": {
+        "type": "noul",
+        "instructions": PROLLY_ABOUT
+        + "Does the message with that statement consist of just that statement?",
+        "criteria": {
+            "true": "just the statement, maybe with a few filler words or an explanation of it",
+            "false": "it also has other statements, questions, topics or list items",
+        },
+    },
+    "correct": {
+        "type": "noul",
+        "instructions": PROLLY_ABOUT + "Is that statement true?",
+    },
+}
 
 url = sys.argv[1]
 credentials = os.environ["CREDENTIALS_DIRECTORY"]
@@ -63,23 +92,12 @@ async def photo_uri(msg, size):
     return "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode()
 
 
-async def classify(state, media, criteria):
+async def ask(state, media, questions):
     r = await http.post(
-        url,
-        json={
-            "state": state,
-            "media": media,
-            "questions": {
-                "category": {
-                    "type": "choice",
-                    "instructions": "Which category does the latest message belong to?",
-                    "criteria": criteria,
-                }
-            },
-        },
+        url, json={"state": state, "media": media, "questions": questions}
     )
     r.raise_for_status()
-    return r.json()["answers"]["category"]
+    return r.json()["answers"]
 
 
 async def on_message(update, _context):
@@ -105,7 +123,21 @@ async def on_message(update, _context):
         for k, (d, _, users) in categories.items()
         if not users or msg.from_user.username in users
     }
-    a = await classify(state, media, criteria)
+    questions = {
+        "category": {
+            "type": "choice",
+            "instructions": "Which category does the latest message belong to?",
+            "criteria": criteria,
+        }
+    }
+    if re.search(r"\bprolly\b", msg.text or msg.caption or "", re.IGNORECASE):
+        questions |= PROLLY
+    answers = await ask(state, media, questions)
+    if "correct" in answers:
+        clear, alone, correct = (answers[k]["noul"] for k in PROLLY)
+        if min(clear, alone) >= PROLLY_THRESHOLD:
+            await msg.reply_text(f"{correct:.0%}")
+    a = answers["category"]
     # stderr, since stdout is buffered under systemd
     print(
         msg.chat_id,
