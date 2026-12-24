@@ -233,6 +233,7 @@ in
         '';
         claude = ''
           - Commands that wait for something outside your control, e.g. `hostrun` or `job wait`, can take minutes to hours: run them with Bash `run_in_background`, to be notified when they end. You MUST NOT poll with foreground `sleep`.
+          - Agents interrupted by an API error or a usage limit resume differently, depending on what started them. One started with `Agent` keeps its conversation: `SendMessage` to its ID continues it, even after your session was restarted and resumed. One started by a workflow doesn't: `resumeFromRunId`, which works only within the same session, returns the saved results of the completed agents, and starts the failed and interrupted ones over from their prompts; what those did before is only in their transcripts (`agent-ID.jsonl` in the run's transcript directory). A workflow waits out a usage limit only if it resets within 24 hours, and at most twice; otherwise the agents that hit it fail.
         '';
       };
       Sandbox = {
