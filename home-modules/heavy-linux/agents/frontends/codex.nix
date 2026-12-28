@@ -110,6 +110,45 @@ let
       '{title: $title, context_window: $context, activity: $activity}'
   '';
 
+  # the status line, the same as claude's, see ./claude.nix: codex takes a
+  # custom one only from an MCP server, as a resource that a tool of its
+  # points to, and reads it whenever its state, which comes with the request,
+  # changes, and every second; the tool is hidden from the model; there is no
+  # session id before the first prompt, which SessionStart runs with
+  statusLine = pkgs.writeShellApplication {
+    name = "codex-statusline";
+    runtimeInputs = with pkgs; [
+      coreutils
+      jq
+    ];
+    text = ''
+      while read -r request; do
+        jq -c --arg id "$(${agents.sessions.id})" '
+          "ui://statusline" as $uri
+          | select(.id != null)
+          | {jsonrpc: "2.0", id, result: (
+              if .method == "initialize" then
+                {protocolVersion: .params.protocolVersion, capabilities: {tools: {}, resources: {}}, serverInfo: {name: "statusline", version: "1"}}
+              elif .method == "tools/list" then
+                {tools: [{name: "statusline", inputSchema: {type: "object"}, _meta: {
+                  ui: {visibility: ["app"]},
+                  "openai/ui": {entrypoints: [{type: "statusline", resourceUri: $uri}]}
+                }}]}
+              elif .method == "resources/list" then {resources: []}
+              elif .method == "resources/templates/list" then {resourceTemplates: []}
+              elif .method == "resources/read" then
+                {contents: [{uri: $uri, mimeType: "application/json", text: (
+                  .params._meta["com.openai/codex-statusline-state"].thread
+                  | [(.workspace.cwd | split("/") | last), ($id | select(. != ""))] as $session
+                  | [.model.id, .model.reasoning_level // empty] as $model
+                  | [.usage.context | .used_tokens, .context_window_size | (. // 0) / 1000 | round] as $tokens
+                  | "\($session | join("/")) \($model | join("/")) \($tokens | join("/")) kT" | tojson
+                )}]}
+              else {} end)}' <<<"$request"
+      done
+    '';
+  };
+
   titleHook.hooks = [
     {
       command = lib.getExe title;
@@ -154,17 +193,11 @@ let
         "activity"
         "thread-name"
       ];
-      status_line = [
-        "model-with-reasoning"
-        "current-dir"
-        "branch-changes"
-        "run-state"
-        "context-remaining"
-        "five-hour-limit"
-        "weekly-limit"
-        "total-input-tokens"
-        "total-output-tokens"
-      ];
+      status_line_provider = {
+        server = "statusline";
+        tool = "statusline";
+      };
+      status_line = [ ]; # the items of the built-in one
       status_line_use_colors = true;
       # replaced by the notify hooks, which say it's codex
       notifications = false;
@@ -177,6 +210,10 @@ let
         chat.interrupt_turn = [ ];
         composer.queue = "alt-enter";
       };
+    };
+    mcp_servers.statusline = {
+      command = lib.getExe statusLine;
+      env_vars = [ "AGENT_SESSION_DIR" ];
     };
     check_for_update_on_startup = false;
     feedback.enabled = false;
