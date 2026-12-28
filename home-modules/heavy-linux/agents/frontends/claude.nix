@@ -1,6 +1,7 @@
 {
   lib,
   config,
+  inputs,
   pkgs,
   ...
 }:
@@ -417,7 +418,7 @@ in
       # with its subdirectories; a new one would ask first, and a spawned
       # session has nobody to answer
       claudeTrust = lib.hm.dag.entryAfter [ "claudeState" ] ''
-        ${lib.getExe pkgs.jq} '.projects."${agents.scratchDir}".hasTrustDialogAccepted = true' "${cfgDir}/.claude.json" |
+        ${lib.getExe pkgs.jq} '.projects."${inputs.self.consts.agent.scratchDir}".hasTrustDialogAccepted = true' "${cfgDir}/.claude.json" |
           run ${lib.getExe' pkgs.moreutils "sponge"} "${cfgDir}/.claude.json"
       '';
     };

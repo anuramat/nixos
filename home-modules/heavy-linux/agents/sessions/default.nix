@@ -64,6 +64,7 @@
 # the end of the next turn, and gets it with the next prompt instead
 {
   config,
+  inputs,
   lib,
   pkgs,
   ...
@@ -193,7 +194,7 @@ let
     '';
   };
 
-  inherit (config.lib.agents) scratchDir;
+  inherit (inputs.self.consts.agent) scratchDir;
 
   # jq: a session's fields for `agent-sessions`
   listed = "{id, agent: .name, cwd} + (.status | if . then {state: (.state | ascii_downcase), reported_ago_s: (now - .updated_ms / 1000 | floor)} else {} end)";
@@ -786,6 +787,12 @@ in
         in the repo's working tree that aren't yours. A branch that you
         don't land MUST be named in your final message.
 
+        A one-off script for the user to run is the exception: you put it
+        in the root of the repo itself, not of your worktree, where the
+        user sees it, as a new untracked file, without the lock. You name
+        it in your final message, never commit it, and delete it once it
+        has served its purpose.
+
         The sessions started in the same directory share a lock on
         it: `agent-lock` waits until no other session holds it -- if it
         times out, or `agent-land` does, you run it again -- and then the
@@ -807,7 +814,7 @@ in
         - `echo 'prompt' | agent-spawn [--model=MODEL] [--effort=EFFORT] AGENT` starts a session of AGENT (`claude` or `codex`; codex's models are listed in `$CODEX_HOME/models_cache.json`) in a new pane of the `spawned` tab of your zellij session, in the directory yours was started in, with the prompt as its first, in the envelope of an `agent-send` message, and prints its address once it has started; it refuses once 10 sessions were started in that directory. Without `--model` and `--effort`, it takes the user's defaults, which are expensive: pick what the task needs. The new session is like one the user started: it outlives yours. Start one only when you're explicitly asked to, or when you need a model that your subagents can't use. It knows nothing of your conversation: point it at the files instead of pasting them, ask it to reply to your address, and, for a review, give it the code without your conclusion. Once you no longer need it, ask it to close itself if it has nothing left to do.
         - Codex sessions use up the limits of the user's plan: one that answers a page of questions, with small checks, takes about 4% of the 5-hour limit at effort `high`, and 10% at `xhigh` (`gpt-6.3-astra`, 2026-12-24). Before you start any, you SHOULD read the current usage, and tell the user the share that you expect: `grep -o '"rate_limits":{.*' "$(ls -t "$CODEX_HOME"/sessions/*/*/*/*.jsonl | head -1)" | tail -1` prints it, `primary` being the 5-hour limit, and `secondary` the weekly one.
         - `echo 'prompt' | agent-spawn [--model=MODEL] [--effort=EFFORT] --resume=ID` resumes the conversation of a session started in your directory that isn't running, e.g. one that closed itself, in the same way, with its address unchanged; pass `--model` and `--effort` again, as a resumed session takes the defaults.
-        - `agent-spawn --scratch=TOPIC ...`, TOPIC being a short kebab-case name, starts the session in `${scratchDir}/TOPIC` instead, where it's blind: for ideas or an opinion that don't repeat the existing ones, it can't read the repos, the user's notes, or the memories of other sessions, nor use ssh. The directory persists, and you can read and write it: before you start the session, copy there the files that it needs, and only those. Your prompt is the other way for existing ideas to get in: give it the problem and the constraints, without the ideas that you or the project already have, or what you think of them; if you want those discussed, send them once it has replied with its own. To resume such a session, pass the same `--scratch` with `--resume`.
+        - `agent-spawn --scratch=TOPIC ...`, TOPIC being a short kebab-case name, starts the session in `${scratchDir}/TOPIC` instead, where it's blind: for ideas or an opinion that don't repeat the existing ones, it can't read the repos, the user's notes, or the memories of other sessions, nor use ssh. You can read and write the directory: before you start the session, copy there the files that it needs, and only those. Your prompt is the other way for existing ideas to get in: give it the problem and the constraints, without the ideas that you or the project already have, or what you think of them; if you want those discussed, send them once it has replied with its own. To resume such a session, pass the same `--scratch` with `--resume`.
         - Session ids are prefixes of longer hashes, as in git: one that has become ambiguous fails with the candidates, each with a longer prefix to use instead.
         - `agent-exit` ends your session and closes its pane, if it's in the `spawned` tab. Close yourself when another session asks you to, unless the user has prompted you directly (a prompt without the `<agent-message>` envelope), or another session is waiting for something from you. Before you do, send what the session that asked needs to know with `agent-send`, e.g. a branch you didn't land: your last message closes with the pane. It fails if messages have come for you: read them first.
       '';

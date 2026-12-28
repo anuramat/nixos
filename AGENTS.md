@@ -234,8 +234,12 @@ only meaningful on top of `base`.
   `memory/MEMORY.md`, reaches every session: the claude wrapper adds it to the
   system prompt, as claude cuts a hook's output at 10000 characters, and codex
   gets it from a `SessionStart` hook.
-- A session started under `lib.agents.scratchDir`
-  (`~/.local/state/agent-scratch/TOPIC`, e.g. by `agent-spawn --scratch=TOPIC`)
+- The agents' files outside the repos are all in `consts.agent.sharedDir`
+  (`/home/agent/shared`): `jobs` and `data`, which the sandboxes write to only
+  over ssh, as `agent`, and `scratch`, which they write to directly, as the
+  user.
+- A session started under `consts.agent.scratchDir`
+  (`/home/agent/shared/scratch/TOPIC`, e.g. by `agent-spawn --scratch=TOPIC`)
   is blind: the sandbox wrapper masks `agents.sandbox.hiddenPaths`, which the
   modules add the paths to that hold existing ideas (repos, notes, memories,
   transcripts). Codex's transcripts stay readable, as `codex queue` and the

@@ -9,8 +9,8 @@
 }:
 let
   inherit (lib) mkOption types;
-  inherit (inputs.self.consts.agent) sharedDir;
-  inherit (config.lib.agents) userSharedDir scratchDir;
+  inherit (inputs.self.consts.agent) sharedDir scratchDir;
+  inherit (config.lib.agents) userSharedDir;
   # unknown under standalone Home Manager
   currentHost = lib.optionalString (osConfig != null) (
     let
@@ -262,6 +262,19 @@ in
           The user gives you ad-hoc read-only access to files by putting
           them in `${userSharedDir}`; if the user mentions a shared file
           without a path, look there, not in `${sharedDir}`.
+
+          What doesn't belong in a repo, but has to outlive your session or
+          reach another agent, goes in `${scratchDir}/TOPIC`, TOPIC
+          being a short kebab-case name: e.g. downloads that several agents
+          share, or the brief of a subagent that must not see the project's
+          instructions and memories, which come with any file that it reads
+          in a repo. It persists, every session on this host that isn't blind
+          (see below) can write to it, and jobs can read it. You MUST NOT keep
+          memories there, or results worth keeping, which you commit, or the
+          datasets and caches of jobs, which go in `${sharedDir}/data`. You
+          leave the topics of other sessions alone, and remove yours once
+          nobody needs it; one that you leave MUST be named in your final
+          message.
 
           If your working directory is in `${scratchDir}`,
           your session is blind: the repos, `/etc/nixos`, the user's notes and

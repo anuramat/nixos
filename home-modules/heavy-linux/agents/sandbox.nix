@@ -70,7 +70,7 @@ in
       type = lib.types.listOf lib.types.str;
       description = ''
         paths that are empty in a blind sandbox, the one of a session started
-        under `lib.agents.scratchDir`, which is for ideas independent of the
+        under `consts.agent.scratchDir`, which is for ideas independent of the
         ones that the projects, the notes and the other sessions already have
       '';
     };
@@ -89,16 +89,15 @@ in
       "${config.xdg.cacheHome}/nix"
       # MIOpen (ROCm) keeps its tuning databases and their lock files here
       "${config.xdg.configHome}/miopen"
-      config.lib.agents.scratchDir
+      inputs.self.consts.agent.scratchDir
     ];
     hiddenPaths = [
       config.home.sessionVariables.GHQ_ROOT
       "/etc/nixos"
       "${config.home.homeDirectory}/notes"
       config.lib.agents.userSharedDir
-      # the other topics
-      config.lib.agents.scratchDir
-      # jobs keep copies of the repos, here and on the hosts that the key is for
+      # the other topics, and jobs, which keep copies of the repos, here and on
+      # the hosts that the key is for
       inputs.self.consts.agent.sharedDir
       config.lib.secrets.agent.path
     ];
@@ -231,7 +230,7 @@ in
               workspaceDirs=()
               cwd=$(pwd -P)
               ownDirs=("$cwd")
-              if [[ $cwd == ${config.lib.agents.scratchDir}/* ]]; then
+              if [[ $cwd == ${inputs.self.consts.agent.scratchDir}/* ]]; then
                 # blind, see hiddenPaths
                 for i in ${escapeShellArgs config.agents.sandbox.hiddenPaths}; do
                   if [ -d "$i" ]; then

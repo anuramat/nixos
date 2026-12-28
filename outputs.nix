@@ -139,6 +139,10 @@ flake-parts.lib.mkFlake { inherit inputs; } {
       agent = rec {
         username = "agent";
         sharedDir = "/home/${username}/shared";
+        # a directory per topic, for what the sandboxed agents on a host keep
+        # outside the repos, and for the sessions of `agent-spawn --scratch`,
+        # which are blind, see home-modules/heavy-linux/agents/sandbox.nix
+        scratchDir = "${sharedDir}/scratch";
         # of secrets/agent.age, the key that the sandboxes have
         publicKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINEDuJzoF9hhYfPWeV8wA0QEiFzvtdtqLwFa6gRCh5Vt";
       };

@@ -67,8 +67,9 @@ in
 
       `${username}` can't read the user's home, so you MUST stage everything the
       job needs in D first. The sandbox can read `${sharedDir}` but
-      not write it: write to D only through ssh, using `HOST:` paths even
-      for this host (`$HOSTNAME`). Example, from the root of a flake repo:
+      not write it, except for `scratch`: write to D only through ssh, using
+      `HOST:` paths even for this host (`$HOSTNAME`). Example, from the root
+      of a flake repo:
 
       ```sh
       H=$HOSTNAME # or another host from the list above
