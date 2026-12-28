@@ -14,8 +14,6 @@ zellij or tmux, but nested ones work:
   colours). Unset `TMUX` and `ZELLIJ*` in the app's environment
   first: the user's `FZF_DEFAULT_OPTS` and some plugins change
   behaviour inside them.
-- Never `pkill -f` a pattern that your own shell's command line
-  contains: it kills the shell.
 
 Notes per app, in `apps/` in this skill's directory, read the one
 you need:

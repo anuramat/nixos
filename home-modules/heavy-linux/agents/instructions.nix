@@ -233,6 +233,7 @@ in
 
           - If you need tools that are not available on the system, you SHOULD use `nix run nixpkgs#package_name -- arg1 ...`.
           - Don't run `find` and similar commands on paths like `/` or `/nix/store` -- those are huge.
+          - `pkill -f` and `pgrep -f` also match your own shell, if the pattern occurs anywhere in its command, and `pkill` then kills it (exit 144): look the PIDs up, and `kill` them in a separate call.
           - nixpkgs search: `nh search $PACKAGE_NAME`; prefer this over `nix search`, which is slower
           - What a tool that the user runs supports depends on the installed build: check that one (`readlink -f "$(command -v darktable)"`), not `nixpkgs#darktable`, which can be older, as `nixpkgs` is the stable release here, and many of the user's apps come from `nixpkgs-unstable`.
           - The hosts' GPUs and CPUs are shared with other sessions' long-running jobs (`${sharedDir}/jobs`): you MUST NOT start a GPU or CPU-heavy run that the user hasn't asked for -- a question ("would it be worth it?") is not a request -- and before one, you SHOULD check that nothing else is running (e.g. `/sys/class/drm/card*/device/gpu_busy_percent`).

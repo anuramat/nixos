@@ -25,6 +25,10 @@ in
       Its home directory persists across sessions. Anything you start over
       ssh is killed when the ssh command returns.
 
+      You MUST NOT run jobs on `anuramat-f12`, nor offer it to subagents: it's
+      a weak laptop that the user works on. Its jobs directory is read-only
+      on purpose. Long CPU-only work goes to `anuramat-bgm5`.
+
       Anything that should outlive your session, or runs longer than ~10
       minutes, MUST be run as a job:
 
