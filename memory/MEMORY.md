@@ -1,0 +1,1 @@
+- [Testing navi cheats](navi-cheat-testing.md) -- stub `sudo`, `dd` and the like, and never send a blind Enter or run navi's output unseen: it has run `sudo dd` and copied `/`
