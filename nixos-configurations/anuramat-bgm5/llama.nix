@@ -136,7 +136,6 @@ let
       baselabs "elephant-1" "b3f8a93462fb1051a9de031e94a7ff380e254072"
         "sha256-8mMkWJ0Vky4nQtuxPbx8Vhhlzk+AmQrzt9/wXv5Nras=";
   };
-  llmEnable = true;
   llm = llms.qwen27;
   decision = decisionModels.elephant;
 
@@ -180,11 +179,16 @@ let
 in
 {
   systemd.services = {
-    llama-llm = lib.mkIf llmEnable (llamaServer {
-      model = llm;
-      host = "0.0.0.0";
-      inherit port;
-    });
+    # started by hand, as nothing uses it
+    llama-llm =
+      llamaServer {
+        model = llm;
+        host = "0.0.0.0";
+        inherit port;
+      }
+      // {
+        wantedBy = [ ];
+      };
     llama-decision = llamaServer decisionServer // {
       # bindsTo stops the front end with llama-server; this starts it again once llama-server
       # is back, e.g. restarted on failure
@@ -208,9 +212,9 @@ in
   };
 
   networking.firewall.interfaces.tailscale0.allowedTCPPorts = [
+    port
     decisionPort
-  ]
-  ++ lib.optional llmEnable port;
+  ];
 
   environment = {
     sessionVariables.LLAMA_CACHE = modelDir;
