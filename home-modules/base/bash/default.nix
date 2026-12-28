@@ -7,6 +7,11 @@
 let
   inherit (lib) attrValues escapeShellArgs;
   inherit (inputs.self.consts) excludeShellChecks;
+
+  # starship's git_status shows its `*` if any of the states isn't empty, so
+  # they're all set to this: an SGR reset, which is invisible everywhere;
+  # claude's status line shows a zero-width space as <U+200B>
+  dirty = builtins.fromJSON ''"\u001b\\[m"'';
 in
 {
   imports = [
@@ -131,12 +136,12 @@ in
         git_status = {
           format = "[[(*$conflicted$untracked$modified$staged$renamed$deleted)](218) ($ahead_behind$stashed)]($style)";
           style = "cyan";
-          conflicted = "​";
-          untracked = "​";
-          modified = "​";
-          staged = "​";
-          renamed = "​";
-          deleted = "​";
+          conflicted = dirty;
+          untracked = dirty;
+          modified = dirty;
+          staged = dirty;
+          renamed = dirty;
+          deleted = dirty;
           stashed = "≡";
         };
 
