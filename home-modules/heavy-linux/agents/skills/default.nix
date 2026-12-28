@@ -133,6 +133,10 @@ in
         files.apps = ./sandbox-gui-testing;
         text = builtins.readFile ./sandbox-gui-testing.md;
       };
+      rocm = {
+        description = "what fails or silently returns wrong numbers on the AMD GPU of anuramat-bgm5 (ROCm, PyTorch, MIOpen), and the workarounds; read before running or writing anything that uses it";
+        text = builtins.readFile ./rocm.md;
+      };
       nix = {
         description = "reporting the progress of a long nix build; read before one that takes more than a few minutes";
         text = builtins.readFile ./nix.md;

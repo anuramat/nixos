@@ -79,6 +79,7 @@ in
 
       - If the flake reads other repo files (e.g. `src = ./.`), copy those to `D/flake` too.
       - Big data (datasets, caches) SHOULD live in `${sharedDir}/data/PROJECT` on the host, symlinked into D: `ssh $H ln -s ${sharedDir}/data/PROJECT/cache $D/src/cache`.
+      - Memory: `${inputs.self.consts.llama.host}` has about 50 of its 124 GB free, as `llama-server` holds about 60 GB for the GPU, which no process's RSS shows. Before a job that may need more than a few GB, check `free -g` on the host, and watch one that keeps growing: stop it before the host swaps.
       - Results: read D directly on this host; on another host, use `ssh $H tail $D/../log` or `rsync -rlpt "$H:$D/src/out/" out/`.
       - Record `HOST:NAME` wherever the run is documented, so a later session can re-attach with `job wait`.
     '';

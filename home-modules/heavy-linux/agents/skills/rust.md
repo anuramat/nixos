@@ -35,6 +35,10 @@ equivalents:
   entire struct at once, instead of checking field by field
 - test-only files MUST start with an inner `#![cfg(test)]`; the `mod`
   declaration in the parent stays unconditional
+- to replace a dependency in tests, you SHOULD put it behind a trait, with
+  the production implementation next to the code and the test one in `mod
+  tests`, instead of a test-only enum variant or an `Option` that switches
+  modes; use a boxed `dyn` if a generic would spread to the callers
 - a normal file MUST contain at most one `#[cfg(test)]` item: a `mod tests`
   block at the end of the file
   - exception: test-only enum variants and their match arms are gated in place
