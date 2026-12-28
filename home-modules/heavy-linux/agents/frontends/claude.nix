@@ -47,12 +47,9 @@ let
             rm -f "$dir/title"
           fi
 
-          starship module directory
-          starship module git_branch
-          starship module git_state
-          starship module git_status
-          # tokens in the context window, out of its size
-          echo "$input" | jq -r '" \([(.model.id | ltrimstr("claude-")), .effort.level // empty] | join("/")) \(.context_window | "\(.total_input_tokens / 1000 | round)/\(.context_window_size / 1000 | round) kT")"'
+          # PROJECT/ID, the session's, see ../sessions; tokens in the context
+          # window, out of its size
+          echo "$input" | jq -r --arg id "$(${agents.sessions.id})" '"\(.workspace.project_dir | split("/") | last)/\($id) \([(.model.id | ltrimstr("claude-")), .effort.level // empty] | join("/")) \(.context_window | "\(.total_input_tokens / 1000 | round)/\(.context_window_size / 1000 | round) kT")"'
         '';
       in
       pkgs.writeShellScript "statusline.sh" script;
