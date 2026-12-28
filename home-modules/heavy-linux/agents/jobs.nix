@@ -22,8 +22,12 @@ in
 
       ${hosts}
 
-      Its home directory persists across sessions. Anything you start over
-      ssh is killed when the ssh command returns.
+      What you leave there goes in `${sharedDir}`, where `jobs/NAME`
+      belongs to one job, `data/PROJECT` is what the jobs of a project share,
+      e.g. datasets, caches and checkpoints, and `scratch/TOPIC` is what
+      sessions share. You MUST NOT put anything else there, or in the home
+      directory itself. Anything you start over ssh is killed when the ssh
+      command returns.
 
       You MUST NOT run jobs on `anuramat-f12`, nor offer it to subagents: it's
       a weak laptop that the user works on. Its jobs directory is read-only

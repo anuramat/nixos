@@ -7,7 +7,7 @@
   ...
 }:
 let
-  inherit (inputs.self.consts.agent) sharedDir;
+  inherit (inputs.self.consts.agent) scratchDir;
   dir = "${config.home.homeDirectory}/Zotero";
   zotero-db = pkgs.writeShellApplication {
     name = "zotero-db";
@@ -151,7 +151,7 @@ in
 
       Local PDFs MUST be readable by the user on the host where they run
       the script: a path in their own files, or a directory you create
-      under `${sharedDir}` on that host over ssh (see the `jobs`
+      under `${scratchDir}` on that host over ssh (see the `jobs`
       skill).
 
       The script calls Zotero internals, last checked against Zotero
