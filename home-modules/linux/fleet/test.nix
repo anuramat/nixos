@@ -160,7 +160,7 @@ pkgs.testers.runNixOSTest {
         a.wait_until_succeeds("su ${user} -c 'XDG_RUNTIME_DIR=/run/user/1000 fleet get a/presence' | grep -q locked", timeout=30)
 
     with subtest("a job's end goes to its owner and watchers, and to the active host's desktop"):
-        j = "${inputs.self.consts.agent.sharedDir}/jobs/t"
+        j = "${inputs.self.consts.agent.homeDir}/jobs/t"
         b.succeed(f"mkdir -p {j} && touch {j}/log && echo 'a test' >{j}/desc && echo a:p:1 >{j}/owner && echo a:p:2 >{j}/watchers")
         b.succeed(f"echo 'success exited 0' >{j}/result")
         a.wait_until_succeeds("grep -c job-finished /tmp/agent-message | grep -qx 2", timeout=30)

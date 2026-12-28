@@ -7,7 +7,7 @@
   ...
 }:
 let
-  inherit (inputs.self.consts.agent) username sharedDir;
+  inherit (inputs.self.consts.agent) username homeDir;
   hosts =
     inputs.self.hosts
     |> lib.mapAttrsToList (n: v: "- `${n}` -- ${v.description}")
@@ -22,12 +22,11 @@ in
 
       ${hosts}
 
-      What you leave there goes in `${sharedDir}`, where `jobs/NAME`
+      In its home directory, `${homeDir}`, which persists, `jobs/NAME`
       belongs to one job, `data/PROJECT` is what the jobs of a project share,
       e.g. datasets, caches and checkpoints, and `scratch/TOPIC` is what
-      sessions share. You MUST NOT put anything else there, or in the home
-      directory itself. Anything you start over ssh is killed when the ssh
-      command returns.
+      sessions share. You MUST NOT put anything else there. Anything you
+      start over ssh is killed when the ssh command returns.
 
       You MUST NOT run jobs on `anuramat-f12`, nor offer it to subagents: it's
       a weak laptop that the user works on. Its jobs directory is read-only
@@ -37,7 +36,7 @@ in
       minutes, MUST be run as a job:
 
       - `job run HOST:NAME -d DESC [-e WHEN] -- CMD...` runs CMD as
-        `${username}` on HOST, in `D=${sharedDir}/jobs/NAME/work` on HOST;
+        `${username}` on HOST, in `D=${homeDir}/jobs/NAME/work` on HOST;
         output goes to `D/../log`, next to job's own files. NAME is
         `[a-z0-9-]+` and can't be reused.
       - DESC and the ETA are shown to the user next to the job. DESC is
@@ -70,14 +69,14 @@ in
         on bwUniCluster 3.0 (see the uc3 skill).
 
       `${username}` can't read the user's home, so you MUST stage everything the
-      job needs in D first. The sandbox can read `${sharedDir}` but
+      job needs in D first. The sandbox can read `${homeDir}` but
       not write it, except for `scratch`: write to D only through ssh, using
       `HOST:` paths even for this host (`$HOSTNAME`). Example, from the root
       of a flake repo:
 
       ```sh
       H=$HOSTNAME # or another host from the list above
-      D=${sharedDir}/jobs/NAME/work
+      D=${homeDir}/jobs/NAME/work
       # just the flake files, so that nix doesn't copy the repo into the store
       rsync -t --mkpath flake.nix flake.lock "$H:$D/flake/"
       git ls-files -z -co --exclude-standard |
@@ -87,7 +86,7 @@ in
       ```
 
       - If the flake reads other repo files (e.g. `src = ./.`), copy those to `D/flake` too.
-      - Big data (datasets, caches) SHOULD live in `${sharedDir}/data/PROJECT` on the host, symlinked into D: `ssh $H ln -s ${sharedDir}/data/PROJECT/cache $D/src/cache`.
+      - Big data (datasets, caches) SHOULD live in `${homeDir}/data/PROJECT` on the host, symlinked into D: `ssh $H ln -s ${homeDir}/data/PROJECT/cache $D/src/cache`.
       - Memory: `${inputs.self.consts.llama.host}` has 124 GB, part of which `llama-server` holds for the GPU, which no process's RSS shows: about 60 GB while the user runs the LLM (`llama-llm.service`), less otherwise. Before a job that may need more than a few GB, check `free -g` on the host, and watch one that keeps growing: stop it before the host swaps.
       - Results: read D directly on this host; on another host, use `ssh $H tail $D/../log` or `rsync -rlpt "$H:$D/src/out/" out/`.
       - Record `HOST:NAME` wherever the run is documented, so a later session can re-attach with `job wait`.

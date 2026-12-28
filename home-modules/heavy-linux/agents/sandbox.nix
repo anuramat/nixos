@@ -98,7 +98,7 @@ in
       config.lib.agents.userSharedDir
       # the other topics, and jobs, which keep copies of the repos, here and on
       # the hosts that the key is for
-      inputs.self.consts.agent.sharedDir
+      inputs.self.consts.agent.homeDir
       config.lib.secrets.agent.path
     ];
     roDirs =
@@ -128,7 +128,7 @@ in
         config.lib.secrets.tgfy-token.path
         config.lib.secrets.tgfy-id.path
         config.lib.secrets.agent.path
-        inputs.self.consts.agent.sharedDir
+        inputs.self.consts.agent.homeDir
 
         config.xdg.configHome
         config.home.sessionVariables.XDG_BIN_HOME

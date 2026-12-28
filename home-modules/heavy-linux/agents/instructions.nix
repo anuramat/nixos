@@ -9,7 +9,7 @@
 }:
 let
   inherit (lib) mkOption types;
-  inherit (inputs.self.consts.agent) sharedDir scratchDir;
+  inherit (inputs.self.consts.agent) homeDir scratchDir;
   inherit (config.lib.agents) userSharedDir;
   # unknown under standalone Home Manager
   currentHost = lib.optionalString (osConfig != null) (
@@ -236,7 +236,7 @@ in
           - `pkill -f` and `pgrep -f` also match your own shell, if the pattern occurs anywhere in its command, and `pkill` then kills it (exit 144): look the PIDs up, and `kill` them in a separate call.
           - nixpkgs search: `nh search $PACKAGE_NAME`; prefer this over `nix search`, which is slower
           - What a tool that the user runs supports depends on the installed build: check that one (`readlink -f "$(command -v darktable)"`), not `nixpkgs#darktable`, which can be older, as `nixpkgs` is the stable release here, and many of the user's apps come from `nixpkgs-unstable`.
-          - The hosts' GPUs and CPUs are shared with other sessions' long-running jobs (`${sharedDir}/jobs`): you MUST NOT start a GPU or CPU-heavy run that the user hasn't asked for -- a question ("would it be worth it?") is not a request -- and before one, you SHOULD check that nothing else is running (e.g. `/sys/class/drm/card*/device/gpu_busy_percent`).
+          - The hosts' GPUs and CPUs are shared with other sessions' long-running jobs (`${homeDir}/jobs`): you MUST NOT start a GPU or CPU-heavy run that the user hasn't asked for -- a question ("would it be worth it?") is not a request -- and before one, you SHOULD check that nothing else is running (e.g. `/sys/class/drm/card*/device/gpu_busy_percent`).
           - If user asks you to send something over Telegram, `tgfy` command is implied; it is also for anything the user wants to keep or receive in Telegram, e.g. files or reports. Usage: `echo 'text message' | tgfy file1.txt file2.png`. Attachments are optional.
         '';
         claude = ''
@@ -261,7 +261,7 @@ in
 
           The user gives you ad-hoc read-only access to files by putting
           them in `${userSharedDir}`; if the user mentions a shared file
-          without a path, look there, not in `${sharedDir}`.
+          without a path, look there.
 
           What doesn't belong in a repo, but has to outlive your session or
           reach another agent, goes in `${scratchDir}/TOPIC`, TOPIC
@@ -271,7 +271,7 @@ in
           in a repo. It persists, every session on this host that isn't blind
           (see below) can write to it, and jobs can read it. You MUST NOT keep
           memories there, or results worth keeping, which you commit, or the
-          datasets and caches of jobs, which go in `${sharedDir}/data`. You
+          datasets and caches of jobs, which go in `${homeDir}/data`. You
           leave the topics of other sessions alone, and remove yours once
           nobody needs it; one that you leave MUST be named in your final
           message.

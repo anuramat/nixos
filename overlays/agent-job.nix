@@ -1,7 +1,7 @@
 # long-running jobs, run as the agent user under `systemd-run --user`, so they
 # outlive sandboxed sessions and show up in the fleet monitor; every command runs on
 # the job's host over ssh, even when it's this one; the job's dir
-# /home/agent/shared/jobs/NAME on HOST holds `log` and `result`, plus `desc`,
+# /home/agent/jobs/NAME on HOST holds `log` and `result`, plus `desc`,
 # `eta` (seconds since the epoch) and `owner` (the session that ran it, see
 # home-modules/heavy-linux/agents/sessions/, as HOST:PROJECT:ID, which the
 # sandbox's ssh sends as AGENT_SESSION; none for a job run outside of one), shown by
@@ -15,7 +15,7 @@
 { inputs, ... }:
 final: _prev:
 let
-  inherit (inputs.self.consts.agent) username sharedDir;
+  inherit (inputs.self.consts.agent) username homeDir;
   # the ExecStopPost; a script, since systemd saves a transient unit with every
   # `$` doubled, so an inline `$$` comes back as `$$$$` after a reload (e.g. a
   # rebuild), and the job's result as the shell's PID; takes the job's dir
@@ -79,7 +79,7 @@ let
       name=$1
       shift
       [[ $name =~ ^[a-z0-9][a-z0-9-]*$ ]] || die "bad name: $name"
-      D=${sharedDir}/jobs/$name
+      D=${homeDir}/jobs/$name
       unit=job-$name
       job=$(uname -n):$name
       # how the job ended, as `job wait` reports it

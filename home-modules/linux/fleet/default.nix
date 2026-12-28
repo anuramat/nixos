@@ -136,7 +136,7 @@ in
                 procps
               ]) ./jobs.sh
             )
-          } ${agent.username} ${agent.sharedDir}/jobs";
+          } ${agent.username} ${agent.homeDir}/jobs";
           interval = 5;
         };
       };

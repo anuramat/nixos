@@ -7,7 +7,7 @@
   ...
 }:
 let
-  inherit (inputs.self.consts.agent) username sharedDir scratchDir;
+  inherit (inputs.self.consts.agent) username scratchDir;
   shell = pkgs.writeShellApplication {
     name = "agent-shell";
     runtimeInputs = with pkgs; [
@@ -46,14 +46,11 @@ in
     KillUserProcesses = true;
     KillOnlyUsers = username;
   };
-  # dir the user's sandboxed agents can read but only write through ssh (e.g.
-  # `rsync ... HOST:DIR`), so everything in it is owned by the agent user
-  systemd.tmpfiles.rules = [
-    "d ${sharedDir} 0750 ${username} ${username} -"
-    # except this one, which they write to directly, as the user, a member of
-    # the group
-    "d ${scratchDir} 2770 ${username} ${username} -"
-  ];
+  # the user's sandboxed agents can read /home/agent, but only write to it
+  # through ssh (e.g. `rsync ... HOST:DIR`), so everything in it is owned by the
+  # agent user, except in this directory, which they write to directly, as the
+  # user, a member of the group
+  systemd.tmpfiles.rules = [ "d ${scratchDir} 2770 ${username} ${username} -" ];
   home-manager.users.${inputs.self.consts.user.username} = {
     navi.cheats.agents = ''
       # commands run by agents over ssh
