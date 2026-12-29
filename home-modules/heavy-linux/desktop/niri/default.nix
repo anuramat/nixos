@@ -58,6 +58,21 @@
           matches = [ { is-active = false; } ];
           opacity = 0.9;
         }
+        # steam draws its own notifications, as regular windows
+        {
+          matches = [
+            {
+              app-id = "^steam$";
+              title = "^notificationtoasts_\\d+_desktop$";
+            }
+          ];
+          open-focused = false;
+          default-floating-position = {
+            x = 10;
+            y = 10;
+            relative-to = "bottom-right";
+          };
+        }
       ];
       layout = {
         border = {
