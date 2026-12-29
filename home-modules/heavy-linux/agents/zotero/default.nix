@@ -122,8 +122,9 @@ in
       ## Adding items
 
       You can't write to the library: the data directory is read-only, and
-      Zotero's HTTP server, which could, is turned off; if
-      `localhost:23119` answers anyway, you MUST NOT use it. To add items
+      Zotero's HTTP server, which could, is only on while the user saves
+      with the browser plugin (`zotero-with-server`); if
+      `localhost:23119` answers, you MUST NOT use it. To add items
       in bulk, fill
       in a copy of `add.js` from this skill's directory and give it to the
       user, who selects the target collection in Zotero and pastes the
