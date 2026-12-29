@@ -270,6 +270,7 @@ let
     timeFormat = "24-hour";
     prefersReducedMotion = true; # a still spinner
     spinnerTipsEnabled = false;
+    awaySummaryEnabled = false; # the recap after 3 minutes away; /recap still works
     feedbackSurveyRate = 0;
     outputStyle = "Concise";
     workflowSizeGuideline = "unrestricted";
