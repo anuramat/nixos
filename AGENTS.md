@@ -155,6 +155,10 @@ only meaningful on top of `base`.
   `home-modules/base/navi/cheats/`; a module outside `base` registers the
   cheats of its own commands as `navi.cheats.TAG` (a NixOS module does it under
   `home-manager.users`), so a host lists only what it has.
+- The agents' sandbox hides `~/.config` but for an allowlist, as apps keep logins
+  there: when you configure a new tool that is useful for agents, add its entry to
+  `configPaths` in `home-modules/heavy-linux/agents/sandbox.nix`, unless it holds
+  credentials.
 - Per-host details live in `nixos-configurations/*/default.nix`.
 - The ctrl.sn website (Rust) lives in
   `nixos-configurations/anuramat-root/web/ctrlsn/`, with its own `AGENTS.md`;
