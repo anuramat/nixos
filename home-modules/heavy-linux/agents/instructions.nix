@@ -257,7 +257,8 @@ in
           doesn't protect its target from garbage collection, unlike one in
           the working directory. The working directory and its git
           worktree are writable; most of the other paths are bind mounted
-          read-only.
+          read-only. `~/.config` holds only what agents need: the other apps'
+          directories are hidden, as they may hold logins.
 
           The user gives you ad-hoc read-only access to files by putting
           them in `${userSharedDir}`; if the user mentions a shared file

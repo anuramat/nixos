@@ -110,6 +110,22 @@ in
             ".profile"
           ]
           |> map (p: "${config.home.homeDirectory}/${p}");
+        # the rest is hidden, as apps keep logins there, e.g. browser profiles
+        configPaths =
+          [
+            "claude"
+            "codex"
+            "darktable" # for tests, see the sandbox-gui-testing skill
+            "fontconfig" # the fonts of the user's profile
+            "git"
+            "go" # GOPATH
+            "nixpkgs" # allowUnfree
+            "nvim" # for tests too
+            "ripgrep" # RIPGREP_CONFIG_PATH, an error if missing
+            "shellcheckrc"
+            "yamllint"
+          ]
+          |> map (p: "${config.xdg.configHome}/${p}");
       in
       [
         "/nix"
@@ -130,14 +146,14 @@ in
         config.lib.secrets.agent.path
         inputs.self.consts.agent.homeDir
 
-        config.xdg.configHome
         config.home.sessionVariables.XDG_BIN_HOME
         config.lib.agents.userSharedDir
         "${config.home.homeDirectory}/notes"
         # the other repositories; the one an agent works in is bound read-write over this
         config.home.sessionVariables.GHQ_ROOT
       ]
-      ++ homePaths;
+      ++ homePaths
+      ++ configPaths;
   };
 
   config.lib.agents.mkPackage =
@@ -192,6 +208,7 @@ in
             doublePath = false;
             paths = [
               config.xdg.cacheHome
+              config.xdg.configHome
               config.xdg.dataHome
               config.xdg.stateHome
             ];
@@ -300,6 +317,7 @@ in
                 ${rwDirs} \
                 ${extraTmp} \
                 "''${workspaceDirs[@]}" \
+                --remount-ro ${config.xdg.configHome} \
                 \
                 ${cmd} "$@"
             '';
