@@ -1,2 +1,2 @@
 - [Testing navi cheats](navi-cheat-testing.md) -- stub `sudo`, `dd` and the like, and never send a blind Enter or run navi's output unseen: it has run `sudo dd` and copied `/`
-- [Pebble emulator in the sandbox](pebble-emulator-in-sandbox.md) -- `/var/tmp`, a fixed `TMPDIR`, a patched `STPyV8.py`, and `--vnc`, or nothing starts; how to run a newer firmware than the SDK's
+- [Pebble emulator in the sandbox](pebble-emulator-in-sandbox.md) -- `/var/tmp`, a fixed `TMPDIR`, a patched `STPyV8.py`, and `--vnc`, or nothing starts; how to run a newer firmware than the SDK's, and catch null dereferences, which only crash on a real watch

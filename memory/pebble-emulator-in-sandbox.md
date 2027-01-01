@@ -37,3 +37,9 @@ That runs firmware 4.33.2. To run a newer one, e.g. the watch's own:
   localhost:12344 --qemu-console localhost:12345 --pypkjs --platform emery`.
 - `screendump FILE.ppm` and `sendkey up|down|left|right` (left is back, right
   is select) on the monitor's socket; `vncdo capture` gives a black picture.
+
+Testing in the emulator misses null dereferences: its flash starts at address 0,
+so apps can read there, while on a real watch they crash, which only shows as a
+return to the launcher. To catch them, add 0x20 to the base of the "firmware"
+region in `kernel/mpu.c`, and take it off its size, before building the newer
+firmware; `pebble logs` then prints `App fault!` with the address.
