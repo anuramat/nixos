@@ -26,7 +26,22 @@ connection in the Pebble app, and run `pebble install --phone IP`.
 
 ## Testing
 
-- `pebble install --emulator emery` runs it in an emulator, which fetches the
-  rows from this host like the phone does, or, with `http_proxy` set to a local
-  server, whatever that answers.
+- `emulator.sh` runs it on the firmware version that the watch has, without a
+  display. The simulated phone fetches the rows from this host like the real one
+  does, or, with `http_proxy` set to a local server on the first `pebble` call,
+  whatever that answers:
+
+  ```sh
+  ./emulator.sh build v4.48.4 # once, ~4 min; needs /tmp/pebbleos not to exist
+  ./emulator.sh run &
+  ./emulator.sh pebble install app/build/app.pbw
+  ./emulator.sh pebble emu-button click down
+  ./emulator.sh pbl touch 100 100
+  ./emulator.sh pbl screenshot --output /tmp/shot.png
+  ./emulator.sh pebble logs
+  ```
+
+  Don't rely on `pebble install --emulator emery` instead: there, as opposed to
+  on a watch, apps can read through null pointers (`null-reads.patch`). A watch
+  shows nothing when an app crashes, it just returns to the launcher.
 - `nix build .#fleet-test` covers the endpoint.

@@ -1,0 +1,37 @@
+Make the first bytes of the flash unreadable to apps
+
+An app that dereferences a null pointer faults on a watch, where nothing
+is mapped at address 0. In QEMU the firmware starts there, and apps may
+read it, so the same app runs as if nothing were wrong.
+
+Leave the first 32 bytes, which hold only vectors, out of the region
+that apps may read, so that the app faults in QEMU too.
+
+Patch-Type: feature
+
+diff --git a/kernel/mpu.c b/kernel/mpu.c
+index ddaf9ac..8c40e9e 100644
+--- a/kernel/mpu.c
++++ b/kernel/mpu.c
+@@ -59,8 +59,8 @@ static const struct pbl_mpu_region s_kernel_regions[] = {
+   {
+     .name = "firmware",
+ #ifdef CONFIG_ARMV8_M_MAINLINE
+-    .base = CONFIG_FLASH_BASE + CONFIG_FLASH_OFFSET,
+-    .size = CONFIG_FW_FLASH_SIZE,
++    .base = CONFIG_FLASH_BASE + CONFIG_FLASH_OFFSET + 0x20,
++    .size = CONFIG_FW_FLASH_SIZE - 0x20,
+ #else
+     // ARMv7-M cannot line a region up with the image.
+     .base = (uintptr_t)__FLASH_start__,
+@@ -196,8 +196,8 @@ void pbl_mpu_user_ro_write(void *dst, const void *src, size_t n) {
+ const struct pbl_mpu_region *pbl_mpu_region_firmware(void) {
+   static const struct pbl_mpu_region s_firmware = {
+     .name = "firmware",
+-    .base = CONFIG_FLASH_BASE + CONFIG_FLASH_OFFSET,
+-    .size = CONFIG_FW_FLASH_SIZE,
++    .base = CONFIG_FLASH_BASE + CONFIG_FLASH_OFFSET + 0x20,
++    .size = CONFIG_FW_FLASH_SIZE - 0x20,
+   };
+   return &s_firmware;
+ }
