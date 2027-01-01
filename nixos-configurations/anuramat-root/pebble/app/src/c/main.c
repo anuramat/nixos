@@ -68,7 +68,8 @@ static uint16_t get_num_rows(MenuLayer *menu, uint16_t section, void *context) {
 }
 
 static int16_t get_header_height(MenuLayer *menu, uint16_t section, void *context) {
-  return 22;
+  // without sections, the menu would still draw the first one's header
+  return section < s_section_count ? 22 : 0;
 }
 
 static int16_t get_cell_height(MenuLayer *menu, MenuIndex *index, void *context) {
