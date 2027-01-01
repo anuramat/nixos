@@ -8,12 +8,13 @@
 # provider is missing from the rows, and reported in `err`; `at` is the time
 # of the oldest
 
-# a window's name, its remaining percentage, and the time left until it resets
+# a window's name, its remaining percentage, and the time left until it resets,
+# or `reset` if it has since the fetch
 def window($name; $used; $reset):
   [
     {text: $name, style: "on_surface_variant"},
     {text: "\(100 - $used | round)%", style: "on_surface_variant"},
-    ($reset | select(.) | {until: .})
+    ($reset | select(.) | if . > now then {until: .} else {text: "reset", style: "outline"} end)
   ];
 
 # a Codex window, named by its length, after an optional prefix
