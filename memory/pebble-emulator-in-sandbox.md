@@ -21,4 +21,19 @@ metadata:
 - The phone simulator follows `http_proxy`, so a local server can stand in for
   anuramat-root; set `no_proxy=localhost,127.0.0.1`, as the tool talks to the
   emulator over localhost. It doesn't fire `onerror` on a failed connection,
-  unlike the iOS app.
+  unlike the iOS app and the newer `pypkjs` below.
+
+That runs firmware 4.33.2. To run a newer one, e.g. the watch's own:
+
+- Build it: clone `coredevices/PebbleOS` in `/tmp` at the tag, with submodules
+  (shallow), and in its `nix develop`, with the directory of gcc's
+  `libatomic.so` in `NIX_LDFLAGS` (`-L`), run `pbl configure --board
+  qemu_emery`, `pbl build`, and `cmake --build build --target=qemu_image_spi`.
+- Start the `qemu-pebble` command that `pbl --dry-run run` prints, headless:
+  `-display` replaced by `-vnc 127.0.0.1:7`, `-audiodev none,id=snd0`, `-L` the
+  `lib/pc-bios` of the SDK's toolchain, `-monitor unix:SOCKET,server=on,wait=off`.
+- The `pebble` of `nix develop .#pebble` can't talk to it: install
+  `pebble-tool` 5.5.1 from PyPI in a venv, and run `pebble install FILE --qemu
+  localhost:12344 --qemu-console localhost:12345 --pypkjs --platform emery`.
+- `screendump FILE.ppm` and `sendkey up|down|left|right` (left is back, right
+  is select) on the monitor's socket; `vncdo capture` gives a black picture.
