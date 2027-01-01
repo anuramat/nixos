@@ -72,6 +72,7 @@
       url = "github:noctalia-dev/noctalia";
       inputs.nixpkgs.follows = "nixpkgs-unstable";
     };
+    pebble.url = "github:pebble-dev/pebble.nix"; # no follows: its tools are packaged for its own nixpkgs
     spicetify-nix = {
       url = "github:Gerg-L/spicetify-nix";
       inputs.nixpkgs.follows = "nixpkgs";

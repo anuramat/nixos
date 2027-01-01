@@ -1,6 +1,7 @@
 # a VM test of the fleet core's Nix side: the hub's module
 # (nixos-configurations/anuramat-root/fleet) on anuramat-root, and this
-# module, with the fleet monitor's, on two hosts, a and b; built on demand:
+# module, with the fleet monitor's, on two hosts, a and b, and the one of its
+# watchapp (nixos-configurations/anuramat-root/pebble) on a; built on demand:
 # `nix build .#fleet-test`; both hosts sign with nixpkgs' snake-oil ed25519
 # key
 { inputs, pkgs }:
@@ -56,7 +57,6 @@ let
               home.stateVersion = config.system.stateVersion;
               home.file.".ssh/id_ed25519".source = snakeOil.snakeOilEd25519PrivateKey;
               lib.shellcheck.excludeShellChecks = [ ];
-              lib.agents.sessions.jq = ../../heavy-linux/agents/sessions;
               programs.zellij.enable = true;
               fleet = {
                 publishers.test = {
@@ -86,7 +86,10 @@ pkgs.testers.runNixOSTest {
       networking.firewall.allowedTCPPorts = [ inputs.self.consts.fleet.port ];
       users.users.${user}.isNormalUser = true;
     };
-    a = daemonHost;
+    a.imports = [
+      daemonHost
+      ../../../nixos-configurations/anuramat-root/pebble
+    ];
     # it suspends, which neither virtio-fs nor 9p supports, so it shares no
     # directory with the host, the store included; home-manager's activation
     # writes to the store
@@ -180,6 +183,17 @@ pkgs.testers.runNixOSTest {
         assert set(sections) == {"a", "b", "${inputs.self.consts.fleet.host}", "uc3", "tokens"}, sections
         assert sections["a"]["offline"] is False, sections["a"]
         assert sections["${inputs.self.consts.fleet.host}"]["offline"] is True, sections
+
+    with subtest("the watchapp's rows are served"):
+        out = a.succeed("curl -sS --fail http://localhost:7471/")
+        rows = [row.split("\x1f") for row in out.split("\x1e")[:-1]]
+        assert all(len(row) == 2 for row in rows), out
+        headers = [text for text, _ in rows if text[0] == "#"]
+        assert headers[0].startswith("#alerts: "), out
+        assert [h.split()[0] for h in headers[1:]] == ["#a", "#b", "#tokens", "#${inputs.self.consts.fleet.host}", "#uc3"], out
+        user_unit(a, "stop", "fleet")
+        assert a.succeed("curl -sS -o /dev/null -w '%{http_code}' http://localhost:7471/") == "503"
+        user_unit(a, "start", "fleet")
 
     # last: the guest hangs while it resumes its devices, so b stays suspended
     # until it's killed

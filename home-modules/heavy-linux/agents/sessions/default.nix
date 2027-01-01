@@ -693,8 +693,6 @@ in
 
   config = {
     lib.agents.sessions = {
-      # the directory with the jq module, for jq's -L
-      jq = ./.;
       # bash, for a command substitution: prints the id of the session that
       # it runs in, if it's in one
       id = idOf ''"''${AGENT_SESSION_DIR-}"'';

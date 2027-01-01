@@ -51,7 +51,7 @@ def host:
         (.eta | if . then {until: .} else {text: ""} end),
         # the session that ran it; likewise
         {text: (.owner // ""), style: "outline"},
-        (.desc | select(.) | {text: ., style: "on_surface_variant", width: 50})
+        (.desc | select(.) | {text: ., style: "on_surface_variant", width: 50, prose: true})
       ]}]
       + ([$hw.gpuprocs // [] | .[] | {cells: [{text: ., style: "on_surface_variant"}]}]
         | if . != [] then [{cells: [{text: "dgpu"}], children: .}] end)
@@ -72,8 +72,8 @@ def host:
               text: "\(.total_input_tokens / 1000 | round)/\(.context_window_size / 1000 | round) kT",
               style: "outline"
             }),
-            (.title | select(.) | {text: .}),
-            (.status.msg | select(.) | {text: ., style: "on_surface_variant"})
+            (.title | select(.) | {text: ., prose: true}),
+            (.status.msg | select(.) | {text: ., style: "on_surface_variant", prose: true})
           ], children: (.tasks | map({cells: [state(""), {text: (.title // .id), style: "on_surface_variant"}]}))}
         ))
       }))

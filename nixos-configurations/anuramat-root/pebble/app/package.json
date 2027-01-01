@@ -1,0 +1,16 @@
+{
+  "name": "fleet-monitor",
+  "author": "anuramat",
+  "version": "1.0.0",
+  "private": true,
+  "pebble": {
+    "displayName": "Fleet",
+    "uuid": "e1faa3e5-09e3-4954-b99b-b7ecb7be2549",
+    "sdkVersion": "3",
+    "enableMultiJS": true,
+    "targetPlatforms": ["emery"],
+    "watchapp": { "watchface": false },
+    "messageKeys": ["ROWS", "ERROR", "REFRESH"],
+    "resources": { "media": [] }
+  }
+}

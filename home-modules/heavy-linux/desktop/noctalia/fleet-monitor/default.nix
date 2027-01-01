@@ -3,14 +3,15 @@
 # home-modules/linux/fleet, agents/sessions, ../presence.nix), anuramat-root
 # the uc3 hub's snapshot (nixos-configurations/anuramat-root/uc3), and the
 # hosts with the AI agents their usage limits, below; `fleet-monitor --json`
-# renders it as sections (sections.jq), and both the noctalia widget and
-# `fleet-monitor` itself lay those out, with layout.luau; a section is a node
-# with `name`, `at` (seconds since the epoch: the time of its data, shown as
+# renders it as sections (home-modules/linux/fleet/monitor), and both the
+# noctalia widget and `fleet-monitor` itself lay those out, with layout.luau,
+# as does the watchapp, in its own way (nixos-configurations/anuramat-root/pebble);
+# a section is a node with `name`, `at` (seconds since the epoch: the time of its data, shown as
 # its age, for an offline host's and for the ones fetched every so often),
 # `err` (the last fetch's error) and `offline` (the host isn't connected to
 # the hub, which greys out the section):
 #   NODE = { cells: [CELL], children: [NODE], key? }
-#   CELL = { text, style?, width?, since? } | { since } | { until }
+#   CELL = { text, style?, width?, since?, prose? } | { since } | { until }
 # a section's cells go to its header, after its name, and each child is a row,
 # followed by its own children, indented; the widget can fold a node that has
 # children, and remembers it by the node's `key`, by default its first cell's
@@ -19,7 +20,8 @@
 # `text` is wrapped at, unless it's the row's last cell, which is wrapped at
 # the end of the row; `since` and `until` are seconds since the epoch,
 # rendered relative to now, a `since` in place of the `{}` in its cell's
-# `text`, if it has one
+# `text`, if it has one; `prose` marks a description, which the watchapp puts
+# below the rest of the row
 # the color roles, by their meaning in the monitor:
 #   primary             title: section names, the projects with sessions
 #                       that are working or blocked
@@ -32,15 +34,11 @@
 {
   lib,
   config,
-  osConfig ? null,
   pkgs,
-  inputs,
   ...
 }:
 let
   inherit (config.lib.shellcheck) excludeShellChecks;
-  # unknown on standalone Home Manager, which has no daemon
-  localHost = if osConfig == null then "" else osConfig.networking.hostName;
   script =
     name: runtimeInputs: text:
     pkgs.writeShellApplication {
@@ -107,24 +105,11 @@ let
     script "fleet-monitor"
       (with pkgs; [
         coreutils
-        fleet
-        jq
         lune
         ncurses
       ])
       ''
-        sections() {
-          # the error of this host's connection to the hub, if it's cut off
-          cut=$(fleet status | jq -r 'if .connected then "" else "cut off from the hub: \(.error // "connecting")" end')
-          fleet get | jq -c -L ${./.} -L ${config.lib.agents.sessions.jq} -f ${./sections.jq} \
-            --argjson hosts ${
-              [ localHost ] ++ (lib.attrNames inputs.self.hosts |> lib.remove localHost)
-              |> lib.remove ""
-              |> builtins.toJSON
-              |> lib.escapeShellArg
-            } \
-            --arg cut "$cut" --arg uc3 ${inputs.self.consts.uc3.hub.host}
-        }
+        sections() { ${lib.getExe config.lib.fleet.sections}; }
         color=
         [ ! -t 1 ] || color=color
         # cli.luau requires layout.luau next to it

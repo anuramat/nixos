@@ -9,6 +9,7 @@
     ./notes.nix
     ./uc3
     ./fleet
+    ./pebble
     ./hardware-configuration.nix
   ];
 

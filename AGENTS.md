@@ -42,7 +42,8 @@ Useful repo commands:
   on `PATH`.
 - `nix develop .#typst-eq`: dev shell with `cargo`, `clippy` and `cargo-insta`
   for the crate in `overlays/typst-eq/daemon`; `nix develop .#fleet` likewise
-  for `overlays/fleet`.
+  for `overlays/fleet`; `nix develop .#pebble` for the watchapp in
+  `nixos-configurations/anuramat-root/pebble/app`, see the README there.
 - `nix flake check`: the `checks` output evaluates every host's toplevel
   (firing all assertions) without building it.
 - `just switch [NETWORK]`: `nixos-rebuild switch` on the current host;
@@ -205,7 +206,10 @@ only meaningful on top of `base`.
   (`home-modules/linux/fleet`) with a replica of the state, which the `fleet`
   CLI reads and writes locally. Modules publish their data with
   `fleet.publishers.NAME` and handle messages with `fleet.handlers.TYPE`. The
-  fleet monitor renders the replica; notify-forward and mail-notify go by its
+  fleet monitor renders the replica, as does its watchapp for the Pebble, over
+  http from anuramat-root (`nixos-configurations/anuramat-root/pebble`), whose
+  rows are laid out there, so that changing them doesn't take a new build of the
+  app; notify-forward and mail-notify go by its
   active host (the one the user is at, from the hosts' presence); `agent-send
   HOST:PROJECT:ID` reaches sessions on other hosts through it.
 - `overlays/default.nix` is applied globally by the base NixOS module, so

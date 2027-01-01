@@ -1,5 +1,6 @@
-# HOST/usage, as the usage publisher (default.nix) has it, of every host ->
-# the tokens section, from the freshest usage response of each provider
+# HOST/usage, as the usage publisher (see
+# heavy-linux/desktop/noctalia/fleet-monitor) has it, of every host -> the
+# tokens section, from the freshest usage response of each provider
 # (claude: api.anthropic.com/api/oauth/usage, codex:
 # chatgpt.com/backend-api/wham/usage, or {error} if the fetch failed, each
 # with `at`, its time): a row per provider, followed by its rate limit

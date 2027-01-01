@@ -1,8 +1,9 @@
-# `fleet get`'s state -> the monitor's sections (see default.nix): one per
-# host in $hosts, in that order, then uc3's, from $uc3/uc3, and the tokens';
-# a host that isn't online is greyed out, with the age of its newest data;
-# with $cut, the error of this host's connection to the hub, the sections of
-# the others, as of when it was cut off, show it
+# `fleet get`'s state -> the monitor's sections (see
+# heavy-linux/desktop/noctalia/fleet-monitor): one per host in $hosts, in that
+# order, then uc3's, from $uc3/uc3, and the tokens'; a host that isn't online is
+# greyed out, with the age of its newest data; with $cut, the error of this
+# host's connection to the hub, the sections of the others, as of when it was
+# cut off, show it
 
 include "host";
 include "uc3";

@@ -351,6 +351,8 @@ flake-parts.lib.mkFlake { inherit inputs; } {
             rustfmt
           ];
         };
+        # for the watchapp in nixos-configurations/anuramat-root/pebble/app
+        pebble = inputs.pebble.pebbleEnv.${pkgs.stdenv.hostPlatform.system} { };
         # for the crate in overlays/typst-eq/daemon
         typst-eq = pkgs.mkShell {
           inputsFrom = [ pkgs.typst-eq ];

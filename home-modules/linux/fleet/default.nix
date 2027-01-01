@@ -39,6 +39,31 @@ let
     gnugrep
     jq
   ]) ./zellij.sh;
+
+  # unknown on standalone Home Manager, which has no daemon
+  localHost = if osConfig == null then "" else osConfig.networking.hostName;
+  # prints the fleet monitor's sections, JSON, see
+  # heavy-linux/desktop/noctalia/fleet-monitor
+  sections = pkgs.writeShellApplication {
+    name = "fleet-sections";
+    runtimeInputs = with pkgs; [
+      fleet
+      jq
+    ];
+    inherit (config.lib.shellcheck) excludeShellChecks;
+    text = ''
+      # the error of this host's connection to the hub, if it's cut off
+      cut=$(fleet status | jq -r 'if .connected then "" else "cut off from the hub: \(.error // "connecting")" end')
+      fleet get | jq -c -L ${./monitor} -L ${../../heavy-linux/agents/sessions} -f ${./monitor/sections.jq} \
+        --argjson hosts ${
+          [ localHost ] ++ (lib.attrNames inputs.self.hosts |> lib.remove localHost)
+          |> lib.remove ""
+          |> builtins.toJSON
+          |> lib.escapeShellArg
+        } \
+        --arg cut "$cut" --arg uc3 ${inputs.self.consts.uc3.hub.host}
+    '';
+  };
 in
 {
   options.fleet = {
@@ -92,8 +117,9 @@ in
   config = lib.mkMerge [
     {
       # zellij: for the agents' sessions, which also need a fresh view of it;
-      # jobFinished: for the uc3 hub's publisher
-      lib.fleet = { inherit jobFinished zellij; };
+      # jobFinished: for the uc3 hub's publisher; sections: for the fleet
+      # monitor and its watchapp
+      lib.fleet = { inherit jobFinished sections zellij; };
     }
     (lib.mkIf (osConfig != null) {
       home.packages = [ pkgs.fleet ];
