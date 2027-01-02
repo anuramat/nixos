@@ -60,7 +60,7 @@ let
   dir = ''"$CLAUDE_PROJECT_DIR"'';
 
   # the session's title, see statusLine
-  notify = agents.notifyHooks "claude" {
+  notify = agents.notifyHooks {
     inherit dir;
     name = ''
       transcript=$(printf '%s' "$hook" | jq -r .transcript_path)
@@ -152,12 +152,10 @@ let
       titleHook
     ];
     PreToolUse = [
-      (
-        notify.ask ''if .tool_name == "ExitPlanMode" then "plan ready" else .tool_input.questions[0].question end''
-        // {
-          matcher = "AskUserQuestion|ExitPlanMode";
-        }
-      )
+      (notify.ask // { matcher = "AskUserQuestion|ExitPlanMode"; })
+    ];
+    PostToolUse = [
+      (notify.answered // { matcher = "AskUserQuestion|ExitPlanMode"; })
     ];
     # bypass mode still prompts for critical-path rm/rmdir, then auto-denies
     PermissionRequest = [

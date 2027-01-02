@@ -11,7 +11,7 @@ let
   codexCfgPath = codexHome + "/config.toml";
 
   dir = ''"$(printf '%s' "$hook" | jq -r .cwd)"'';
-  notify = agents.notifyHooks "codex" { inherit dir; };
+  notify = agents.notifyHooks { inherit dir; };
 
   # codex names a thread once, from its first prompt, and only /rename, from
   # within, renames it; this hook, for UserPromptSubmit and Stop, has the
@@ -182,7 +182,10 @@ let
       ];
       Interrupt = [ agents.sessions.interrupt ];
       PreToolUse = [
-        (notify.ask ".tool_input.questions[0].question" // { matcher = "^request_user_input"; })
+        (notify.ask // { matcher = "^request_user_input"; })
+      ];
+      PostToolUse = [
+        (notify.answered // { matcher = "^request_user_input"; })
       ];
     };
     notice = {
