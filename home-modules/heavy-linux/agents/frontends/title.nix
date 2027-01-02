@@ -4,6 +4,7 @@
 # which steer a session as much; the other notifications (background tasks,
 # jobs) don't change what it's about
 {
+  config,
   lib,
   pkgs,
   ...
@@ -39,15 +40,8 @@
         # meantime, e.g. at the end of a short turn, has nothing to title
         printf '%s\n' "$prompts" >"$1/prompts"
         system='You name the sessions of a coding agent. The user message holds the requests that the agent got in one session, oldest first, each in <prompt> tags: the prompts of its user, the answers of its user to its questions, and the messages of other sessions, in <agent-message> tags, which give it work of its own too. Give the session a title that says what it is about now, not who asked, in 2 to 6 words, like "Fix flaky darktable benchmark": if the subject has changed, name only the latest one; a short reply, a side question, a quick command or a request to wait does not change it, and is no subject. No quotes, colon or period.'
-        # claude adds what it finds in its directory, like the state of a git
-        # repo, to the request, which makes for worse titles; without
-        # settings, so without hooks, and without tools, which take up most of
-        # a request; a schema, as haiku otherwise thinks out loud at times
-        title=$(cd / && jq -r '.[] | "<prompt>\(.)</prompt>"' <<<"$prompts" |
-          ${lib.getExe pkgs.claude-code} -p --model haiku --no-session-persistence --setting-sources "" --tools "" \
-            --system-prompt "$system" --output-format json \
-            --json-schema '{"type": "object", "properties": {"title": {"type": "string"}}, "required": ["title"], "additionalProperties": false}' |
-          jq -r 'last | .structured_output.title // empty')
+        title=$(jq -r '.[] | "<prompt>\(.)</prompt>"' <<<"$prompts" |
+          ${lib.getExe config.lib.agents.haiku} "$system" '{"type": "string"}' | jq -r .)
         [ -n "$title" ]
         printf '%s\n' "$title" >>"$1/titles"
         printf '%s\n' "$title"

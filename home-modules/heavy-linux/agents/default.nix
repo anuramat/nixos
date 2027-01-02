@@ -5,6 +5,7 @@
     ./feedback.nix
     ./frontends
     ./gh-draft
+    ./haiku.nix
     ./hostrun
     ./instructions.nix
     ./jobs.nix
