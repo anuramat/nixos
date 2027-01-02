@@ -185,11 +185,14 @@ pkgs.testers.runNixOSTest {
         assert sections["${inputs.self.consts.fleet.host}"]["offline"] is True, sections
 
     with subtest("the watchapp's rows are served"):
+        session = {"pid": "1", "id": "1a2b", "name": "claude", "cwd": "/p", "project": "p", "pane": "s:1", "origin": None, "lock": "", "blocker": "Which one?"}
+        # a spawned session isn't the user's business
+        fleet(a, "set --now sessions", [session, session | {"pid": "2", "id": "3c4d", "pane": "s:2", "origin": "/p"}])
         out = a.succeed("curl -sS --fail http://localhost:7471/")
         rows = [row.split("\x1f") for row in out.split("\x1e")[:-1]]
         assert all(len(row) == 2 for row in rows), out
         headers = [text for text, _ in rows if text[0] == "#"]
-        assert headers[0].startswith("#alerts: "), out
+        assert rows[:2] == [["#needs you: 1", ""], [" p 1a2b a", "Which one?"]], out
         assert [h.split()[0] for h in headers[1:]] == ["#a", "#b", "#tokens", "#${inputs.self.consts.fleet.host}", "#uc3"], out
         user_unit(a, "stop", "fleet")
         assert a.succeed("curl -sS -o /dev/null -w '%{http_code}' http://localhost:7471/") == "503"

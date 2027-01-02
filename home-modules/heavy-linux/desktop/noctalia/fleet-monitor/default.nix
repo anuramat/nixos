@@ -10,7 +10,7 @@
 # its age, for an offline host's and for the ones fetched every so often),
 # `err` (the last fetch's error) and `offline` (the host isn't connected to
 # the hub, which greys out the section):
-#   NODE = { cells: [CELL], children: [NODE], key? }
+#   NODE = { cells: [CELL], children: [NODE], key?, blocker?: CELL }
 #   CELL = { text, style?, width?, since?, prose? } | { since } | { until }
 # a section's cells go to its header, after its name, and each child is a row,
 # followed by its own children, indented; the widget can fold a node that has
@@ -21,7 +21,8 @@
 # the end of the row; `since` and `until` are seconds since the epoch,
 # rendered relative to now, a `since` in place of the `{}` in its cell's
 # `text`, if it has one; `prose` marks a description, which the watchapp puts
-# below the rest of the row
+# below the rest of the row; a session that is stuck until the user acts has a
+# `blocker`, which says why, and which only the watchapp shows
 # the color roles, by their meaning in the monitor:
 #   primary             title: section names, the projects with sessions
 #                       that are working or blocked

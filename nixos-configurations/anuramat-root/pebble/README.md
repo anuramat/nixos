@@ -6,6 +6,11 @@ plain text, at `http://anuramat-root:7471/`, to the tailnet only (`default.nix`,
 Pebble app, when the watch asks: every 5 s while the watchapp is open. It needs
 Tailscale to be connected on the phone.
 
+The list starts with the agent sessions that are stuck until the user acts: the
+ones that the user was notified of (`home-modules/heavy-linux/agents/notify`) and
+hasn't replied to, with what they need, and, in red, the ones whose turn failed,
+e.g. at a usage limit; then come the sections of the monitor.
+
 Up and down scroll the list, and select shows a row in full; by touch, a tap
 selects a row, and another one opens it.
 

@@ -8,12 +8,13 @@ def project: sub("/+$"; "") | sub(".*/"; "");
 # wrapper), `cwd`, `project`, `pane` (its zellij SESSION:PANE), `origin` (the
 # directory of the project that it was spawned for, which isn't its `cwd` if
 # that's a scratch directory; null if it wasn't spawned), `lock` (`lock`
-# if it holds the lock of its directory, and empty otherwise), `context`
+# if it holds the lock of its directory, and empty otherwise), `blocker`
+# (what it needs from the user, null if nothing, see ../notify), `context`
 # (context window usage), `title` (the Codex session's title, if
 # available) and `activity` (what Codex says it's doing in the current turn,
 # see ../frontends/codex.nix)
 def sessions:
-  map(((.[8] | fromjson?) // {}) as $metadata | {
+  map(((.[9] | fromjson?) // {}) as $metadata | {
     pid: .[0],
     full_id: (.[1] | if . == "" then null end),
     name: .[2],
@@ -22,6 +23,7 @@ def sessions:
     pane: "\(.[4]):\(.[5])",
     origin: (.[6] | if . == "" then null end),
     lock: .[7],
+    blocker: (.[8] | fromjson? // null),
     title: $metadata.title,
     activity: $metadata.activity,
     context: ($metadata.context_window | if . then {total_input_tokens, context_window_size} end)

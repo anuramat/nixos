@@ -15,6 +15,10 @@
 # that directory's lock; if it reports context usage, the tokens in the
 # context window out of its size; its title, if it reports one; and the
 # report's message (for codex, its activity, see agents/sessions);
+# if it's stuck until the user acts, `blocker` is the cell that says why, for the
+# watchapp: what it needs from the user, unless it has gone on since, or, in the
+# error color, how its turn failed; not for a spawned one, as it's the business
+# of the session that spawned it;
 # the tasks it reports (subagents, background commands) are its children, each
 # with its state, likewise, and description
 
@@ -55,7 +59,7 @@ def host:
       ]}]
       + ([$hw.gpuprocs // [] | .[] | {cells: [{text: ., style: "on_surface_variant"}]}]
         | if . != [] then [{cells: [{text: "dgpu"}], children: .}] end)
-      + (.sessions // [] | reports($z) | map(.origin //= .cwd) | group_by(.origin) | map({
+      + (.sessions // [] | reports($z) | map(.spawned = (.origin != null) | .origin //= .cwd) | group_by(.origin) | map({
         key: .[0].origin,
         cells: [{
           text: (.[0].origin | project),
@@ -74,7 +78,12 @@ def host:
             }),
             (.title | select(.) | {text: ., prose: true}),
             (.status.msg | select(.) | {text: ., style: "on_surface_variant", prose: true})
-          ], children: (.tasks | map({cells: [state(""), {text: (.title // .id), style: "on_surface_variant"}]}))}
+          ],
+          blocker: (if .spawned then null
+            elif .status.state == "Error" then {text: (.status.msg // "failed"), style: "error"}
+            elif .blocker and .status.state != "Working" then {text: .blocker}
+            else null end),
+          children: (.tasks | map({cells: [state(""), {text: (.title // .id), style: "on_surface_variant"}]}))}
         ))
       }))
     )

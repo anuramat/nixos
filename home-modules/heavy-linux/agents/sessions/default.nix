@@ -56,7 +56,9 @@
 # as it was told it, `ssh_config`, which names
 # the session to the ssh servers that take it (see ../sandbox.nix), `inbox`,
 # a file per
-# message, `lock`, which the holder of its directory's lock has, last touched
+# message, `blocker`, what it needs from the user before it can go on, which
+# the user was notified of (see ../notify), `lock`, which the holder of its
+# directory's lock has, last touched
 # when it last took it, and `idle`, of a session between the end of a turn and
 # its next prompt; a turn that failed doesn't count, as no Stop hook runs then:
 # the handler goes by the pane's status too; `interrupted` is the same of a
@@ -103,12 +105,13 @@ let
   address = ''id=$(${idOf ''"''${AGENT_SESSION_DIR-}"''}); [ -z "$id" ] || echo "$(uname -n):$(basename "$(readlink /proc/1/cwd)"):$id"'';
 
   # prints the current user's sandboxed agent sessions as
-  # `PID<TAB>FULL_ID<TAB>WRAPPER<TAB>CWD<TAB>SESSION<TAB>PANE<TAB>ORIGIN<TAB>LOCK<TAB>JSON`
+  # `PID<TAB>FULL_ID<TAB>WRAPPER<TAB>CWD<TAB>SESSION<TAB>PANE<TAB>ORIGIN<TAB>LOCK<TAB>BLOCKER<TAB>JSON`
   # (the sha256 of the agent's own session id, empty until the agent reports
   # it, the zellij session and pane it was started in, empty outside zellij,
   # the directory of the project that it was spawned for, empty if it wasn't
   # spawned, see the handler's `spawn`, `lock` if it
-  # holds the lock of its directory, and the agent's title and context data,
+  # holds the lock of its directory, its `blocker`, as JSON, empty without
+  # one, and the agent's title and context data,
   # see ../frontends/{claude,codex}.nix, empty without it), which sessions.jq parses
   probe = pkgs.writeText "agent-sessions-probe" ''
     # agents started through the sandbox wrapper, see ../sandbox.nix; with
@@ -121,11 +124,12 @@ let
         agent-sandbox:codex) metadata=$(${config.lib.agents.codexSessionMetadata} "$dir") ;;
         *) metadata=$(cat "/proc/$(pgrep -P "$pid" | head -1)/root${config.lib.agents.claudeStatusLine}" 2>/dev/null | tr -d '\n') ;;
       esac
-      printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$pid" "$([ ! -s "$dir/session" ] || sha256sum <"$dir/session" | cut -d' ' -f1)" \
+      printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$pid" "$([ ! -s "$dir/session" ] || sha256sum <"$dir/session" | cut -d' ' -f1)" \
         "''${name#agent-sandbox:}" "$(readlink "/proc/$pid/cwd")" \
         "$(awk -v RS='\0' -F= '$1 == "ZELLIJ_SESSION_NAME" { s = $2 } $1 == "ZELLIJ_PANE_ID" { p = $2 }
           $1 == "AGENT_ORIGIN" { o = $2 } END { print s "\t" p "\t" o }' "/proc/$pid/environ")" \
         "$(ls "$dir" | grep -x lock)" \
+        "$(jq -Rs . "$dir/blocker" 2>/dev/null)" \
         "$metadata"
     done
   '';
@@ -627,6 +631,8 @@ let
       case $1 in
       SessionStart)
         jq -r .session_id >"$dir/session"
+        # of the conversation before a /clear
+        rm -f "$dir/blocker"
         # the session's id, as it's told it, see the handler's `id`
         relay-client agent-sessions 30 id >"$dir/id"
         address=$(${address})
@@ -650,7 +656,7 @@ let
       Interrupt) touch "$dir/interrupted" ;;
       *)
         # a prompt starts a turn
-        [ "$1" != UserPromptSubmit ] || rm -f "$dir/idle" "$dir/interrupted"
+        [ "$1" != UserPromptSubmit ] || rm -f "$dir/idle" "$dir/interrupted" "$dir/blocker"
         [ -n "$(ls "$dir/inbox")" ] || [ "$1" = Stop ] || exit 0
         # a subagent leaves them to the main thread
         jq -e '.agent_id | not' >/dev/null || exit 0

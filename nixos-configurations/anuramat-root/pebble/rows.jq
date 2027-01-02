@@ -3,10 +3,10 @@
 # shows, a string of records, each ended by \u001e, in which \u001f separates
 # the row's text from its note: a section's header, whose text starts with `#`,
 # followed by its rows, whose text starts with their kind: `!` has an error,
-# `-` is muted, and ` ` is neither; the alerts, the rows with errors, come
-# first, as a section that is always there, so that they don't shift the indices
-# of the others, then the online hosts, the rest, and the offline ones, with just
-# a header
+# `-` is muted, and ` ` is neither; the sessions that are stuck until the user
+# acts, on any online host, come first, each with what it needs, as a section that
+# is always there, so that they don't shift the indices of the others, then the
+# online hosts, the rest, and the offline ones, with just a header
 # usage: jq -r -f rows.jq
 
 # seconds -> the two largest units: 1d2h, 1h2m, 2m, 3s
@@ -48,11 +48,18 @@ def rows($groups):
 
 map(. + {rows: (if .offline then [] else
   [(.err | select(.) | {kind: "!", text: ., note: ""}), (.children // [] | .[] | rows([]))] end)})
-| [.[] | .name as $name | .rows[] | select(.kind == "!")
-  | .note |= ([., $name] | map(select(. != "")) | join("\n"))] as $alerts
+| [.[] | select(.offline | not) | .name as $host
+  | .children // [] | .[] | .cells[0] as $project
+  | .children // [] | .[] | select(.blocker)
+  | (.blocker | cell) as $blocker
+  | {
+    kind: (if $blocker.style == "error" then "!" else " " end),
+    text: ([$project, .cells[0], {text: ($host | ltrimstr("anuramat-"))}] | line),
+    note: $blocker.text
+  }] as $blocked
 | [
-    {kind: "#", text: "alerts: \($alerts | length)"},
-    $alerts[],
+    {kind: "#", text: "needs you: \($blocked | length)"},
+    $blocked[],
     (sort_by(.offline == true)[]
       | {kind: "#", text: ([.name, (.cells // [] | .[] | cell.text), (select(.offline) | "offline"),
           (.at | select(.) | now - . | duration)] | join(" "))},
